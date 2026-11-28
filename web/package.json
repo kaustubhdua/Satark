@@ -22,7 +22,6 @@
     "@tailwindcss/postcss": "^4.1.14",
     "geist": "^1.4.2",
     "jsqr": "^1.4.0",
-    "lucide-react": "^0.468.0",
     "next": "^15.5.28",
     "pdfjs-dist": "^6.4.299",
     "react": "^19.1.1",
@@ -40,5 +39,6 @@
   },
   "overrides": {
     "postcss": "^8.5.23"
-  }
+  },
+  "license": "AGPL-3.0-only"
 }

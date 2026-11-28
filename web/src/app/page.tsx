@@ -10,7 +10,7 @@ import IntegrityLedger from '../components/ui/integrity-ledger';
 import {
   ArrowRight, ArrowUpRight, ScanSearch, ShieldCheck, FileText, BookOpen, LockKeyhole, ScanLine, Eye, ShieldAlert,
   Fingerprint, ListFilter, Radar, Clock3, SearchCheck, UserCheck, Image as ImageIcon, Film, FolderKanban, ChevronRight, Terminal,
-} from 'lucide-react';
+} from '../components/icons';
 
 // The order reflects the shared FIRSTLIGHT engine's deterministic investigation stages.
 const stages = [

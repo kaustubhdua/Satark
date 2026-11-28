@@ -2,7 +2,7 @@
 
 import SiteHeader from '../site-header';
 import { type SyntheticEvent, useEffect, useRef, useState } from 'react';
-import { Activity, AlertTriangle, Download, Fingerprint, LockKeyhole, RotateCcw, ScanSearch, ShieldCheck, Video } from 'lucide-react';
+import { Activity, AlertTriangle, Download, Fingerprint, LockKeyhole, RotateCcw, ScanSearch, ShieldCheck, Video } from '../../components/icons';
 import { scoreImage } from '../../lib/learned-models.mjs';
 
 const MAX_VIDEO_BYTES = 50 * 1024 * 1024;

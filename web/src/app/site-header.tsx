@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useRef, useState, type MouseEvent } from 'react';
-import { Menu, X } from 'lucide-react';
+import { Menu, X } from '../components/icons';
 import { getActiveTenant, getSession } from '../lib/satark-auth';
 import { useLocalMode } from './local-workspace-panel';
 

@@ -328,3 +328,7 @@ Contributions should preserve the mobile privacy contract and offline behavior. 
 ---
 
 **SATARK: independent detection. FIRSTLIGHT: accountable investigation and response. Wazuh: authorized endpoint telemetry.**
+
+## Licence
+
+SATARK is free software under the [GNU AGPL-3.0](LICENSE). Data and model provenance is in [NOTICE.md](NOTICE.md).

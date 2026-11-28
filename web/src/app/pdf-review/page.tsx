@@ -2,7 +2,7 @@
 
 import SiteHeader from '../site-header';
 import { useMemo, useState } from 'react';
-import { FileSearch, Fingerprint, LockKeyhole, Download, RotateCcw, AlertTriangle, CheckCircle2, FileText } from 'lucide-react';
+import { FileSearch, Fingerprint, LockKeyhole, Download, RotateCcw, AlertTriangle, CheckCircle2, FileText } from '../../components/icons';
 import { extractPdfStats, scoreMessage, scorePdf } from '../../lib/learned-models.mjs';
 
 const MAX_PDF_BYTES = 15 * 1024 * 1024;

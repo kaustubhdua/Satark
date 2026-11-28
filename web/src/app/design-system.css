@@ -483,7 +483,7 @@ details>summary {
 .footer-blurb {
   margin: 12px 0 0;
   max-width: 38ch;
-  color: var(--text-3);
+  color: #b4b4bd;
   font-size: 13px;
   line-height: 1.6;
 }
@@ -520,7 +520,7 @@ details>summary {
   grid-column: 1 / -1;
   padding-top: 20px;
   border-top: 1px solid var(--border);
-  color: var(--text-3);
+  color: #b4b4bd;
   font-size: 12.5px;
   line-height: 1.6;
 }
@@ -5633,7 +5633,7 @@ body::after,
   --border-strong: #3f3f46;
   --text: #fafafa;
   --text-2: #a1a1aa;
-  --text-3: #71717a;
+  --text-3: #a1a1ab;
   --dawn-1: #fafafa;
   --dawn-2: #d4d4d8;
   --dawn-3: #a1a1aa;

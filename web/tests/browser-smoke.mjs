@@ -61,7 +61,7 @@ const routes = [
   { path: '/reset-password', heading: /secure access|restored/i },
   { path: '/accept-invitation', heading: /work together|workspace invitation/i },
   { path: '/verify-email', heading: /confirm your|account verification/i },
-  { path: '/native-sensor', heading: /collect your own endpoint signals|native telemetry/i },
+  { path: '/native-sensor', heading: /inspect endpoint logs/i },
 ];
 
 async function inspectViewport(viewport, label) {
@@ -255,11 +255,11 @@ async function inspectViewport(viewport, label) {
         'invalid verification links must provide a sign-in recovery path');
     }
     if (route.path === '/native-sensor') {
-      await page.getByRole('heading', { name: /collect your own endpoint signals/i }).waitFor();
-      await page.getByText(/pull-based Linux sensor/i).waitFor();
+      await page.getByRole('heading', { name: /inspect endpoint logs/i }).waitFor();
+      await page.getByText(/first-party Python collector/i).waitFor();
       await page.getByRole('link', { name: /view sensor source/i }).waitFor();
       await page.getByRole('link', { name: /read operator guide/i }).waitFor();
-      await page.getByText(/not a resident daemon or a full EDR/i).waitFor();
+      await page.getByRole('heading', { name: /limitations/i }).waitFor();
     }
     if (route.path === '/url') {
       const urlInput = page.getByLabel('URL or hostname');
