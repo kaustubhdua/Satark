@@ -35,3 +35,12 @@ Some distributions use `/var/log/secure` instead of `/var/log/auth.log`. Use onl
 ## Wazuh interoperability
 
 The existing read-only Wazuh Indexer connector and persistent worker remain optional adapters. SATARK can accept external Wazuh telemetry without embedding or copying Wazuh itself. Wazuh's architecture reference: https://documentation.wazuh.com/current/getting-started/architecture.html
+
+## Built-in detection rules (no SIEM required)
+
+The Endpoint Sensor page runs SATARK's own decoder and rule engine (`web/src/lib/detection-engine.mjs`) over pasted or
+uploaded auth/syslog text, entirely in the browser. It ships 12 reviewable rules (SSH brute force, success after
+failures, root login, sudo shells, privileged-group changes, cron and service persistence, log tampering, download piped
+into a shell). Each alert carries a rule ID, severity, ATT&CK context, an explanation and a stated limitation. Alerts are
+triage signals, not verdicts. Wazuh remains an optional read-only import, not a requirement.
+

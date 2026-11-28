@@ -3,6 +3,9 @@
 import SiteHeader from '../site-header';
 import { useState } from 'react';
 import { scoreHost } from '../../lib/learned-models.mjs';
+import { analyzeLogText, RULES } from '../../lib/detection-engine.mjs';
+
+type DetectionAlert = ReturnType<typeof analyzeLogText>['alerts'][number];
 
 const MAX_LOG_BYTES = 2 * 1024 * 1024;
 const MAX_GUARD_BYTES = 25 * 1024 * 1024;
@@ -153,6 +156,7 @@ export default function NativeSensorPage() {
   const [logText, setLogText] = useState('');
   const [parsedEvents, setParsedEvents] = useState<ParsedSensorEvent[]>([]);
   const [logError, setLogError] = useState('');
+  const [alerts, setAlerts] = useState<DetectionAlert[]>([]);
 
   const [guardReport, setGuardReport] = useState<FileGuardReport | null>(null);
   const [guardBusy, setGuardBusy] = useState(false);
@@ -163,11 +167,14 @@ export default function NativeSensorPage() {
     if (!text.trim()) {
       setLogError('Paste auth.log lines or upload a native sensor JSONL journal first.');
       setParsedEvents([]);
+      setAlerts([]);
       return;
     }
     const events = parseSensorText(text);
+    const found = analyzeLogText(text).alerts;
     setParsedEvents(events);
-    if (!events.length) {
+    setAlerts(found);
+    if (!events.length && !found.length) {
       setLogError('No recognized auth.log or JSONL sensor events were found in the input.');
     }
   }
@@ -191,6 +198,17 @@ export default function NativeSensorPage() {
     const a = document.createElement('a');
     a.href = url;
     a.download = 'firstlight-sensor-events.json';
+    a.click();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
+  function exportAlertsJson() {
+    if (!alerts.length) return;
+    const blob = new Blob([JSON.stringify(alerts, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'satark-detection-alerts.json';
     a.click();
     window.setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
@@ -274,7 +292,7 @@ export default function NativeSensorPage() {
         <section className="form-panel" aria-labelledby="browser-sensor-title">
           <div className="panel-kicker">Works in-browser</div>
           <h2 id="browser-sensor-title">Linux Auth-Log &amp; Sensor Journal Analyzer</h2>
-          <p className="muted">Upload or paste `/var/log/auth.log` or `native-events.jsonl`. SATARK extracts failed logins, `sudo` escalations, and account changes locally, then exports a FIRSTLIGHT-ready JSON file.</p>
+          <p className="muted">Upload or paste `/var/log/auth.log` or `native-events.jsonl`. SATARK’s own rule engine ({RULES.length} rules) flags brute force, root logins, privilege changes and persistence locally, then exports FIRSTLIGHT-ready JSON.</p>
           <label className="field-label" htmlFor="sensor-log-file">Upload log or JSONL file (max 2 MiB)</label>
           <input id="sensor-log-file" type="file" accept=".log,.txt,.jsonl,.json" onChange={e => { void handleLogUpload(e.currentTarget.files?.[0]); e.currentTarget.value = ''; }} />
           <label className="field-label" htmlFor="sensor-log-text" style={{ marginTop: '12px' }}>Or paste log lines</label>
@@ -284,8 +302,28 @@ export default function NativeSensorPage() {
             {parsedEvents.length > 0 && (
               <button type="button" className="btn btn-secondary" onClick={exportFirstlightJson}>Export for FIRSTLIGHT ({parsedEvents.length})</button>
             )}
+            {alerts.length > 0 && (
+              <button type="button" className="btn btn-secondary" onClick={exportAlertsJson}>Export alerts ({alerts.length})</button>
+            )}
           </div>
           {logError && <p className="error-message" role="alert">{logError}</p>}
+          {alerts.length > 0 && (
+            <div className="table-wrap" style={{ marginTop: '14px' }} aria-label="Detection alerts">
+              <table className="evidence-table">
+                <thead><tr><th>Severity</th><th>Rule</th><th>What it means</th><th>Lines</th></tr></thead>
+                <tbody>
+                  {alerts.slice(0, 50).map(a => (
+                    <tr key={a.alert_id}>
+                      <td><strong>{a.severity}</strong></td>
+                      <td>{a.title}<br /><small>{a.rule_id} · {a.attack_techniques.join(', ')}</small></td>
+                      <td>{a.explanation}<br /><small>{a.limitation}</small></td>
+                      <td><small>{a.event_refs.join(', ')}</small></td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
           {parsedEvents.length > 0 && (
             <div className="table-wrap" style={{ marginTop: '14px' }}>
               <table className="evidence-table">
