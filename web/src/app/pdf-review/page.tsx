@@ -3,7 +3,6 @@
 import SiteHeader from '../site-header';
 import { useMemo, useState } from 'react';
 import { FileSearch, Fingerprint, LockKeyhole, Download, RotateCcw, AlertTriangle, CheckCircle2, FileText } from '../../components/icons';
-import { extractPdfStats, scoreMessage, scorePdf } from '../../lib/learned-models.mjs';
 
 const MAX_PDF_BYTES = 15 * 1024 * 1024;
 const MAX_TEXT_BYTES = 2 * 1024 * 1024;
@@ -156,6 +155,7 @@ export default function PdfReviewPage() {
         pages = pdf.numPages;
         if (pages > MAX_PAGES) throw new Error('This PDF contains more than 50 pages. Split it into smaller files and inspect only the relevant pages.');
 
+        const { extractPdfStats, scorePdf } = await import('../../lib/learned-models.mjs');
         const pdfStats = extractPdfStats(bytes, pages);
         pdfModel = scorePdf(pdfStats);
         if (pdfStats.js > 0 || pdfStats.javascript > 0) structuralFlags.push('Embedded JavaScript (/JS)');
@@ -200,7 +200,7 @@ export default function PdfReviewPage() {
       }
 
       const digest = await sha256(buffer);
-      const textModel = text.trim() ? scoreMessage(text) : null;
+      const textModel = text.trim() ? (await import('../../lib/learned-models.mjs')).scoreMessage(text) : null;
       const extracted: Extraction = {
         name: file.name,
         kind,

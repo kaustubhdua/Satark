@@ -13,6 +13,8 @@ Only derived weight tables are shipped (`ml/models/`, `web/src/lib/models/`); th
 | satark-url-host-v1 | `zer0h/top-1000000-domains` (popularity-ranked domains) | no licence stated in the repository |
 | satark-message-v1 | SMS Spam Collection v.1, Almeida & Hidalgo (UCI), via `justmarkham/pycon-2016-tutorial` | research use; cite the authors |
 | satark-email-v1 | CEAS 2008 Live Spam Challenge corpus via `PHP4Life/Phishing-Email-Dataset` | redistribution terms not stated |
+| satark-pdf-v1 | CIC-Evasive-PDFMal2022 (UNB Canadian Institute for Cybersecurity), via `arcofiero/PDF_Malware_Detection` | research use; cite the authors |
+| satark-image-v1 | `Hemg/AI-vs-Real-images` (Hugging Face), 300-image subset | see the dataset card |
 | Android File Guard | EMBER2024 (Elastic) subset | see the EMBER2024 repository licence |
 
 Where terms are unstated, treat the model as research-grade and do not rely on it commercially without checking the

@@ -3,7 +3,6 @@
 import SiteHeader from '../site-header';
 import { type SyntheticEvent, useEffect, useRef, useState } from 'react';
 import { Activity, AlertTriangle, Download, Fingerprint, LockKeyhole, RotateCcw, ScanSearch, ShieldCheck, Video } from '../../components/icons';
-import { scoreImage } from '../../lib/learned-models.mjs';
 
 const MAX_VIDEO_BYTES = 50 * 1024 * 1024;
 const MAX_VIDEO_SECONDS = 120;
@@ -143,6 +142,7 @@ async function captureFrame(video: HTMLVideoElement, timestamp: number, index: n
       }
       const lapMean = lapSum / Math.max(1, lapN);
       const lapStd = Math.sqrt(Math.max(0, lapSq / Math.max(1, lapN) - lapMean * lapMean));
+      const { scoreImage } = await import('../../lib/learned-models.mjs');
       const scored = scoreImage({
         width: video.videoWidth || width,
         height: video.videoHeight || height,

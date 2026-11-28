@@ -3,8 +3,6 @@
 import SiteHeader from '../site-header';
 import ServiceReadiness from '../../components/service-readiness';
 import { useEffect, useRef, useState } from 'react';
-import jsQR from 'jsqr';
-import { scoreHost, scoreImage } from '../../lib/learned-models.mjs';
 
 const MAX_FILE_BYTES = 10 * 1024 * 1024;
 const MAX_PIXELS = 40_000_000;
@@ -131,6 +129,8 @@ async function analyzeImageForensics(bitmap: ImageBitmap, width: number, height:
   if (qctx) {
     qctx.drawImage(bitmap, 0, 0, qw, qh);
     const qdata = qctx.getImageData(0, 0, qw, qh);
+    const { default: jsQR } = await import('jsqr');
+    const { scoreHost } = await import('../../lib/learned-models.mjs');
     const decoded = jsQR(qdata.data, qw, qh);
     if (decoded?.data) {
       qrPayload = decoded.data.slice(0, 300);
@@ -144,6 +144,7 @@ async function analyzeImageForensics(bitmap: ImageBitmap, width: number, height:
     }
   }
 
+  const { scoreImage } = await import('../../lib/learned-models.mjs');
   const modelResult = scoreImage({
     width,
     height,

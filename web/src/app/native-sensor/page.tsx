@@ -2,7 +2,6 @@
 
 import SiteHeader from '../site-header';
 import { useState } from 'react';
-import { scoreHost } from '../../lib/learned-models.mjs';
 import { analyzeLogText, RULES } from '../../lib/detection-engine.mjs';
 
 type DetectionAlert = ReturnType<typeof analyzeLogText>['alerts'][number];
@@ -234,6 +233,7 @@ export default function NativeSensorPage() {
       const scanText = new TextDecoder('latin1').decode(bytes.subarray(0, Math.min(bytes.length, 4 * 1024 * 1024)));
       const permissions = DANGEROUS_PERMISSIONS.filter(p => scanText.includes(p));
       const rawUrls = Array.from(new Set(scanText.match(/https?:\/\/[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}(?:\/[^\s"'<>\\]{0,80})?/g) || [])).slice(0, 12);
+      const { scoreHost } = await import('../../lib/learned-models.mjs');
       const embeddedUrls = rawUrls.map(u => {
         try {
           const scored = scoreHost(new URL(u).hostname);
