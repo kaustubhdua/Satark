@@ -30,7 +30,7 @@ check, so the two engines cannot drift apart silently.
 
 Limits, stated plainly: data is only as durable as the browser profile (clearing site data erases it), there is no
 sharing between people or devices, no sign-in, invitations or MFA, no optional local-model agents and no
-native endpoint collection and response (containment needs a Wazuh Manager). Whole-number floats (`1.0`) hash as `1` in the browser port and
+native endpoint collection and response (requires a separately enrolled Linux sensor and the hosted FastAPI backend). Whole-number floats (`1.0`) hash as `1` in the browser port and
 integers above 2^53 lose precision; rules read strings and small integers, so findings are not affected. A person with devtools can edit their own local data, so the hashes detect accidental or casual
 changes, not a determined local attacker. Set the backend variables below to get the shared, multi-user service.
 `web/tests/local-journey.mjs` exercises this mode in a real browser and runs in the web CI workflow.
