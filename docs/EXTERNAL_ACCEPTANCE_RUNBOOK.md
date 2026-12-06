@@ -27,23 +27,22 @@ Then manually run WhatsApp single/multi, Telegram single/multi, Files/Downloads/
 
 **Blocked by:** physical device access, app versions/accounts, authorized operator time and independent review.
 
-## 2. Authorized Wazuh lab and actual response/reversal
+## 2. FIRSTLIGHT native Linux sensor and response acceptance
 
-Use [FIRSTLIGHT_WAZUH_INTEGRATION.md](FIRSTLIGHT_WAZUH_INTEGRATION.md), [FIRSTLIGHT_RESPONSE_EXECUTOR.md](FIRSTLIGHT_RESPONSE_EXECUTOR.md), and [FIRSTLIGHT_LIVE_RESPONSE.md](FIRSTLIGHT_LIVE_RESPONSE.md).
+Use docs/NATIVE_ENDPOINT_SENSOR.md and docs/FIRSTLIGHT_IMPLEMENTATION_STATUS.md. Keep SATARK_ENABLE_LIVE_RESPONSE=false until every endpoint test below passes on a disposable Linux VM.
 
-1. Create an isolated Wazuh 4.14.x Manager/Indexer lab with private networking and trusted TLS. The existing `scripts/bootstrap_wazuh_lab.sh` prepares a local telemetry lab; it does not itself install the SATARK response watchdog on a systemd Linux endpoint.
-2. Use a disposable Linux VM with systemd and iptables as the response agent. Install the agent and enroll it in the lab. Install the manager command definition with `scripts/install_wazuh_manager_response.sh` only after reviewing the diff and setting its explicit lab confirmation. Install the endpoint watchdog with `scripts/install_wazuh_agent_response.sh` on the disposable agent.
-3. Confirm manager and agent versions, TLS SAN, least-privilege API permissions, agent status and numeric ID. Restrict manager API access to the lab network.
-4. Use a dedicated test client with a known source IP under your control. Confirm that the test source is not an administrator/VPN/DNS/manager/API address and is safe to block for the short configured TTL. Do not use a public resolver, shared NAT address or production user IP.
-5. Generate a harmless telemetry event and prove ingestion/checkpoint/restart first. Use `scripts/accept_firstlight_wazuh_live.py` and `scripts/accept_firstlight_worker_live.py` as their documented read-only and explicitly write-authorized probes.
-6. In the authenticated FIRSTLIGHT case workspace, use four distinct lab identities: requester, approver, executor and independent verifier. Create a request bound to the exact disposable agent and test-client IP; approve it with the second identity; execute it with the third; independently inspect provider/agent state with the fourth.
-7. Prove the firewall rule is present, the controlled test-client connection is blocked, and the watchdog automatically removes the rule at the configured TTL. Repeat with manual reversal and watchdog/agent restart while the rule is active. Verify recovery and out-of-band access.
-8. Record Wazuh task/log references, before/after firewall state, timestamps, watchdog logs and response-ledger audit verification. An HTTP 200 or `submitted` ledger state is not proof of endpoint execution.
-9. Verify expiry, replay rejection, changed parameters, duplicate concurrent request, timeout/unknown outcome, and manual reconciliation. Do not retry an ambiguous provider call.
+1. Enroll a disposable Linux endpoint into a dedicated test tenant/case. Record the exact sensor ID and one-time key fingerprint; do not put the raw key in the report.
+2. Install the native sensor with the repository installer. Configure the distribution-specific auth-log path and verify collection service permissions.
+3. Generate controlled failed/successful authentication events, a harmless process start/exit, a known TCP/UDP connection, and add/modify/remove a test file under an explicitly selected path.
+4. Verify local journal hash-chain integrity, incremental log cursor behavior, process/network/FIM events, HMAC signatures, event deduplication, upload retry, restart recovery and checkpoint advancement.
+5. Prove key rotation invalidates the old key, revocation rejects new uploads, nonce replay is rejected, and a sensor cannot access another tenant's case.
+6. In an isolated lab only, configure protected management CIDRs and enable the native response feature. Approve a public test IP block with four distinct requester/approver/executor/verifier identities. Verify the endpoint's nftables table, automatic five-minute expiry, protected-network rejection and manual recovery.
+7. Simulate a lost command acknowledgement and confirm the command is not automatically replayed. Record the resulting unknown state and the operator reconciliation.
+8. Record exact commit SHA, host OS/kernel, command outputs, event/evidence IDs, timestamps, before/after firewall state, response ledger audit verification and independent reviewer sign-off.
 
-Only after an independent lab reviewer signs the evidence may the owner set `FIRSTLIGHT_WAZUH_RESPONSE_TTL_VERIFIED=true` and consider enabling the feature in that isolated environment. Keep production response disabled until a separate security review authorizes it.
+A command submission or sensor acknowledgement is not proof of containment. Do not test response on production endpoints. The current response supports only a five-minute nftables IP block; it does not support account disabling, process killing or host isolation.
 
-**Blocked by:** owner-controlled lab host/VM, test-client IP, Wazuh credentials/CA, four separate identities and an independent verifier.
+**Blocked by:** owner-controlled disposable Linux host, HTTPS staging API, two isolated tenants, protected-network inventory, four separate identities and an independent endpoint verifier.
 
 ## 3. Real tenant identities and evidence storage
 
