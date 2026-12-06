@@ -31,7 +31,7 @@ const SEVERITIES = ['unknown', 'info', 'low', 'medium', 'high', 'critical'];
 
 /** Path prefixes this module answers. Everything else goes to the network. */
 export const LOCAL_ROUTES = [
-  '/api/auth/session', '/api/auth/refresh', '/api/auth/logout', '/api/auth/login', '/api/auth/signup',
+  '/api/auth/session', '/api/auth/refresh', '/api/auth/logout', '/api/auth/login', '/api/auth/signup', '/api/auth/mfa',
   '/api/workspaces', '/api/cases', '/api/findings', '/api/reports', '/api/evidence', '/api/audit', '/api/firstlight/jobs',
 ];
 
@@ -184,6 +184,8 @@ export async function handleLocalRequest(store, request) {
     if (path === '/api/auth/login' || path === '/api/auth/signup') {
       return wrap(fail(400, 'This site is running in browser-only mode: your workspace lives on this device and needs no account.'));
     }
+    // Browser-only mode has no accounts, so there is no second factor to enrol or require.
+    if (path === '/api/auth/mfa/status' && method === 'GET') return wrap(ok({ enabled: false, required: false, recovery_codes_remaining: 0 }));
     if (path.startsWith('/api/auth/')) return wrap(notAvailable('Account security features'));
 
     if (path === '/api/workspaces' && method === 'GET') return wrap(ok({ workspaces: [{ id: state.tenant.id, name: state.tenant.name, role: 'owner' }] }));

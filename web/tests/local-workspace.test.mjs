@@ -34,6 +34,16 @@ test('session and workspace exist without any account', async () => {
   assert.match(login.json.error, /browser-only/);
 });
 
+test('MFA status is answered locally and honestly: no accounts, no second factor', async () => {
+  assert.ok(isLocalRoute('/api/auth/mfa/status'));
+  const store = createMemoryStore();
+  const status = await call(store, 'GET', '/api/auth/mfa/status');
+  assert.equal(status.status, 200);
+  assert.deepEqual(status.json, { enabled: false, required: false, recovery_codes_remaining: 0 });
+  const enrol = await call(store, 'POST', '/api/auth/mfa/enroll/start');
+  assert.notEqual(enrol.status, 200, 'enrolment must not pretend to work in browser-only mode');
+});
+
 test('cases: create, list, update, validation, wrong tenant', async () => {
   const { store, tenant, caseId, created } = await bootstrap();
   assert.equal(created.status, 201);
