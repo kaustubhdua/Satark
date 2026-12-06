@@ -15,11 +15,11 @@ from scripts.satark_firstlight_response import has_net_admin_capability, load_pr
 class NativeResponseSafetyTests(unittest.TestCase):
     def test_net_admin_capability_is_required_for_non_root_helper(self):
         with patch("scripts.satark_firstlight_response.os.geteuid", return_value=1000), patch(
-            "builtins.open", return_value=__import__("io").StringIO("Name:\ttest\\nCapEff:\t0000000000001000\\n")
+            "builtins.open", return_value=__import__("io").StringIO("Name:\ttest\nCapEff:\t0000000000001000\n")
         ):
             self.assertTrue(has_net_admin_capability())
         with patch("scripts.satark_firstlight_response.os.geteuid", return_value=1000), patch(
-            "builtins.open", return_value=__import__("io").StringIO("Name:\ttest\\nCapEff:\t0000000000000000\\n")
+            "builtins.open", return_value=__import__("io").StringIO("Name:\ttest\nCapEff:\t0000000000000000\n")
         ):
             self.assertFalse(has_net_admin_capability())
 
@@ -48,7 +48,7 @@ class NativeResponseSafetyTests(unittest.TestCase):
             path = Path(directory) / "protected-networks.txt"
             with self.assertRaisesRegex(RuntimeError, "missing or unsafe"):
                 load_protected_networks(str(path))
-            path.write_text("# no networks configured\\n", encoding="utf-8")
+            path.write_text("# no networks configured\n", encoding="utf-8")
             os.chmod(path, 0o600)
             fake_stat = SimpleNamespace(st_mode=stat.S_IFREG | 0o600, st_uid=0, st_size=path.stat().st_size)
             with patch("scripts.satark_firstlight_response.os.fstat", return_value=fake_stat):
@@ -58,7 +58,7 @@ class NativeResponseSafetyTests(unittest.TestCase):
     def test_invalid_protected_network_entry_fails_closed(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "protected-networks.txt"
-            path.write_text("not-a-cidr\\n", encoding="utf-8")
+            path.write_text("not-a-cidr\n", encoding="utf-8")
             os.chmod(path, 0o600)
             fake_stat = SimpleNamespace(st_mode=stat.S_IFREG | 0o600, st_uid=0, st_size=path.stat().st_size)
             with patch("scripts.satark_firstlight_response.os.fstat", return_value=fake_stat):
