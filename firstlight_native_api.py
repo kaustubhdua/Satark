@@ -227,7 +227,7 @@ async def poll_native_response_command(
     if not _SENSOR_ID.fullmatch(agent):
         raise HTTPException(401, "Sensor authentication failed.")
     sensor_auth, sensor_key = _load_sensor_auth(db, agent)
-    signed_path = b"GET\\n/api/firstlight/native-sensors/commands/next"
+    signed_path = b"GET\n/api/firstlight/native-sensors/commands/next"
     try:
         verify_request(sensor_key, timestamp, nonce, signed_path, signature)
     except NativeProtocolError:
@@ -278,7 +278,7 @@ async def record_native_response_result(
             raise HTTPException(413, "Native command result exceeds 8 KiB.")
         chunks.append(chunk)
     raw = b"".join(chunks)
-    signed_path = f"POST\\n/api/firstlight/native-sensors/commands/{command_id}/result\\n".encode()
+    signed_path = f"POST\n/api/firstlight/native-sensors/commands/{command_id}/result\n".encode()
     try:
         verify_request(sensor_key, timestamp, nonce, signed_path + raw, signature)
         payload = json.loads(raw.decode("utf-8"))
