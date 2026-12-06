@@ -127,7 +127,7 @@ jobs:
           grep -Fq 'check_unauthenticated_api "/api/cases"' "$production_smoke"
           grep -Fq 'self-hosted SATARK API is not configured' "$production_smoke"
           grep -Fq 'Synthetic analysis request failed' "$production_smoke"
-          grep -Fq '.checks.firstlight.investigationProxyConfigured == true and .checks.firstlight.wazuhProxyConfigured == true' "$production_smoke"
+          grep -Fq '.checks.firstlight.investigationProxyConfigured == true and .checks.firstlight.nativeSensorProxyConfigured == true' "$production_smoke"
           grep -Fq 'tests/test_satark_backend.py' "$api_workflow"
           grep -Fq 'tests/test_satark_postgres.py' "$api_workflow"
           grep -Fq 'def test_workspace_case_and_tenant_isolation' tests/test_satark_backend.py
