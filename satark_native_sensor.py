@@ -105,6 +105,52 @@ def parse_auth_log(path: Path, max_bytes: int = MAX_LOG_BYTES) -> list[dict[str,
     return rows
 
 
+def parse_auth_log_incremental(
+    path: Path, state_path: Path, max_bytes: int = MAX_LOG_BYTES,
+) -> tuple[list[dict[str, Any]], dict[str, int]]:
+    """Read only newly appended complete auth-log lines with rotation detection.
+
+    If the cursor falls more than max_bytes behind, the skipped range is made
+    explicit as a sensor_health event instead of silently pretending coverage.
+    """
+    if max_bytes < 1:
+        raise ValueError("max_bytes must be positive")
+    try:
+        fd = _open_regular_nofollow(path)
+        with os.fdopen(fd, "rb") as handle:
+            info = os.fstat(handle.fileno())
+            state = load_json(state_path)
+            same_file = state.get("device") == info.st_dev and state.get("inode") == info.st_ino
+            offset = int(state.get("offset", 0)) if same_file else 0
+            if offset < 0 or offset > info.st_size:
+                offset = 0
+            skipped = max(0, info.st_size - offset - max_bytes)
+            start = offset + skipped
+            handle.seek(start)
+            data = handle.read(max_bytes)
+    except OSError as exc:
+        raise ValueError(f"cannot safely read auth log: {exc.__class__.__name__}") from exc
+    last_newline = data.rfind(b"\\n")
+    if last_newline < 0:
+        return [], {"device": info.st_dev, "inode": info.st_ino, "offset": start}
+    complete = data[:last_newline + 1]
+    rows: list[dict[str, Any]] = []
+    if skipped:
+        notice = f"auth log cursor exceeded bounded backlog; {skipped} bytes skipped".encode()
+        event = event_record(str(path), "sensor_health", notice)
+        event["severity"] = "medium"
+        event["details"] = {"collector": "auth-log", "skipped_bytes": skipped, "coverage_gap": True}
+        rows.append(event)
+    for raw_line in complete.splitlines():
+        raw_line = raw_line[:MAX_LINE_BYTES]
+        event_type = classify_auth_line(raw_line.decode("utf-8", "replace"))
+        if event_type:
+            rows.append(event_record(str(path), event_type, raw_line))
+    return rows, {
+        "device": info.st_dev, "inode": info.st_ino, "offset": start + len(complete),
+    }
+
+
 def scan_files(paths: list[Path], max_files: int = MAX_FILES) -> dict[str, dict[str, Any]]:
     """Build a bounded manifest of regular files, without following symlinks."""
     manifest: dict[str, dict[str, Any]] = {}
@@ -414,6 +460,13 @@ def main(argv: list[str] | None = None) -> int:
     proc.add_argument("--proc-root", type=Path, default=Path("/proc"))
     proc.add_argument("--state", type=Path, required=True)
     proc.add_argument("--journal", type=Path, required=True)
+    collect = sub.add_parser("collect", help="run one bounded Linux telemetry collection cycle")
+    collect.add_argument("--auth-log", type=Path, default=Path("/var/log/auth.log"))
+    collect.add_argument("--auth-state", type=Path, required=True)
+    collect.add_argument("--paths", nargs="+", type=Path, default=[Path("/etc/ssh"), Path("/etc/sudoers.d")])
+    collect.add_argument("--file-state", type=Path, required=True)
+    collect.add_argument("--process-state", type=Path, required=True)
+    collect.add_argument("--journal", type=Path, required=True)
     verify = sub.add_parser("verify-journal", help="verify the local hash chain")
     verify.add_argument("--journal", type=Path, required=True)
     args = parser.parse_args(argv)
@@ -438,6 +491,27 @@ def main(argv: list[str] | None = None) -> int:
             args.state.parent.mkdir(parents=True, exist_ok=True)
             write_json_atomic(args.state, current)
             print(json.dumps({"status": "ok", "mode": "linux_process_snapshot", "processes_observed": len(current), "events_appended": count, "journal": str(args.journal)}))
+        elif args.command == "collect":
+            auth_events, auth_cursor = parse_auth_log_incremental(args.auth_log, args.auth_state)
+            previous_files = load_json(args.file_state)
+            current_files = scan_files(args.paths)
+            file_changes = integrity_events(previous_files, current_files)
+            previous_processes = load_json(args.process_state)
+            current_processes = scan_processes()
+            process_changes = process_events(previous_processes, current_processes)
+            events = auth_events + file_changes + process_changes
+            count = append_hash_chain(args.journal, events)
+            write_json_atomic(args.auth_state, auth_cursor)
+            write_json_atomic(args.file_state, current_files)
+            write_json_atomic(args.process_state, current_processes)
+            print(json.dumps({
+                "status": "ok", "mode": "firstlight_native_linux_cycle",
+                "auth_events": len(auth_events), "file_events": len(file_changes),
+                "process_events": len(process_changes), "events_appended": count,
+                "files_observed": len(current_files),
+                "processes_observed": len([key for key in current_processes if key != "_scan_complete"]),
+                "journal": str(args.journal),
+            }, separators=(",", ":")))
         else:
             ok, count = verify_hash_chain(args.journal)
             print(json.dumps({"status": "ok" if ok else "failed", "records_verified": count}))
