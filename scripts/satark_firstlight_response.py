@@ -10,6 +10,8 @@ from __future__ import annotations
 import argparse
 import ipaddress
 import json
+import os
+import stat
 import shutil
 import subprocess
 import sys
@@ -17,6 +19,52 @@ import sys
 
 TABLE = "satark_firstlight"
 TTL_SECONDS = 300
+PROTECTED_NETWORKS_FILE = "/etc/satark-firstlight/protected-networks.txt"
+MAX_PROTECTED_NETWORKS_BYTES = 16 * 1024
+
+
+def load_protected_networks(path: str = PROTECTED_NETWORKS_FILE) -> list[ipaddress.IPv4Network | ipaddress.IPv6Network]:
+    flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)
+    try:
+        fd = os.open(path, flags)
+    except OSError as exc:
+        raise RuntimeError("root-owned protected network exclusions are missing or unsafe") from exc
+    try:
+        info = os.fstat(fd)
+        if not stat.S_ISREG(info.st_mode) or info.st_uid != 0 or stat.S_IMODE(info.st_mode) & 0o077:
+            raise RuntimeError("protected network exclusions must be a root-owned private regular file")
+        if info.st_size > MAX_PROTECTED_NETWORKS_BYTES:
+            raise RuntimeError("protected network exclusions file is oversized")
+        with os.fdopen(fd, "r", encoding="utf-8") as handle:
+            raw = handle.read(MAX_PROTECTED_NETWORKS_BYTES + 1)
+    except OSError as exc:
+        raise RuntimeError("protected network exclusions cannot be read safely") from exc
+    if len(raw.encode("utf-8")) > MAX_PROTECTED_NETWORKS_BYTES:
+        raise RuntimeError("protected network exclusions file is oversized")
+    networks = []
+    for line in raw.splitlines():
+        value = line.split("#", 1)[0].strip()
+        if not value:
+            continue
+        try:
+            networks.append(ipaddress.ip_network(value, strict=False))
+        except ValueError:
+            raise RuntimeError("protected network exclusions contain an invalid CIDR") from None
+    if not networks:
+        raise RuntimeError("at least one protected management/API/VPN network exclusion is required")
+    return networks
+
+
+def validate_block_target(value: str, networks: list[ipaddress.IPv4Network | ipaddress.IPv6Network]) -> ipaddress.IPv4Address | ipaddress.IPv6Address:
+    try:
+        address = ipaddress.ip_address(value)
+    except ValueError:
+        raise ValueError("target must be a valid IP address") from None
+    if not address.is_global:
+        raise ValueError("only globally routable IP addresses can be blocked")
+    if any(address.version == network.version and address in network for network in networks):
+        raise ValueError("target is within a protected management or infrastructure network")
+    return address
 
 
 def run_nft(script: str, *, allow_failure: bool = False) -> subprocess.CompletedProcess:
@@ -53,12 +101,7 @@ def ensure_block_set(family: str, set_name: str, address_type: str, expression: 
 
 
 def block_ip(value: str) -> dict:
-    try:
-        address = ipaddress.ip_address(value)
-    except ValueError:
-        raise ValueError("target must be a valid IP address") from None
-    if not address.is_global:
-        raise ValueError("only globally routable IP addresses can be blocked")
+    address = validate_block_target(value, load_protected_networks())
     if shutil.which("nft") is None:
         raise RuntimeError("nftables is not installed on this endpoint")
     table = subprocess.run(
