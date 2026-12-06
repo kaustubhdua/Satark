@@ -17,7 +17,7 @@ from datetime import datetime, timedelta, timezone
 from typing import Any
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Request
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -116,7 +116,10 @@ async def ingest_native_sensor_events(
         digest = hashlib.sha256(source_bytes).hexdigest()
         existing = db.scalar(select(Evidence.id).where(
             Evidence.tenant_id == tenant_id, Evidence.case_id == case_id,
-            Evidence.source_sha256 == digest,
+            or_(
+                Evidence.source_sha256 == digest,
+                Evidence.metadata_json["event_id"].as_string() == event["event_id"],
+            ),
         ))
         if existing:
             duplicates += 1
