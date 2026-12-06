@@ -20,12 +20,13 @@ Leave anything unverified as **NOT VERIFIED**; do not tick it.
 
 ## Configuration (see `docs/SELF_HOSTING.md`)
 - [ ] `.env` generated with `scripts/bootstrap_selfhost.py`; secrets stored outside git
-- [ ] `/tools` readiness rows read as expected: storage ____ · rate limiting ____ · FIRSTLIGHT API ____ · Wazuh ____
+- [ ] `/tools` readiness rows read as expected: storage ____ · rate limiting ____ · FIRSTLIGHT API ____ · native sensor ____
 - [ ] `GET /api/health/storage` answers on the API; rate limiter returns HTTP 429 under a test burst
 - [ ] Backups: last restore drill date and result (`scripts/postgres_backup_restore_drill.py`): ________
 
 ## Manual / environment-dependent (record NOT VERIFIED if not run)
-- [ ] Wazuh live acceptance (`scripts/accept_firstlight_wazuh_live.py`): ________
+- [ ] Native Linux sensor acceptance (enrollment, signed ingestion, replay protection, process/network/FIM and restart recovery): ________
+- [ ] Native response lab acceptance (nftables block, protected-network rejection, TTL expiry, lost-ack behavior and independent verification): ________
 - [ ] SMTP verification and password-reset email delivered: ________
 - [ ] MFA enrollment and sign-in: ________
 - [ ] S3 evidence backend against the real bucket (if enabled): ________
