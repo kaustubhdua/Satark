@@ -100,6 +100,28 @@ class FirstlightEngineTests(unittest.TestCase):
             if finding["title"] in titles:
                 self.assertTrue(finding["evidence_ids"])
 
+    def test_native_sensor_flags_script_interpreter_from_temporary_path(self):
+        event = {
+            "event_id": "NATIVE-PROC-001",
+            "timestamp": "2026-10-10T09:15:00Z",
+            "source": "FIRSTLIGHT Native Sensor",
+            "kind": "process_start",
+            "summary": "Process start observed",
+            "details": {
+                "provider": "firstlight-native-sensor",
+                "details": {
+                    "process": "bash", "parent": "systemd",
+                    "executable": "/tmp/.cache/run.sh", "pid": 1234,
+                },
+            },
+        }
+        result = investigate_case(self.case, [seal_evidence(event)])
+        finding = next(
+            item for item in result["findings"]
+            if item["title"] == "Script-capable process launched from a temporary directory"
+        )
+        self.assertEqual(finding["evidence_ids"], ["NATIVE-PROC-001"])
+
     def test_timeline_sorts_by_instant_across_timezones(self):
         events = [dict(event) for event in self.events]
         events[0]["timestamp"] = "2026-10-10T09:00:00+02:00"
