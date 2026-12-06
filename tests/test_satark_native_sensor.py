@@ -40,6 +40,8 @@ class NativeSensorTests(unittest.TestCase):
             events = parse_auth_log(log, max_bytes=1024)
             self.assertEqual([e["event_type"] for e in events], ["auth_failed", "auth_success"])
             self.assertTrue(all(e["evidence_class"] == "observed_local_source" for e in events))
+            self.assertEqual(events[0]["details"]["source_ip"], None)
+            self.assertEqual(events[1]["details"]["account"], "ops")
             link = root / "link"
             self._symlink_or_skip(link, log)
             with self.assertRaises(ValueError):
