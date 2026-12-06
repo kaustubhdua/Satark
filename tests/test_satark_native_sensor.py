@@ -110,8 +110,8 @@ class NativeSensorTests(unittest.TestCase):
             root = Path(td)
             (root / "net").mkdir()
             (root / "net" / "tcp").write_text(
-                "  sl  local_address rem_address   st tx_queue rx_queue tr tm->when retrnsmt uid timeout inode\\n"
-                "   0: 0100007F:1F90 0A000001:0050 01 00000000:00000000 00:00000000 00000000 1000 0 12345\\n",
+                "  sl  local_address rem_address   st tx_queue rx_queue tr tm->when retrnsmt uid timeout inode\n"
+                "   0: 0100007F:1F90 0A000001:0050 01 00000000:00000000 00:00000000 00000000 1000 0 12345\n",
                 encoding="ascii",
             )
             first = scan_network_connections(root)
