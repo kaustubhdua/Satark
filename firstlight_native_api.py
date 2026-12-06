@@ -20,7 +20,7 @@ from typing import Any
 from fastapi import APIRouter, Depends, Header, HTTPException, Request, Query
 from pydantic import BaseModel, Field
 from cryptography.fernet import Fernet
-from sqlalchemy import or_, select
+from sqlalchemy import delete, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -169,10 +169,13 @@ async def ingest_native_sensor_events(
         raise HTTPException(415, "Native sensor ingestion requires application/json.")
     if not _SENSOR_ID.fullmatch(agent):
         raise HTTPException(401, "Sensor authentication failed.")
-    registry = _sensor_registry()
-    enrollment = registry.get(agent)
-    if enrollment is None:
+    sensor = db.get(NativeSensor, agent)
+    if not sensor or sensor.status != "active" or sensor.revoked_at is not None:
         raise HTTPException(401, "Sensor authentication failed.")
+    try:
+        sensor_key = _sensor_cipher().decrypt(sensor.key_encrypted.encode("ascii"))
+    except Exception:
+        raise HTTPException(503, "Enrolled sensor key cannot be decrypted; rotate the key after restoring encryption configuration.") from None
     chunks: list[bytes] = []
     total_bytes = 0
     async for chunk in request.stream():
@@ -185,7 +188,7 @@ async def ingest_native_sensor_events(
         raise HTTPException(400, "Native sensor batch is empty.")
     try:
         verify_request(
-            bytes.fromhex(enrollment["key"]), timestamp, nonce, raw, signature,
+            sensor_key, timestamp, nonce, raw, signature,
         )
         payload = validate_batch(json.loads(raw.decode("utf-8")))
         if payload["agent_id"] != agent:
@@ -193,7 +196,7 @@ async def ingest_native_sensor_events(
     except (NativeProtocolError, ValueError, UnicodeDecodeError, json.JSONDecodeError):
         raise HTTPException(401, "Sensor authentication or payload validation failed.") from None
 
-    tenant_id, case_id, actor_id = enrollment["tenant_id"], enrollment["case_id"], enrollment["actor_id"]
+    tenant_id, case_id, actor_id = sensor.tenant_id, sensor.case_id, sensor.actor_id
     set_rls_user_context(db, actor_id)
     membership = db.scalar(select(Membership).where(
         Membership.tenant_id == tenant_id, Membership.user_id == actor_id,
@@ -203,6 +206,21 @@ async def ingest_native_sensor_events(
         raise HTTPException(503, "Enrolled sensor target is not authorized or no longer exists.")
 
     now = utcnow()
+    if db.scalar(select(NativeSensorNonce.id).where(
+        NativeSensorNonce.sensor_id == sensor.id, NativeSensorNonce.nonce == nonce,
+    )):
+        raise HTTPException(401, "Sensor request nonce has already been used.")
+    try:
+        with db.begin_nested():
+            db.add(NativeSensorNonce(tenant_id=tenant_id, sensor_id=sensor.id, nonce=nonce))
+            db.flush()
+    except IntegrityError:
+        raise HTTPException(401, "Sensor request nonce has already been used.") from None
+    db.execute(delete(NativeSensorNonce).where(
+        NativeSensorNonce.sensor_id == sensor.id,
+        NativeSensorNonce.created_at < now - timedelta(minutes=10),
+    ))
+    sensor.last_seen_at = now
     normalized_events = []
     for event in payload["events"]:
         observed = datetime.fromtimestamp(event["observed_at_unix"], timezone.utc)
