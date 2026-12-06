@@ -595,11 +595,15 @@ class ResponseLedger:
                 ).fetchone()
                 if not row:
                     raise ResponseExecutionError("Native command was not found for this sensor.")
+                expected_result = _canonical({"status": status, "detail": detail})
                 if row["status"] != "delivered":
-                    raise ResponseExecutionError("Native command is not awaiting a result or was already reconciled.")
+                    if row["status"] == status and row["result_json"] == expected_result:
+                        self._db.commit()
+                        return {"command_id": command_id, "status": status, "recorded_at": row["completed_at"], "idempotent": True}
+                    raise ResponseExecutionError("Native command is not awaiting this result or was already reconciled differently.")
                 self._db.execute(
                     "UPDATE native_response_commands SET status=?,completed_at=?,result_json=? WHERE command_id=? AND status='delivered'",
-                    (status, now, _canonical({"status": status, "detail": detail}), command_id),
+                    (status, now, expected_result, command_id),
                 )
                 approval_status = "submitted" if status == "applied" else status
                 self._db.execute(
