@@ -62,7 +62,7 @@ Never restore into a live production host as a test. Do not declare recovery com
 
 ## Evidence inventory and S3 recovery
 
-Before creating an archive, the backup utility inventories every database-referenced evidence object. Filesystem objects must exist, remain inside the configured evidence root, be regular non-symlink files, and match their recorded SHA-256 digest. S3-compatible objects are downloaded through the configured, bucket-pinned evidence adapter and checked against their database SHA-256 before being added to the encrypted backup archive.
+Before creating an archive, the backup utility inventories every database-referenced evidence object. Filesystem objects must exist, remain inside the configured evidence root, be regular non-symlink files, and match their recorded SHA-256 digest. S3-compatible objects are downloaded through the configured, bucket-pinned evidence adapter and checked against their database SHA-256 before being added to the archive. The archive itself is plaintext; the production Restic wrapper encrypts the off-host repository snapshot. Direct/manual archives must be encrypted separately before off-host transfer.
 
 S3 exports are stored under the reserved `_satark_s3_export/<tenant>/<case>/<evidence-id>` path inside the evidence archive. During restore, the original `s3://` object keys are rewritten to verified files under the destination evidence root. The restored workspace can therefore read historical evidence without access to the original bucket; new uploads may continue using S3 when the S3 backend is configured. The backup container includes the S3 adapter and boto3 dependency, but credentials are still supplied only through the normal runtime credential chain.
 

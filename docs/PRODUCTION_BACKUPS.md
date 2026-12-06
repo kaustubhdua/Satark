@@ -45,6 +45,8 @@ docker compose -f docker-compose.production.yml logs -f satark-backup
 
 The scheduler runs immediately and then every `SATARK_BACKUP_INTERVAL_SECONDS` (default 86400). It keeps 7 daily, 4 weekly and 12 monthly snapshots by default. The integrity check reads a configurable subset (default 5%) of repository data each run.
 
+The local SATARK archive is plaintext but created with mode 0600 inside a mode-0700 backup directory. It is removed only after Restic returns the new snapshot ID, the retention operation completes, the repository integrity check succeeds, and that exact snapshot is visible. If any upload or verification step fails, the private local archive is retained for operator retry/investigation; do not copy it to an unencrypted destination. Remove it manually only after a verified off-site snapshot exists. This also avoids deleting another concurrent backup's temporary archive.
+
 ## Restore drill
 
 Do not restore over the live database or evidence volume. On an isolated recovery host, configure the same Restic repository and password file, then:
@@ -53,7 +55,7 @@ Do not restore over the live database or evidence volume. On an isolated recover
 2. Restore the snapshot to a temporary directory: `restic restore <snapshot-id> --target /recovery/restore`.
 3. Run `python scripts/satark_backup.py verify /recovery/restore/backups/satark-....tar.gz`.
 4. Restore into an empty isolated PostgreSQL database and evidence directory using `python scripts/satark_backup.py restore <archive> --database-url <isolated-target-url> --evidence-dir /recovery/evidence --response-ledger /recovery/firstlight-response.sqlite3`.
-5. Start the API on the isolated host with the dedicated migration/admin URL configured. Its startup hardener must transfer the restored tenant-access SECURITY DEFINER function to the NOLOGIN, non-bypass owner, reapply runtime DML grants, and complete migrations before the API starts.
+5. Start the API on the isolated host with the dedicated migration/admin URL plus independent investigation-worker and Wazuh-ingestion passwords configured. Its startup hardener must transfer the restored tenant-access SECURITY DEFINER function to the NOLOGIN, non-bypass owner, recreate/restrict runtime, investigation-worker and ingestion roles, reapply exact grants and complete migrations before the API starts.
 6. Wait for `/api/health/storage` to return HTTP 200, then verify evidence hashes, FIRSTLIGHT response ledger integrity, login/MFA recovery and cross-tenant isolation before considering failover. Do not expose the restored application while readiness is failing.
 
 The repository destination, access keys, password vault and recovery host must be independent of the production host. CI's local PostgreSQL round-trip test is not a substitute for a real off-host recovery exercise. The backup service fails closed if Restic is not configured or the remote repository is unavailable.

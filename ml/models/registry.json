@@ -1,12 +1,12 @@
 {
   "schema_version": 1,
-  "updated_at": "2026-12-06",
+  "updated_at": "2026-12-07",
   "models": [
     {
       "name": "satark-url-host-v1",
       "task": "url-hostname-lexical",
       "version": "1.0.0",
-      "status": "production",
+      "status": "superseded",
       "artifact": "ml/models/url-host-v1.json",
       "sha256": "e02b2fd9a5e07bda5e313c913044a7d9ac6a0c977c7955e6027e471576491263",
       "artifact_bytes": 346026,
@@ -36,32 +36,39 @@
       "limitations": "Scores hostname text only; cannot inspect URL paths, query strings, or page content."
     },
     {
-      "name": "satark-url-host-v2-candidate",
+      "name": "satark-url-host-v2",
       "task": "url-hostname-lexical",
-      "version": "2.0.0-rc1",
-      "status": "candidate",
-      "artifact": "ml/.datasets/candidates/url-host-v2-candidate.json",
-      "sha256": null,
-      "artifact_bytes": 346990,
+      "version": "2.0.0",
+      "status": "production",
+      "artifact": "ml/models/url-host-v2.json",
+      "sha256": "58468fb54e122cd88f36c22ab87df1a2ca3f770a47f18988002fa8ca2e60c2ca",
+      "artifact_bytes": 346854,
       "architecture": "L2 binary logistic regression (20,000 char 3-5-gram + structural host tokens)",
-      "training_dataset": "UCI PhiUSIIL ID 967 (CC BY 4.0; 84,243 phish / 134,792 benign hosts, reg-domain-disjoint 80/10/10)",
+      "training_dataset": "UCI PhiUSIIL ID 967 (CC BY 4.0; 84,243 phish) + Tranco top-1M & PhiUSIIL benign (363,139 ranked unique; reg-domain-disjoint 80/10/10)",
       "thresholds": {
-        "elevated": 0.149764,
-        "high": 1.472372
+        "elevated": 0.128389,
+        "high": 1.32574
       },
       "calibration": "uncalibrated_logit_thresholded_on_val_fpr",
       "evaluation": {
         "uci_phiusiil_holdout_18817": {
-          "roc_auc": 0.9181,
-          "pr_auc": 0.8698,
-          "f1_high": 0.6534,
-          "recall_high": 0.4904,
-          "fpr_high": 0.0043,
-          "brier": 0.0912
+          "roc_auc": 0.888,
+          "pr_auc": 0.8208,
+          "f1_high": 0.6136,
+          "recall_high": 0.4536,
+          "fpr_high": 0.01,
+          "brier": 0.1093
+        },
+        "tranco_phiusiil_disjoint_test": {
+          "roc_auc": 0.8843,
+          "recall_high": 0.6089,
+          "fpr_high": 0.0114,
+          "top10k_flagged_high": 36,
+          "top10k_evaluated": 7135
         }
       },
       "previous_version": "satark-url-host-v1",
-      "limitations": "Flagged github.com, google.com, and microsoft.com as elevated due to unranked benign set; requires popularity-ranked benign merge before promotion."
+      "limitations": "Scores hostname text only; cannot inspect URL paths, query strings, or page content."
     },
     {
       "name": "satark-message-v1",
@@ -100,7 +107,7 @@
       "name": "satark-email-v1",
       "task": "email-phishing",
       "version": "1.0.0",
-      "status": "production",
+      "status": "superseded",
       "artifact": "ml/models/email-v1.json",
       "sha256": "b8b85f14b3f0093b971eb07f8519ca92deb2bd64abed1a8d49c651d1e496e3ef",
       "artifact_bytes": 167887,
@@ -121,6 +128,32 @@
       },
       "previous_version": null,
       "limitations": "Does not isolate sender or campaign provenance; advisory signal only."
+    },
+    {
+      "name": "satark-email-v2",
+      "task": "email-phishing",
+      "version": "2.0.0",
+      "status": "production",
+      "artifact": "ml/models/email-v2.json",
+      "sha256": "127729b2e613f6403ae75bc7dd342c9d950dc7ee48967cce40a5fdcc9af0e190",
+      "artifact_bytes": 346849,
+      "architecture": "L2 binary logistic regression (16,000 word 1-2-gram + cue tokens, first 3,000 chars)",
+      "training_dataset": "Apache SpamAssassin (Apache-2.0) + Dizzzy0x00/LLMGen-Phishing-Email-Dataset (Apache-2.0) + darkknight25/phishing_benign_email_dataset (MIT); 6,166 deduplicated emails, sender-domain-disjoint 5-fold",
+      "thresholds": {
+        "elevated": -0.136931,
+        "high": 2.611675
+      },
+      "calibration": "uncalibrated_logit_thresholded_on_val_fpr",
+      "evaluation": {
+        "sender_disjoint_holdout_1256": {
+          "roc_auc": 0.9715,
+          "recall_high": 0.8275,
+          "precision_high": 0.9755,
+          "fpr_high": 0.0206
+        }
+      },
+      "previous_version": "satark-email-v1",
+      "limitations": "Advisory English wording signal (first 3,000 chars); always pair with MIME/SPF/DKIM/DMARC and URL inspection."
     },
     {
       "name": "satark-pdf-v1",

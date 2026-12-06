@@ -154,6 +154,16 @@ services:
       firstlight-api:
         condition: service_healthy
     restart: unless-stopped
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import os; from sqlalchemy import create_engine, text; engine=create_engine(os.environ['SATARK_DATABASE_URL']); connection=engine.connect(); assert connection.execute(text('SELECT current_user')).scalar_one() == 'satark_worker'; connection.close(); engine.dispose()"
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
     security_opt:
       - no-new-privileges:true
     cap_drop: [ALL]

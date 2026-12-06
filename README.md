@@ -60,6 +60,7 @@ a port of the Python one and is checked against it with a shared golden fixture.
 - [FIRSTLIGHT overview and product limitations](docs/FIRSTLIGHT.md)
 - [First-party native Linux sensor, enrollment, signed ingestion and response](docs/NATIVE_ENDPOINT_SENSOR.md)
 - [FIRSTLIGHT implementation and acceptance status](docs/FIRSTLIGHT_IMPLEMENTATION_STATUS.md)
+- [Documentation index (File Guard, FIRSTLIGHT, Security & Operations)](docs/README.md)
 - [Exact-commit release gate](release-gate/EXACT_SHA.md)
 
 ### Self-hosted deployment

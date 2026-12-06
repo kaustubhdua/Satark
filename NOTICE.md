@@ -18,11 +18,13 @@ caches and are not redistributed by this repository.
 
 | Model | Source | Terms |
 |---|---|---|
-| satark-url-host-v1 | `mitchellkrogza/Phishing.Database` (phishing URLs) | MIT |
-| satark-url-host-v1 | `zer0h/top-1000000-domains` (popularity-ranked domains) | no licence stated in the repository |
+| satark-url-host-v2 | UCI PhiUSIIL ID 967 (phishing) + Tranco top-1M & UCI PhiUSIIL (benign) | CC BY 4.0 (UCI PhiUSIIL) + open academic research list (Tranco) |
+| satark-url-host-v1 (superseded) | `mitchellkrogza/Phishing.Database` + `zer0h/top-1000000-domains` | MIT (phishing) + unstated repo licence (benign) |
 | satark-message-v1 | Historical SMS Spam Collection v.1 (UCI) plus a third-party phishing-email corpus | UCI derivative: CC BY 4.0; the additional historical corpus has separate provenance and terms to verify |
-| satark-email-v1 | CEAS 2008 Live Spam Challenge corpus via `PHP4Life/Phishing-Email-Dataset` | redistribution terms not stated |
-| satark-pdf-v1 | CIC-Evasive-PDFMal2022 (UNB Canadian Institute for Cybersecurity) | CIC permits redistribution with dataset and paper citation; see `ml/datasets/raw/README.md` |
+| satark-email-v2 | Apache SpamAssassin Public Corpus + `Dizzzy0x00/LLMGen-Phishing-Email-Dataset` + `darkknight25/phishing_benign_email_dataset` | Apache-2.0 + MIT |
+| satark-email-v1 (superseded) | CEAS 2008 Live Spam Challenge corpus via `PHP4Life/Phishing-Email-Dataset` | redistribution terms not stated |
+| satark-pdf-v2 | CIC-Evasive-PDFMal2022 (UNB Canadian Institute for Cybersecurity, deduplicated) | CIC permits redistribution with dataset and paper citation; see `ml/datasets/raw/README.md` |
+| satark-pdf-v1 (superseded) | CIC-Evasive-PDFMal2022 (UNB Canadian Institute for Cybersecurity) | CIC permits redistribution with dataset and paper citation; see `ml/datasets/raw/README.md` |
 | satark-image-v1 | `Hemg/AI-vs-Real-images` (Hugging Face), 300-image subset | see the dataset card |
 | Android File Guard | EMBER2024 (Elastic) subset | see the EMBER2024 repository licence |
 

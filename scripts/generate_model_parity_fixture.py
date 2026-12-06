@@ -24,13 +24,13 @@ def band(model, s):
 
 
 def build():
-    um = json.loads((ROOT / "ml/models/url-host-v1.json").read_text())
+    um = json.loads((ROOT / "ml/models/url-host-v2.json").read_text())
     mm = json.loads((ROOT / "ml/models/message-v1.json").read_text())
     hosts, msgs = [], []
     for h in HOSTS:
         s = um["bias"] + sum(um["weights"].get(t, 0.0) for t in U.feature_tokens(U.doc(h)))
         hosts.append({"host": h, "score": s, "band": band(um, s)})
-    em = json.loads((ROOT / "ml/models/email-v1.json").read_text())
+    em = json.loads((ROOT / "ml/models/email-v2.json").read_text())
     for m in MESSAGES + LONG:
         t = m.strip()
         if len(t) >= 300:  # routing rule mirrored in learned-models.mjs (EMBER_MIN_CHARS -> EMAIL_MIN_CHARS)

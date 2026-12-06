@@ -358,19 +358,33 @@ def create_backup(output: Path, database_url: str, evidence_dir: Path, response_
         manifest_file = work / "manifest.json"
         manifest_file.write_text(json.dumps(manifest, indent=2, sort_keys=True) + "\n", encoding="utf-8")
         temporary_output = output.with_name(output.name + ".tmp")
+        temporary_output_created = False
         try:
-            with tarfile.open(temporary_output, "w:gz") as archive:
-                archive_names = [database_name, "evidence.tar.gz"]
-                if include_ledger:
-                    archive_names.append(ledger_name)
-                archive_names.append("manifest.json")
-                for name in archive_names:
-                    archive.add(work / name, arcname=name, recursive=False)
-            os.chmod(temporary_output, 0o600)
-            os.replace(temporary_output, output)
-            os.chmod(output, 0o600)
+            flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0)
+            descriptor = os.open(str(temporary_output), flags, 0o600)
+            temporary_output_created = True
+            with os.fdopen(descriptor, "wb") as archive_handle:
+                with tarfile.open(fileobj=archive_handle, mode="w:gz") as archive:
+                    archive_names = [database_name, "evidence.tar.gz"]
+                    if include_ledger:
+                        archive_names.append(ledger_name)
+                    archive_names.append("manifest.json")
+                    for name in archive_names:
+                        archive.add(work / name, arcname=name, recursive=False)
+                archive_handle.flush()
+                os.fsync(archive_handle.fileno())
+            # Hard-link creation is atomic and refuses to overwrite an existing
+            # destination. Both files live in the same directory/filesystem.
+            os.link(temporary_output, output)
+            temporary_output.unlink()
+            if os.name != "nt":
+                directory_fd = os.open(str(output.parent), os.O_RDONLY | getattr(os, "O_DIRECTORY", 0))
+                try:
+                    os.fsync(directory_fd)
+                finally:
+                    os.close(directory_fd)
         finally:
-            if temporary_output.exists():
+            if temporary_output_created and temporary_output.exists():
                 temporary_output.unlink()
         return manifest
 
@@ -708,6 +722,28 @@ def restore_backup(
             raise ValueError("Backup contains a FIRSTLIGHT response ledger; provide --response-ledger or set FIRSTLIGHT_RESPONSE_DB.")
         if response_target.expanduser().is_symlink() or response_target.expanduser().exists():
             raise FileExistsError("Target FIRSTLIGHT response ledger must not already exist.")
+        response_target = response_target.expanduser().resolve()
+        for suffix in ("-wal", "-shm", "-journal"):
+            sidecar = Path(str(response_target) + suffix)
+            if sidecar.exists() or sidecar.is_symlink():
+                raise FileExistsError(f"Target FIRSTLIGHT response ledger sidecar must be absent: {sidecar}")
+        response_target.parent.mkdir(parents=True, exist_ok=True)
+        ledger_temporary = response_target.with_name(response_target.name + ".satark-restore.tmp")
+        if ledger_temporary.exists() or ledger_temporary.is_symlink():
+            raise FileExistsError("Temporary FIRSTLIGHT response ledger path already exists.")
+        # Verify hard-link installation is supported before restoring the DB.
+        descriptor, probe_name = tempfile.mkstemp(prefix=".satark-link-probe-", dir=response_target.parent)
+        os.close(descriptor)
+        probe = Path(probe_name)
+        probe_link = probe.with_name(probe.name + ".link")
+        probe_link_created = False
+        try:
+            os.link(probe, probe_link)
+            probe_link_created = True
+        finally:
+            probe.unlink(missing_ok=True)
+            if probe_link_created:
+                probe_link.unlink(missing_ok=True)
     target_url = make_url(target_database_url)
     if manifest["database_engine"] == "sqlite":
         target_db = _sqlite_target_path(target_url)
@@ -741,12 +777,26 @@ def restore_backup(
         if manifest["database_engine"] == "sqlite":
             target_db.parent.mkdir(parents=True, exist_ok=True)
             staged_db = target_db.with_name(target_db.name + ".satark-restore.tmp")
-            if staged_db.exists():
-                staged_db.unlink()
-            shutil.copy2(work / "database.sqlite", staged_db)
-            os.chmod(staged_db, 0o600)
-            os.replace(staged_db, target_db)
+            descriptor = os.open(
+                str(staged_db),
+                os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0),
+                0o600,
+            )
+            try:
+                with os.fdopen(descriptor, "wb") as handle, (work / "database.sqlite").open("rb") as source:
+                    shutil.copyfileobj(source, handle)
+                    handle.flush()
+                    os.fsync(handle.fileno())
+                os.link(staged_db, target_db)
+            finally:
+                staged_db.unlink(missing_ok=True)
             os.chmod(target_db, 0o600)
+            if os.name != "nt":
+                directory_fd = os.open(str(target_db.parent), os.O_RDONLY | getattr(os, "O_DIRECTORY", 0))
+                try:
+                    os.fsync(directory_fd)
+                finally:
+                    os.close(directory_fd)
         else:
             command = ["pg_restore", "--exit-on-error", "--no-owner", "--no-acl"]
             if target_url.host:
@@ -770,9 +820,26 @@ def restore_backup(
                     integrity = ledger_db.execute("PRAGMA integrity_check").fetchone()
                     if not integrity or integrity[0] != "ok":
                         raise ValueError("Restored FIRSTLIGHT response ledger failed integrity_check.")
-            os.chmod(staged_ledger, 0o600)
-            os.replace(staged_ledger, response_target)
+            descriptor = os.open(
+                str(ledger_temporary),
+                os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0),
+                0o600,
+            )
+            try:
+                with os.fdopen(descriptor, "wb") as handle, staged_ledger.open("rb") as source:
+                    shutil.copyfileobj(source, handle)
+                    handle.flush()
+                    os.fsync(handle.fileno())
+                os.link(ledger_temporary, response_target)
+            finally:
+                ledger_temporary.unlink(missing_ok=True)
             os.chmod(response_target, 0o600)
+            if os.name != "nt":
+                directory_fd = os.open(str(response_target.parent), os.O_RDONLY | getattr(os, "O_DIRECTORY", 0))
+                try:
+                    os.fsync(directory_fd)
+                finally:
+                    os.close(directory_fd)
     source_root_value = manifest.get("evidence_root")
     source_root = Path(source_root_value) if source_root_value else None
     manifest["evidence_objects_rebased"] = _rebase_evidence_paths(
@@ -792,6 +859,10 @@ def _sqlite_target_path(url) -> Path:
     raw_path = Path(url.database).expanduser()
     if raw_path.is_symlink():
         raise ValueError("Target SQLite database must not be a symbolic link.")
+    for suffix in ("-wal", "-shm", "-journal"):
+        sidecar = Path(str(raw_path) + suffix)
+        if sidecar.exists() or sidecar.is_symlink():
+            raise FileExistsError(f"Target SQLite database sidecar must be absent: {sidecar}")
     return raw_path.resolve()
 
 

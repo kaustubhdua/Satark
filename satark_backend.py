@@ -947,7 +947,7 @@ def _assert_postgres_runtime_role_is_safe(connection) -> None:
     if role is None or any(bool(value) for value in role):
         raise HTTPException(
             503,
-            "PostgreSQL runtime credentials must not be superuser or have BYPASSRLS.",
+            "PostgreSQL runtime credentials must not have superuser, BYPASSRLS, or inherited administrative attributes.",
         )
     runtime_memberships = connection.execute(text("""
         SELECT EXISTS (
@@ -1029,6 +1029,7 @@ def _assert_postgres_runtime_role_is_safe(connection) -> None:
             has_table_privilege('satark_worker', 'public.satark_workspace_invitations', 'SELECT'),
             has_table_privilege('satark_worker', 'public.satark_auth_throttles', 'SELECT'),
             has_table_privilege('satark_worker', 'public.satark_ingestion_checkpoints', 'SELECT'),
+            has_table_privilege('satark_worker', 'public.satark_memberships', 'SELECT'),
             pg_has_role('satark_worker', 'satark_runtime', 'MEMBER'),
             pg_has_role('satark_runtime', 'satark_worker', 'MEMBER'),
             pg_has_role('satark_worker', 'satark_backup', 'MEMBER'),
@@ -1055,9 +1056,9 @@ def _assert_postgres_runtime_role_is_safe(connection) -> None:
     """)).one()
     if (worker_role is None or not bool(worker_role[0]) or bool(worker_role[1]) or bool(worker_role[2])
             or bool(worker_role[3]) or bool(worker_role[4]) or bool(worker_role[5]) or bool(worker_role[6])
-            or any(bool(value) for value in worker_privileges[:16])
-            or any(not bool(value) for value in worker_privileges[16:23])
-            or bool(worker_privileges[23])):
+            or any(bool(value) for value in worker_privileges[:17])
+            or any(not bool(value) for value in worker_privileges[17:24])
+            or bool(worker_privileges[24])):
         raise HTTPException(
             503,
             "PostgreSQL investigation worker role is missing or has unsafe privileges.",
