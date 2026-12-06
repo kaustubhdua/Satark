@@ -431,7 +431,8 @@ def investigate_case(case: dict[str, Any], evidence: list[dict[str, Any]]) -> di
         if details.get("provider") != "firstlight-native-sensor":
             continue
         kind = str(record.get("kind", "")).lower()
-        source_ip = details.get("source_ip")
+        event_details = details.get("details") if isinstance(details.get("details"), dict) else {}
+        source_ip = event_details.get("source_ip")
         if kind not in {"auth_failed", "auth_success"} or not isinstance(source_ip, str) or not source_ip:
             continue
         observed = _timeline_sort_key(record.get("timestamp"))
