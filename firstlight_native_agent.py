@@ -10,6 +10,7 @@ import argparse
 import ipaddress
 import json
 import os
+import re
 import stat
 import subprocess
 import sys
@@ -303,11 +304,20 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--journal", type=Path, required=True)
     parser.add_argument("--checkpoint", type=Path, required=True)
     parser.add_argument("--limit", type=int, default=MAX_BATCH_EVENTS)
+    response = sub.add_parser("respond-once", help="poll and execute one approved native endpoint response command")
+    response.add_argument("--url", required=True, help="HTTPS URL ending in /api/firstlight/native-sensors/events")
+    response.add_argument("--agent-id", required=True)
+    response.add_argument("--key-file", type=Path, required=True)
+    response.add_argument("--receipt-file", type=Path, required=True)
     args = parser.parse_args(argv)
-    if not 1 <= args.limit <= MAX_BATCH_EVENTS:
+    if args.command == "upload" and not 1 <= args.limit <= MAX_BATCH_EVENTS:
         parser.error(f"--limit must be between 1 and {MAX_BATCH_EVENTS}")
     try:
         key = read_sensor_key(args.key_file)
+        if args.command == "respond-once":
+            result = respond_once(args.url, args.agent_id, key, args.receipt_file)
+            print(json.dumps(result, separators=(",", ":")))
+            return 0
         events, last_hash, journal_count = pending_events(args.journal, args.checkpoint, args.limit, args.agent_id)
         if not events:
             print(json.dumps({"status": "idle", "pending": 0, "journal_records": journal_count}))
