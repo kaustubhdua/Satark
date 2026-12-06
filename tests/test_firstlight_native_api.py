@@ -52,6 +52,7 @@ def test_registry_rejects_missing_or_extra_scope_fields(monkeypatch):
 
 
 def test_native_ingest_rejects_unknown_sensor_before_database_access(monkeypatch):
+    now = int(time.time())
     monkeypatch.setenv("FIRSTLIGHT_NATIVE_SENSOR_KEYS", registry())
     monkeypatch.setenv("FIRSTLIGHT_NATIVE_ALLOW_HTTP_FOR_TESTS", "1")
     response = app_client().post(
@@ -80,7 +81,7 @@ def test_native_ingest_rejects_bad_signature_before_database_access(monkeypatch)
     response = app_client().post(
         "/api/firstlight/native-sensors/events",
         content=json.dumps(payload, separators=(",", ":"), sort_keys=True).encode(),
-        headers={"X-FIRSTLIGHT-Agent": "host-01", "X-FIRSTLIGHT-Timestamp": "1800000000",
+        headers={"X-FIRSTLIGHT-Agent": "host-01", "X-FIRSTLIGHT-Timestamp": str(now),
                  "X-FIRSTLIGHT-Nonce": "e" * 32, "X-FIRSTLIGHT-Signature": "f" * 64},
     )
     assert response.status_code == 401
