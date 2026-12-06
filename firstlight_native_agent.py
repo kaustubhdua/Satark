@@ -173,7 +173,7 @@ def _read_signed_response(response, key: bytes, max_bytes: int = 64 * 1024) -> d
 def _post_command_result(result_url: str, agent_id: str, key: bytes,
                          command_id: str, result: dict) -> dict:
     body = canonical_json(result)
-    path = f"POST\\n/api/firstlight/native-sensors/commands/{command_id}/result\\n".encode()
+    path = f"POST\\n/api/firstlight/native-sensors/commands/{command_id}/result\n".encode()
     headers = _signed_headers(agent_id, key, path, body)
     request = Request(result_url, data=body, headers=headers, method="POST")
     opener = build_opener(NoRedirect(), HTTPSHandler(context=ssl.create_default_context()))
