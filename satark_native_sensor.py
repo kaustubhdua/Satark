@@ -132,16 +132,35 @@ def parse_auth_log_incremental(
             data = handle.read(max_bytes)
     except OSError as exc:
         raise ValueError(f"cannot safely read auth log: {exc.__class__.__name__}") from exc
+    skipped_total = skipped
+    if skipped:
+        first_newline = data.find(b"\n")
+        if first_newline < 0:
+            skipped_total += len(data)
+            notice = f"auth log cursor exceeded bounded backlog; {skipped_total} bytes skipped".encode()
+            event = event_record(str(path), "sensor_health", notice)
+            event["severity"] = "medium"
+            event["details"] = {"collector": "auth-log", "skipped_bytes": skipped_total, "coverage_gap": True}
+            return [event], {"device": info.st_dev, "inode": info.st_ino, "offset": start + len(data)}
+        skipped_total += first_newline + 1
+        start += first_newline + 1
+        data = data[first_newline + 1:]
     last_newline = data.rfind(b"\n")
     if last_newline < 0:
+        if skipped_total:
+            notice = f"auth log cursor exceeded bounded backlog; {skipped_total} bytes skipped".encode()
+            event = event_record(str(path), "sensor_health", notice)
+            event["severity"] = "medium"
+            event["details"] = {"collector": "auth-log", "skipped_bytes": skipped_total, "coverage_gap": True}
+            return [event], {"device": info.st_dev, "inode": info.st_ino, "offset": start}
         return [], {"device": info.st_dev, "inode": info.st_ino, "offset": start}
     complete = data[:last_newline + 1]
     rows: list[dict[str, Any]] = []
-    if skipped:
-        notice = f"auth log cursor exceeded bounded backlog; {skipped} bytes skipped".encode()
+    if skipped_total:
+        notice = f"auth log cursor exceeded bounded backlog; {skipped_total} bytes skipped".encode()
         event = event_record(str(path), "sensor_health", notice)
         event["severity"] = "medium"
-        event["details"] = {"collector": "auth-log", "skipped_bytes": skipped, "coverage_gap": True}
+        event["details"] = {"collector": "auth-log", "skipped_bytes": skipped_total, "coverage_gap": True}
         rows.append(event)
     for raw_line in complete.splitlines():
         raw_line = raw_line[:MAX_LINE_BYTES]
