@@ -8,7 +8,7 @@ Live response is a separate, explicitly guarded Wazuh subsystem.
 from __future__ import annotations
 
 from copy import deepcopy
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 import hashlib
 import json
 import uuid
@@ -420,6 +420,54 @@ def investigate_case(case: dict[str, Any], evidence: list[dict[str, Any]]) -> di
                     "Follow-on identity session",
                     "A session record follows an authentication event for the same account or an unspecified account. Confirm session provenance before taking action.",
                     "medium", [prior_auth[-1][0], evidence_id], "medium",
+                )
+
+    # First-party native Linux authentication detections. These rules operate
+    # only on structured source_ip fields supplied by the native sensor; missing
+    # source context is not guessed from arbitrary event text.
+    native_auth: dict[str, list[tuple[datetime, str, str]]] = {}
+    for evidence_id, record in records:
+        details = record.get("details") if isinstance(record.get("details"), dict) else {}
+        if details.get("provider") != "firstlight-native-sensor":
+            continue
+        kind = str(record.get("kind", "")).lower()
+        source_ip = details.get("source_ip")
+        if kind not in {"auth_failed", "auth_success"} or not isinstance(source_ip, str) or not source_ip:
+            continue
+        observed = _timeline_sort_key(record.get("timestamp"))
+        if observed == datetime.max.replace(tzinfo=timezone.utc):
+            continue
+        native_auth.setdefault(source_ip, []).append((observed, evidence_id, kind))
+
+    for source_ip, auth_events in native_auth.items():
+        auth_events.sort(key=lambda item: item[0])
+        failures = [item for item in auth_events if item[2] == "auth_failed"]
+        start = 0
+        burst_refs: list[str] = []
+        burst_end: datetime | None = None
+        for end, current in enumerate(failures):
+            while start < end and current[0] - failures[start][0] > timedelta(minutes=5):
+                start += 1
+            if end - start + 1 >= 5:
+                burst = failures[start:end + 1]
+                burst_refs = [item[1] for item in burst[-20:]]
+                burst_end = current[0]
+                break
+        if burst_end is not None:
+            add_rule_finding(
+                "Repeated failed endpoint authentications",
+                f"At least five failed authentication events from source {source_ip} occurred within five minutes on a FIRSTLIGHT native-sensor endpoint. Shared NAT, scanners and mistyped credentials can produce similar patterns; validate the endpoint and source context.",
+                "high", burst_refs, "medium",
+            )
+            later_success = next((
+                item for item in auth_events
+                if item[2] == "auth_success" and burst_end <= item[0] <= burst_end + timedelta(minutes=30)
+            ), None)
+            if later_success:
+                add_rule_finding(
+                    "Successful authentication after a failure burst",
+                    f"A successful authentication from {source_ip} followed a five-failure burst within 30 minutes. This sequence is a triage signal, not proof that credentials were guessed.",
+                    "critical", burst_refs[-5:] + [later_success[1]], "medium",
                 )
 
     if not findings:
