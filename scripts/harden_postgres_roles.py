@@ -34,7 +34,6 @@ def harden_postgres_roles(database_url: str) -> dict[str, Any]:
             runtime = roles.get("satark_runtime")
             backup = roles.get("satark_backup")
             worker = roles.get("satark_worker")
-            ingest = roles.get("satark_ingest")
             rls_definer = roles.get("satark_rls_definer")
             migration = roles.get(current_user)
             if rls_definer is None:
@@ -68,30 +67,8 @@ def harden_postgres_roles(database_url: str) -> dict[str, Any]:
                 "login": True, "superuser": False, "bypassrls": False,
                 "inherit": False, "createdb": False, "createrole": False, "replication": False,
             }
-            ingest_password = os.getenv("SATARK_INGEST_DB_PASSWORD", "")
-            if len(ingest_password) < 32:
-                raise RuntimeError("SATARK_INGEST_DB_PASSWORD must contain at least 32 characters.")
-            ingest_password_literal = connection.execute(
-                text("SELECT quote_literal(:password)"), {"password": ingest_password}
-            ).scalar_one()
-            if ingest is None:
-                connection.execute(text(
-                    "CREATE ROLE satark_ingest LOGIN NOINHERIT NOSUPERUSER NOCREATEDB "
-                    "NOCREATEROLE NOREPLICATION NOBYPASSRLS "
-                    f"PASSWORD {ingest_password_literal}"
-                ))
-            else:
-                connection.execute(text(
-                    "ALTER ROLE satark_ingest LOGIN NOINHERIT NOSUPERUSER NOCREATEDB "
-                    "NOCREATEROLE NOREPLICATION NOBYPASSRLS "
-                    f"PASSWORD {ingest_password_literal}"
-                ))
-            ingest = {
-                "login": True, "superuser": False, "bypassrls": False,
-                "inherit": False, "createdb": False, "createrole": False, "replication": False,
-            }
-            if runtime is None or backup is None or worker is None or ingest is None or migration is None:
-                raise RuntimeError("Required PostgreSQL migration, runtime, worker, ingest, or backup role is missing.")
+            if runtime is None or backup is None or worker is None or migration is None:
+                raise RuntimeError("Required PostgreSQL migration, runtime, worker, or backup role is missing.")
             if not runtime["login"] or runtime["superuser"] or runtime["bypassrls"]:
                 raise RuntimeError("satark_runtime must not be a superuser or have BYPASSRLS.")
             if not backup["login"] or not backup["bypassrls"] or backup["superuser"]:
@@ -122,14 +99,18 @@ def harden_postgres_roles(database_url: str) -> dict[str, Any]:
             migration_role = quote(current_user)
             database_name = connection.execute(text("SELECT current_database()")).scalar_one()
             database_identifier = quote(database_name)
+            # Retire the old dedicated ingestion login. Native sensors now write
+            # through the tenant-scoped API runtime role; no separate ingest worker
+            # is deployed. Reassign any legacy-owned objects and remove all grants.
+            if "satark_ingest" in roles:
+                connection.execute(text(f"REASSIGN OWNED BY satark_ingest TO {migration_role}"))
 
             # Existing releases created tables as satark_runtime. Transfer them
             # to the migration owner before removing runtime schema privileges.
             connection.execute(text(f"REASSIGN OWNED BY satark_runtime TO {migration_role}"))
             connection.execute(text(f"REASSIGN OWNED BY satark_worker TO {migration_role}"))
-            connection.execute(text(f"REASSIGN OWNED BY satark_ingest TO {migration_role}"))
             connection.execute(text("REVOKE CREATE ON SCHEMA public FROM PUBLIC"))
-            connection.execute(text(f"REVOKE TEMPORARY ON DATABASE {database_identifier} FROM PUBLIC, satark_runtime, satark_worker, satark_ingest"))
+            connection.execute(text(f"REVOKE TEMPORARY ON DATABASE {database_identifier} FROM PUBLIC, satark_runtime, satark_worker"))
             connection.execute(text("REVOKE CREATE ON SCHEMA public FROM satark_runtime"))
             connection.execute(text(f"REVOKE CREATE ON DATABASE {database_identifier} FROM PUBLIC"))
             connection.execute(text("GRANT USAGE ON SCHEMA public TO satark_runtime"))
@@ -149,11 +130,6 @@ def harden_postgres_roles(database_url: str) -> dict[str, Any]:
             connection.execute(text("REVOKE ALL PRIVILEGES ON ALL TABLES IN SCHEMA public FROM satark_worker"))
             connection.execute(text("REVOKE ALL PRIVILEGES ON ALL SEQUENCES IN SCHEMA public FROM satark_worker"))
             connection.execute(text("REVOKE ALL PRIVILEGES ON ALL FUNCTIONS IN SCHEMA public FROM satark_worker"))
-            connection.execute(text("REVOKE CREATE ON SCHEMA public FROM satark_ingest"))
-            connection.execute(text(f"REVOKE CREATE ON DATABASE {database_identifier} FROM satark_ingest"))
-            connection.execute(text("REVOKE ALL PRIVILEGES ON ALL TABLES IN SCHEMA public FROM satark_ingest"))
-            connection.execute(text("REVOKE ALL PRIVILEGES ON ALL SEQUENCES IN SCHEMA public FROM satark_ingest"))
-            connection.execute(text("REVOKE ALL PRIVILEGES ON ALL FUNCTIONS IN SCHEMA public FROM satark_ingest"))
             connection.execute(text("REVOKE satark_runtime FROM satark_worker"))
             connection.execute(text("REVOKE satark_backup FROM satark_worker"))
             connection.execute(text("REVOKE satark_rls_definer FROM satark_worker"))
@@ -178,10 +154,11 @@ def harden_postgres_roles(database_url: str) -> dict[str, Any]:
                 else:
                     for application_role in application_roles:
                         connection.execute(text(f"REVOKE {quote(application_role)} FROM {quote(member_role)}"))
+            if "satark_ingest" in roles:
+                connection.execute(text("DROP OWNED BY satark_ingest"))
+                connection.execute(text("DROP ROLE satark_ingest"))
             connection.execute(text(f"GRANT CONNECT ON DATABASE {database_identifier} TO satark_worker"))
             connection.execute(text("GRANT USAGE ON SCHEMA public TO satark_worker"))
-            connection.execute(text(f"GRANT CONNECT ON DATABASE {database_identifier} TO satark_ingest"))
-            connection.execute(text("GRANT USAGE ON SCHEMA public TO satark_ingest"))
             worker_table_privileges = {
                 "satark_investigation_jobs": "SELECT, UPDATE",
                 "satark_cases": "SELECT",
@@ -197,29 +174,12 @@ def harden_postgres_roles(database_url: str) -> dict[str, Any]:
                     connection.execute(text(
                         f"GRANT {privileges} ON TABLE public.{quote(table_name)} TO satark_worker"
                     ))
-            ingest_table_privileges = {
-                "satark_memberships": "SELECT",
-                "satark_cases": "SELECT",
-                "satark_evidence": "SELECT, INSERT",
-                "satark_ingestion_checkpoints": "SELECT, INSERT, UPDATE",
-                "satark_audit_events": "SELECT, INSERT",
-            }
-            for table_name, privileges in ingest_table_privileges.items():
-                if connection.execute(
-                    text("SELECT to_regclass(:table_name)"), {"table_name": f"public.{table_name}"}
-                ).scalar_one_or_none() is not None:
-                    connection.execute(text(
-                        f"GRANT {privileges} ON TABLE public.{quote(table_name)} TO satark_ingest"
-                    ))
             tenant_access_function = connection.execute(text(
                 "SELECT to_regprocedure('public.satark_has_tenant_access(character varying)')"
             )).scalar_one_or_none()
             if tenant_access_function is not None:
                 connection.execute(text(
                     "GRANT EXECUTE ON FUNCTION public.satark_has_tenant_access(character varying) TO satark_worker"
-                ))
-                connection.execute(text(
-                    "GRANT EXECUTE ON FUNCTION public.satark_has_tenant_access(character varying) TO satark_ingest"
                 ))
 
             # SECURITY DEFINER must never run as the superuser migration owner.
@@ -340,49 +300,6 @@ def harden_postgres_roles(database_url: str) -> dict[str, Any]:
                 raise RuntimeError(
                     "satark_worker has unsafe role attributes, DDL, RLS ownership, "
                     "role memberships, authentication privileges, or missing task grants."
-                )
-            ingest_unsafe = connection.execute(text("""
-                SELECT
-                    has_schema_privilege('satark_ingest', 'public', 'CREATE'),
-                    (has_database_privilege('satark_ingest', current_database(), 'CREATE') OR has_database_privilege('satark_ingest', current_database(), 'TEMP')),
-                    (SELECT rolsuper OR rolbypassrls OR rolinherit OR rolcreatedb OR rolcreaterole OR rolreplication
-                     FROM pg_roles WHERE rolname = 'satark_ingest'),
-                    EXISTS (
-                        SELECT 1 FROM pg_class AS relation
-                        JOIN pg_namespace AS namespace ON namespace.oid = relation.relnamespace
-                        WHERE namespace.nspname = 'public' AND relation.relrowsecurity
-                          AND relation.relowner = (SELECT oid FROM pg_roles WHERE rolname = 'satark_ingest')
-                    ),
-                    EXISTS (
-                        SELECT 1 FROM pg_auth_members
-                        WHERE member = (SELECT oid FROM pg_roles WHERE rolname = 'satark_ingest')
-                           OR roleid = (SELECT oid FROM pg_roles WHERE rolname = 'satark_ingest')
-                    ),
-                    CASE WHEN to_regclass('public.satark_users') IS NOT NULL THEN has_table_privilege('satark_ingest', 'public.satark_users', 'SELECT') ELSE false END,
-                    CASE WHEN to_regclass('public.satark_sessions') IS NOT NULL THEN has_table_privilege('satark_ingest', 'public.satark_sessions', 'SELECT') ELSE false END,
-                    CASE WHEN to_regclass('public.satark_mfa_factors') IS NOT NULL THEN has_table_privilege('satark_ingest', 'public.satark_mfa_factors', 'SELECT') ELSE false END,
-                    CASE WHEN to_regclass('public.satark_password_reset_tokens') IS NOT NULL THEN has_table_privilege('satark_ingest', 'public.satark_password_reset_tokens', 'SELECT') ELSE false END,
-                    CASE WHEN to_regclass('public.satark_email_verification_tokens') IS NOT NULL THEN has_table_privilege('satark_ingest', 'public.satark_email_verification_tokens', 'SELECT') ELSE false END,
-                    CASE WHEN to_regclass('public.satark_workspace_invitations') IS NOT NULL THEN has_table_privilege('satark_ingest', 'public.satark_workspace_invitations', 'SELECT') ELSE false END,
-                    CASE WHEN to_regclass('public.satark_auth_throttles') IS NOT NULL THEN has_table_privilege('satark_ingest', 'public.satark_auth_throttles', 'SELECT') ELSE false END,
-                    CASE WHEN to_regclass('public.satark_investigation_jobs') IS NOT NULL THEN has_table_privilege('satark_ingest', 'public.satark_investigation_jobs', 'SELECT') ELSE false END,
-                    CASE WHEN to_regclass('public.satark_findings') IS NOT NULL THEN has_table_privilege('satark_ingest', 'public.satark_findings', 'SELECT') ELSE false END,
-                    CASE WHEN to_regclass('public.satark_reports') IS NOT NULL THEN has_table_privilege('satark_ingest', 'public.satark_reports', 'SELECT') ELSE false END,
-                    CASE WHEN to_regclass('public.satark_memberships') IS NOT NULL THEN has_table_privilege('satark_ingest', 'public.satark_memberships', 'SELECT') ELSE true END,
-                    CASE WHEN to_regclass('public.satark_cases') IS NOT NULL THEN has_table_privilege('satark_ingest', 'public.satark_cases', 'SELECT') ELSE true END,
-                    CASE WHEN to_regclass('public.satark_evidence') IS NOT NULL THEN has_table_privilege('satark_ingest', 'public.satark_evidence', 'SELECT') ELSE true END,
-                    CASE WHEN to_regclass('public.satark_evidence') IS NOT NULL THEN has_table_privilege('satark_ingest', 'public.satark_evidence', 'INSERT') ELSE true END,
-                    CASE WHEN to_regclass('public.satark_ingestion_checkpoints') IS NOT NULL THEN has_table_privilege('satark_ingest', 'public.satark_ingestion_checkpoints', 'SELECT') ELSE true END,
-                    CASE WHEN to_regclass('public.satark_ingestion_checkpoints') IS NOT NULL THEN has_table_privilege('satark_ingest', 'public.satark_ingestion_checkpoints', 'INSERT') ELSE true END,
-                    CASE WHEN to_regclass('public.satark_ingestion_checkpoints') IS NOT NULL THEN has_table_privilege('satark_ingest', 'public.satark_ingestion_checkpoints', 'UPDATE') ELSE true END,
-                    CASE WHEN to_regclass('public.satark_audit_events') IS NOT NULL THEN has_table_privilege('satark_ingest', 'public.satark_audit_events', 'SELECT') ELSE true END,
-                    CASE WHEN to_regclass('public.satark_audit_events') IS NOT NULL THEN has_table_privilege('satark_ingest', 'public.satark_audit_events', 'INSERT') ELSE true END
-            """)).one()
-            if (any(bool(ingest_unsafe[index]) for index in range(0, 15))
-                    or any(not bool(ingest_unsafe[index]) for index in range(15, 24))):
-                raise RuntimeError(
-                    "satark_ingest has unsafe role attributes, DDL, RLS ownership, role memberships, "
-                    "authentication/queue privileges, or missing ingestion grants."
                 )
             if bool(unsafe[4]) or bool(unsafe[5]):
                 raise RuntimeError("satark_rls_definer must be NOLOGIN and must not have CREATE privileges.")
