@@ -103,14 +103,16 @@ async def ingest_native_sensor_events(
         raise HTTPException(503, "Enrolled sensor target is not authorized or no longer exists.")
 
     now = utcnow()
-    inserted = 0
-    duplicates = 0
-    created_objects: list[str] = []
+    normalized_events = []
     for event in payload["events"]:
         observed = datetime.fromtimestamp(event["observed_at_unix"], timezone.utc)
         if observed > now + _MAX_FUTURE_SKEW or observed < now - _MAX_EVENT_AGE:
             raise HTTPException(422, "Event timestamp is outside the accepted 30-day ingestion window.")
-        source_bytes = canonical_json(event)
+        normalized_events.append((event, observed, canonical_json(event)))
+
+    inserted = 0
+    duplicates = 0
+    for event, observed, source_bytes in normalized_events:
         digest = hashlib.sha256(source_bytes).hexdigest()
         existing = db.scalar(select(Evidence.id).where(
             Evidence.tenant_id == tenant_id, Evidence.case_id == case_id,
@@ -121,7 +123,6 @@ async def ingest_native_sensor_events(
             continue
         evidence_id = str(uuid.uuid4())
         object_key = put_evidence_object(tenant_id, case_id, evidence_id, source_bytes)
-        created_objects.append(object_key)
         metadata = {
             "provider": "firstlight-native-sensor",
             "sensor_id": agent,
@@ -146,7 +147,6 @@ async def ingest_native_sensor_events(
                 db.flush()
         except IntegrityError:
             discard_evidence_object(object_key)
-            created_objects.remove(object_key)
             duplicates += 1
             continue
         inserted += 1
