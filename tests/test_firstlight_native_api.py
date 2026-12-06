@@ -21,6 +21,7 @@ SENSOR = "44444444-4444-4444-8444-444444444444"
 class FakeDB:
     def __init__(self, sensor=None):
         self.sensor = sensor
+        self.bind = None
 
     def get(self, model, sensor_id):
         return self.sensor if sensor_id == SENSOR else None
