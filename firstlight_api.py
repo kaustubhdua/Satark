@@ -1,6 +1,6 @@
 """Shared FIRSTLIGHT investigation and guarded response API.
 
-The deterministic engine analyzes bounded evidence. Wazuh routes provide a
+The deterministic engine analyzes bounded evidence. The native sensor API provides a
 read-only preview while the private worker persists authorized alerts and
 checkpoints. Live response is separately disabled by default and requires
 case-bound four-eyes approval, explicit target confirmation, and a distinct
