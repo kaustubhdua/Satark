@@ -151,6 +151,7 @@ jobs:
 
       - name: Compile FIRSTLIGHT and SATARK backend modules
         run: |
+          python -m compileall -q firstlight_api.py firstlight_native_api.py firstlight_native_protocol.py firstlight_native_agent.py firstlight_response_api.py firstlight_response_executor.py firstlight_engine.py firstlight_rules.py firstlight_agents.py firstlight_ingest.py firstlight_investigation_worker.py satark_backend.py evidence_store.py integrations scripts
 
       - name: Run FIRSTLIGHT engine, API, response and worker tests
         env:
@@ -267,8 +268,8 @@ jobs:
       - name: Enforce Microsoft-free runtime provider boundary
         run: python scripts/check_no_microsoft_runtime.py
 
-        run: |
-          sh -n scripts/run_satark_backup.sh
+      - name: Validate backup scheduler shell
+        run: sh -n scripts/run_satark_backup.sh
 
       - name: Validate PostgreSQL role bootstrap shell
         run: sh -n deploy/postgres-init/01-create-roles.sh
