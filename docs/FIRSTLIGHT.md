@@ -1,90 +1,47 @@
-# FIRSTLIGHT — Incident investigation and response workspace
+# FIRSTLIGHT
 
-FIRSTLIGHT is SATARK's incident-response workspace. It turns authorized telemetry and user-provided evidence into an explainable case timeline, integrity assessment, deterministic findings, investigation report, and human-reviewed response workflow.
+FIRSTLIGHT is SATARK's evidence-first incident investigation workspace and first-party Linux telemetry service. It is separate from Android File Guard: FIRSTLIGHT is a hosted/self-hosted investigation product, while File Guard scans explicitly selected or shared files locally on Android.
 
-## Working local/self-hosted workflow
+## Operator workflow
 
-1. Sign in to the SATARK self-hosted application and select a workspace.
-2. Create or load a case. Workspace membership and role checks are enforced by the Python backend.
-3. Add evidence by importing bounded JSON/CSV events, uploading a private original, or loading a bounded Wazuh alert preview. For persistent Wazuh ingestion, configure the private worker.
-4. Verify evidence hashes and source metadata. Integrity mismatch evidence is quarantined from trusted finding references.
-5. Run the deterministic Python investigation, review the event timeline, rule IDs, evidence references, severity rationale, uncertainty and evidence gaps.
-6. Save evidence, findings and a reproducible report snapshot to the self-hosted database. Queue a durable investigation job when the case needs background processing.
-7. Record analyst notes and case activity. The durable audit history is stored by the self-hosted backend; browser-only activity is not presented as the authoritative ledger.
-8. If an authorized organization configures the optional Wazuh Manager API integration, request a case-bound response approval. A different operator approves it, a third operator executes it after exact target confirmation, and a fourth distinct operator records independent provider-console verification.
+1. Create or open a tenant-scoped case.
+2. Import permitted JSON/CSV evidence or enroll a Linux endpoint from the case's First-party Linux sensors panel.
+3. Install the SATARK native sensor on that endpoint. The sensor collects configured authentication-log observations, bounded process snapshots, active TCP/UDP socket metadata and selected file-integrity metadata.
+4. The sensor appends observations to a local hash-chained journal and uploads bounded, HMAC-authenticated batches over HTTPS.
+5. FIRSTLIGHT validates the enrolled sensor, tenant/case binding, nonce, event schema and source digest before persisting evidence.
+6. Run the deterministic investigation engine, review evidence-linked findings and gaps, and record human decisions.
+7. A separately approved operator may queue the one currently supported native response action: a temporary public-IP block on an enrolled Linux endpoint. The action is disabled by default and must be independently verified on the endpoint.
 
-## Components
+## Architecture
 
-- **Python engine:** deterministic rules, evidence prioritization, timeline reconstruction, correlation, report generation and bounded agent orchestration.
-- **FastAPI service:** authenticated SATARK persistence API, investigation API, Wazuh preview and guarded response API.
-- **Self-hosted persistence:** SQLAlchemy with PostgreSQL for multi-user deployments or SQLite for local development; private evidence files remain under `SATARK_EVIDENCE_DIR`.
-- **Workers:** durable investigation jobs and optional Wazuh polling/checkpoint worker.
-- **Web workspace:** Next.js UI with same-origin server-side API proxy. Session cookies are HttpOnly; browser code does not receive database credentials.
-- **Optional local model:** Ollama specialists can add advisory analysis in both synchronous and durable background investigations. Deterministic results remain available without a model, paid AI API or hosted model. To enable, set FIRSTLIGHT_MODEL_AGENTS_ENABLED=true, start the optional Ollama profile, and pull the configured local model. Agent results are advisory and never replace deterministic findings.
+- Web workspace: Next.js case, evidence, finding, audit and response review UI.
+- API and persistence: SATARK FastAPI, SQLAlchemy, PostgreSQL in production or SQLite for local development.
+- Native Linux sensor: first-party Python collector and uploader; no Wazuh agent, Manager, Indexer, SDK or service is required.
+- Evidence and investigation: private evidence storage, SHA-256 verification, deterministic rules, timeline reconstruction and durable investigation jobs.
+- Response: a signed, at-most-once command queue and fixed endpoint helper. No arbitrary shell execution and no AI-triggered response.
 
-## Wazuh integration
+## Native endpoint scope and limitations
 
-The read-only API preview is an operator-triggered bounded query. It does not persist the full source event. The persistent Wazuh worker uses a configured read-only Indexer identity, an explicit agent allowlist, a selected tenant/case/actor, a durable ingestion checkpoint, and local evidence-object storage. It is opt-in and should run only on a private host that can reach the Indexer and SATARK database.
+Current Linux collection is polling-based:
+- Authentication observations from one explicitly configured Linux auth log.
+- Bounded /proc process snapshots. Short-lived processes between scans can be missed; command lines and environment variables are not collected.
+- Active TCP/UDP socket metadata from /proc/net. This is not packet capture, DNS monitoring or full network-flow telemetry.
+- Hash and metadata observations for explicitly selected paths. Incomplete scans suppress deletion inference.
 
-See [Wazuh integration](FIRSTLIGHT_WAZUH_INTEGRATION.md) and [Wazuh API acceptance](FIRSTLIGHT_WAZUH_API.md).
+The current sensor is not full EDR. It does not provide kernel/eBPF monitoring, tamper-resistant self-protection, Windows/macOS agents, remote configuration management, vulnerability management, complete network telemetry or automatic containment.
 
-## Guarded live response
+The only native response action currently implemented is a five-minute nftables block for a globally routable IPv4/IPv6 address on an enrolled Linux endpoint. Account disabling, process killing, host isolation and arbitrary command execution are not supported. Response remains disabled until the operator explicitly configures protected management-network CIDRs and completes the isolated endpoint acceptance tests.
 
-The browser now has a case-scoped response panel backed by the durable local response ledger. Supported actions are Wazuh Active Response: block one validated IPv4 address with firewall-drop or disable one validated local account with disable-account on one explicitly allowlisted agent. The feature is **disabled by default** and never triggered by AI. It requires private Wazuh Manager API credentials, explicit server feature enablement, fixed command allowlisting, four-eyes approval, a third executor, exact target confirmation, at-most-once submission, and separate independent verification.
+## Required configuration
 
-A provider submission is not proof of completed containment. SATARK records an operator attestation after the operator verifies state in the provider console; it does not claim an automatic provider-side verification.
+- FIRSTLIGHT_SENSOR_ENCRYPTION_KEY: stable Fernet key used to encrypt enrolled sensor secrets at rest. Generate once, store in the deployment secret manager and use the same key on every API instance. Losing it makes enrolled sensor keys unreadable.
+- FIRSTLIGHT_NATIVE_PROTECTED_NETWORKS: comma-separated CIDRs covering management, API, VPN and critical infrastructure networks. Required before native response can be enabled.
+- SATARK_ENABLE_LIVE_RESPONSE=false: default. Change only after a disposable Linux endpoint has passed the response acceptance steps.
 
-See [live response controls](FIRSTLIGHT_LIVE_RESPONSE.md) and [response executor design](FIRSTLIGHT_RESPONSE_EXECUTOR.md).
+Never commit sensor keys, encryption keys, session tokens, database credentials or evidence.
 
-### Optional local model setup
+## Acceptance boundary
 
-```bash
-# Set FIRSTLIGHT_MODEL_AGENTS_ENABLED=true and FIRSTLIGHT_OLLAMA_MODEL in .env
-docker compose -f docker-compose.local.yml --profile ai up -d ollama
-docker compose -f docker-compose.local.yml exec ollama ollama pull qwen2.5:3b
-```
+A green CI run proves code-level checks only. It does not prove hosted persistence, multi-tenant isolation in the target deployment, Linux endpoint coverage, nftables behavior, key rotation, backups or response reversal. See [Native endpoint sensor](NATIVE_ENDPOINT_SENSOR.md), [Production deployment](PRODUCTION_DEPLOYMENT.md) and [Exact-SHA release gate](../release-gate/EXACT_SHA.md).
 
-The API and durable investigation worker use the internal Ollama service URL. If Ollama is unavailable or the model call fails, the worker records an agent error and still completes deterministic analysis. No hosted model or API key is used.
-
-## Safety and limits
-
-- No sample incident is preloaded into the production FIRSTLIGHT workspace. Unit-test fixtures are isolated to tests and are never operational telemetry.
-- Hashes establish byte consistency against a stored digest, not original source authenticity or truthfulness.
-- Rule matches and optional model findings are triage leads, not proof of compromise or calibrated probabilities.
-- No shell command, malware execution, network block, or automatic endpoint action is inferred from AI output.
-- Wazuh Active Response affects the selected enrolled endpoint when enabled and correctly configured. Use only a disposable lab agent with a tested reversal/recovery path.
-- Wazuh integrations require a real, authorized self-hosted environment; mock tests do not prove live connectivity.
-- Audit hash chains are tamper-evident against ordinary application changes, not privileged-host administrators. Export/anchor them independently for stronger evidence.
-
-## Local run
-
-Install dependencies:
-
-```bash
-python -m pip install -r requirements.txt
-python -m pip install -r firstlight-api-requirements.txt
-```
-
-Run the web application and API using the repository's local Compose configuration, or run the API directly:
-
-```bash
-export FIRSTLIGHT_API_TOKEN="$(python -c 'import secrets; print(secrets.token_hex(32))')"
-mkdir -p "$PWD/data/evidence"
-export SATARK_DATABASE_URL="sqlite:///$PWD/data/satark.db"
-export SATARK_EVIDENCE_DIR="$PWD/data/evidence"
-export FIRSTLIGHT_RESPONSE_DB="$PWD/data/firstlight-response.sqlite3"
-export FIRSTLIGHT_API_TOKEN="$(python -c 'import secrets; print(secrets.token_hex(32))')"
-alembic upgrade head
-uvicorn firstlight_api:app --host 127.0.0.1 --port 8788
-```
-
-For the Next.js app, configure server-only `SATARK_API_INTERNAL_URL` to the private API origin; the same-origin proxy forwards the user's HttpOnly session cookie. Configure `FIRSTLIGHT_API_TOKEN` only for token-protected investigation/Wazuh endpoints and `FIRSTLIGHT_WAZUH_SYNC_TOKEN` for the Wazuh connector. Never expose these values through `NEXT_PUBLIC_*`. The default Android File Guard does not require this service.
-
-## Validation
-
-```bash
-python -m unittest discover -s tests -p "test_firstlight*.py" -v
-python -m unittest discover -s tests -p "test_satark_backend*.py" -v
-```
-
-The test suite covers deterministic engine behavior, bounded ingestion, persistence contracts, worker processing, approval state transitions, four-eyes controls, at-most-once response execution, recovery-to-unknown, and mocked provider submission. Physical Wazuh acceptance still requires authorized lab infrastructure.
+File Guard and FIRSTLIGHT require separate acceptance evidence. Passing FIRSTLIGHT tests does not certify Android scanning, and Android CI does not certify hosted FIRSTLIGHT.
