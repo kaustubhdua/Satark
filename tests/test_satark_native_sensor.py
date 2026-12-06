@@ -57,7 +57,7 @@ class NativeSensorTests(unittest.TestCase):
             item.mkdir(parents=True)
             stat_fields = ["S", "1"] + ["0"] * 17 + ["12345"]
             (item / "stat").write_text("101 (bash) " + " ".join(stat_fields), encoding="utf-8")
-            (item / "status").write_text("Name:\\tbash\\nUid:\\t1000\\t1000\\t1000\\t1000\\n", encoding="utf-8")
+            (item / "status").write_text("Name:\tbash\nUid:\t1000\t1000\t1000\t1000\n", encoding="utf-8")
             (item / "exe").symlink_to("/usr/bin/bash")
             current = scan_processes(proc)
             self.assertIn("101:12345", current)
@@ -169,7 +169,7 @@ class NativeSensorTests(unittest.TestCase):
             append_hash_chain(journal, [{"event_type": "auth_failed"}])
             item = json.loads(journal.read_text().strip())
             item["event_type"] = "auth_success"
-            journal.write_text(json.dumps(item) + "\\n")
+            journal.write_text(json.dumps(item) + "\n")
             with self.assertRaises(ValueError):
                 append_hash_chain(journal, [{"event_type": "new_event"}])
 
