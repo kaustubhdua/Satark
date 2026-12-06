@@ -121,14 +121,28 @@ def block_ip(value: str) -> dict:
     return {"status": "applied", "action": "block-ip", "address": literal, "ttl_seconds": TTL_SECONDS}
 
 
+def has_net_admin_capability() -> bool:
+    if os.geteuid() == 0:
+        return True
+    try:
+        with open("/proc/self/status", "r", encoding="ascii") as handle:
+            for line in handle:
+                if line.startswith("CapEff:"):
+                    effective = int(line.split(":", 1)[1].strip(), 16)
+                    return bool(effective & (1 << 12))  # CAP_NET_ADMIN
+    except (OSError, ValueError):
+        return False
+    return False
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest="action", required=True)
     block = sub.add_parser("block-ip")
     block.add_argument("--address", required=True)
     args = parser.parse_args(argv)
-    if __import__("os").geteuid() != 0:
-        print(json.dumps({"status": "failed", "detail": "root helper must run as root"}), file=sys.stderr)
+    if not has_net_admin_capability():
+        print(json.dumps({"status": "failed", "detail": "response helper requires CAP_NET_ADMIN"}), file=sys.stderr)
         return 2
     try:
         result = block_ip(args.address)
