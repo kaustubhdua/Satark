@@ -10,6 +10,7 @@ from __future__ import annotations
 from copy import deepcopy
 from datetime import datetime, timedelta, timezone
 import hashlib
+import ipaddress
 import json
 import uuid
 from typing import Any
@@ -361,6 +362,20 @@ def investigate_case(case: dict[str, Any], evidence: list[dict[str, Any]]) -> di
         unusual_parent = any(term in parent for term in ("outlook", "winword", "excel", "browser", "email"))
         script_process = any(term in process for term in ("powershell", "wscript", "cscript", "cmd.exe", "bash", "python"))
         executable = str(process_context.get("executable", "")).lower()
+        if kind == "network_connection" and details.get("provider") == "firstlight-native-sensor":
+            network_context = details.get("details") if isinstance(details.get("details"), dict) else {}
+            remote_ip = str(network_context.get("remote_ip", ""))
+            try:
+                public_destination = ipaddress.ip_address(remote_ip).is_global
+            except ValueError:
+                public_destination = False
+            remote_port = network_context.get("remote_port")
+            if public_destination and remote_port in {1337, 2323, 4444, 5555, 6667, 31337}:
+                add_rule_finding(
+                    "Outbound connection to a commonly abused service port",
+                    "The native Linux sensor observed an outbound connection to a public address on a port sometimes associated with remote-control or botnet services. Port usage alone is not proof of compromise; validate the destination, process owner and business context.",
+                    "medium", [evidence_id], "low",
+                )
         if kind == "process_start" and script_process and executable.startswith(("/tmp/", "/var/tmp/", "/dev/shm/")):
             add_rule_finding(
                 "Script-capable process launched from a temporary directory",
