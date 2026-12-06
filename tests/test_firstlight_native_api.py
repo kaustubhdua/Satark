@@ -58,7 +58,7 @@ def test_native_ingest_rejects_unknown_sensor_before_database_access(monkeypatch
     response = app_client().post(
         "/api/firstlight/native-sensors/events",
         content=b"{}",
-        headers={"X-FIRSTLIGHT-Agent": "unknown", "X-FIRSTLIGHT-Timestamp": str(now),
+        headers={"Content-Type": "application/json", "X-FIRSTLIGHT-Agent": "unknown", "X-FIRSTLIGHT-Timestamp": str(now),
                  "X-FIRSTLIGHT-Nonce": "a" * 32, "X-FIRSTLIGHT-Signature": "b" * 64},
     )
     assert response.status_code == 401
@@ -81,7 +81,7 @@ def test_native_ingest_rejects_bad_signature_before_database_access(monkeypatch)
     response = app_client().post(
         "/api/firstlight/native-sensors/events",
         content=json.dumps(payload, separators=(",", ":"), sort_keys=True).encode(),
-        headers={"X-FIRSTLIGHT-Agent": "host-01", "X-FIRSTLIGHT-Timestamp": str(now),
+        headers={"Content-Type": "application/json", "X-FIRSTLIGHT-Agent": "host-01", "X-FIRSTLIGHT-Timestamp": str(now),
                  "X-FIRSTLIGHT-Nonce": "e" * 32, "X-FIRSTLIGHT-Signature": "f" * 64},
     )
     assert response.status_code == 401
