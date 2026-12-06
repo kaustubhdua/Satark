@@ -2354,7 +2354,7 @@ def get_report(report_id: str, tenant_id: str, user: User = Depends(current_user
 
 
 # Legacy simulation-only approval endpoints were retired. Real endpoint actions
-# are exposed only by firstlight_response_api.py's guarded Wazuh response routes.
+# are exposed only by firstlight_response_api.py's guarded native response routes.
 
 
 @router.get("/firstlight/jobs")
