@@ -45,6 +45,37 @@ def upgrade() -> None:
         op.create_index("ix_firstlight_native_sensor_nonces_created_at", "firstlight_native_sensor_nonces", ["created_at"])
 
     if bind.dialect.name == "postgresql":
+        # The API must authenticate a sensor before it knows the actor whose
+        # tenant context it can safely set. This narrowly scoped definer function
+        # exposes one sensor row by unguessable ID; the non-login definer role
+        # receives SELECT only on this table and no general RLS bypass.
+        op.execute("""
+            CREATE POLICY firstlight_native_sensors_auth_lookup
+            ON public.firstlight_native_sensors
+            USING (current_user = 'satark_rls_definer')
+        """)
+        op.execute("GRANT SELECT ON public.firstlight_native_sensors TO satark_rls_definer")
+        op.execute("""
+            CREATE OR REPLACE FUNCTION public.firstlight_native_sensor_auth(p_sensor_id varchar)
+            RETURNS TABLE (
+                sensor_id varchar(36), tenant_id varchar(36), case_id varchar(36),
+                actor_id varchar(36), key_encrypted varchar(1024),
+                status varchar(16), revoked_at timestamptz
+            )
+            LANGUAGE sql
+            STABLE
+            SECURITY DEFINER
+            SET search_path = pg_catalog, public, pg_temp
+            AS $
+                SELECT s.id, s.tenant_id, s.case_id, s.actor_id,
+                       s.key_encrypted, s.status, s.revoked_at
+                FROM public.firstlight_native_sensors AS s
+                WHERE s.id = p_sensor_id
+            $
+        """)
+        op.execute("ALTER FUNCTION public.firstlight_native_sensor_auth(varchar) OWNER TO satark_rls_definer")
+        op.execute("REVOKE ALL ON FUNCTION public.firstlight_native_sensor_auth(varchar) FROM PUBLIC")
+        op.execute("GRANT EXECUTE ON FUNCTION public.firstlight_native_sensor_auth(varchar) TO satark_runtime")
         for table in ("firstlight_native_sensors", "firstlight_native_sensor_nonces"):
             op.execute(f"ALTER TABLE public.{table} ENABLE ROW LEVEL SECURITY")
             op.execute(f"ALTER TABLE public.{table} FORCE ROW LEVEL SECURITY")
