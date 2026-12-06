@@ -355,11 +355,12 @@ def investigate_case(case: dict[str, Any], evidence: list[dict[str, Any]]) -> di
                 "medium", [evidence_id], "low",
             )
 
-        parent = str(details.get("parent", "")).lower()
-        process = str(details.get("process", "")).lower()
+        process_context = details.get("details") if details.get("provider") == "firstlight-native-sensor" and isinstance(details.get("details"), dict) else details
+        parent = str(process_context.get("parent", "")).lower()
+        process = str(process_context.get("process", "")).lower()
         unusual_parent = any(term in parent for term in ("outlook", "winword", "excel", "browser", "email"))
         script_process = any(term in process for term in ("powershell", "wscript", "cscript", "cmd.exe", "bash", "python"))
-        executable = str(details.get("executable", "")).lower()
+        executable = str(process_context.get("executable", "")).lower()
         if kind == "process_start" and script_process and executable.startswith(("/tmp/", "/var/tmp/", "/dev/shm/")):
             add_rule_finding(
                 "Script-capable process launched from a temporary directory",
