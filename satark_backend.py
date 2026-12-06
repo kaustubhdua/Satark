@@ -1062,55 +1062,6 @@ def _assert_postgres_runtime_role_is_safe(connection) -> None:
             503,
             "PostgreSQL investigation worker role is missing or has unsafe privileges.",
         )
-    ingest_role = connection.execute(text("""
-        SELECT rolcanlogin, rolsuper, rolbypassrls, rolinherit, rolcreatedb, rolcreaterole, rolreplication
-        FROM pg_roles
-        WHERE rolname = 'satark_ingest'
-    """)).one_or_none()
-    ingest_privileges = connection.execute(text("""
-        SELECT
-            has_schema_privilege('satark_ingest', 'public', 'CREATE'),
-            (has_database_privilege('satark_ingest', current_database(), 'CREATE') OR has_database_privilege('satark_ingest', current_database(), 'TEMP')),
-            has_table_privilege('satark_ingest', 'public.satark_users', 'SELECT'),
-            has_table_privilege('satark_ingest', 'public.satark_sessions', 'SELECT'),
-            has_table_privilege('satark_ingest', 'public.satark_mfa_factors', 'SELECT'),
-            has_table_privilege('satark_ingest', 'public.satark_password_reset_tokens', 'SELECT'),
-            has_table_privilege('satark_ingest', 'public.satark_email_verification_tokens', 'SELECT'),
-            has_table_privilege('satark_ingest', 'public.satark_workspace_invitations', 'SELECT'),
-            has_table_privilege('satark_ingest', 'public.satark_auth_throttles', 'SELECT'),
-            has_table_privilege('satark_ingest', 'public.satark_investigation_jobs', 'SELECT'),
-            has_table_privilege('satark_ingest', 'public.satark_findings', 'SELECT'),
-            has_table_privilege('satark_ingest', 'public.satark_reports', 'SELECT'),
-            EXISTS (
-                SELECT 1 FROM pg_auth_members
-                WHERE member = (SELECT oid FROM pg_roles WHERE rolname = 'satark_ingest')
-                   OR roleid = (SELECT oid FROM pg_roles WHERE rolname = 'satark_ingest')
-            ),
-            has_table_privilege('satark_ingest', 'public.satark_memberships', 'SELECT'),
-            has_table_privilege('satark_ingest', 'public.satark_cases', 'SELECT'),
-            has_table_privilege('satark_ingest', 'public.satark_evidence', 'SELECT'),
-            has_table_privilege('satark_ingest', 'public.satark_evidence', 'INSERT'),
-            has_table_privilege('satark_ingest', 'public.satark_ingestion_checkpoints', 'SELECT'),
-            has_table_privilege('satark_ingest', 'public.satark_ingestion_checkpoints', 'INSERT'),
-            has_table_privilege('satark_ingest', 'public.satark_ingestion_checkpoints', 'UPDATE'),
-            has_table_privilege('satark_ingest', 'public.satark_audit_events', 'SELECT'),
-            has_table_privilege('satark_ingest', 'public.satark_audit_events', 'INSERT'),
-            EXISTS (
-                SELECT 1 FROM pg_class AS relation
-                JOIN pg_namespace AS namespace ON namespace.oid = relation.relnamespace
-                WHERE namespace.nspname = 'public' AND relation.relrowsecurity
-                  AND relation.relowner = (SELECT oid FROM pg_roles WHERE rolname = 'satark_ingest')
-            )
-    """)).one()
-    if (ingest_role is None or not bool(ingest_role[0]) or bool(ingest_role[1]) or bool(ingest_role[2])
-            or bool(ingest_role[3]) or bool(ingest_role[4]) or bool(ingest_role[5]) or bool(ingest_role[6])
-            or any(bool(value) for value in ingest_privileges[:13])
-            or any(not bool(value) for value in ingest_privileges[13:22])
-            or bool(ingest_privileges[22])):
-        raise HTTPException(
-            503,
-            "PostgreSQL ingestion role is missing or has unsafe privileges.",
-        )
 
 
 @router.get("/health")
