@@ -25,7 +25,7 @@ from firstlight_native_protocol import (
     MAX_BODY_BYTES, NativeProtocolError, canonical_json, validate_batch, verify_request,
 )
 from satark_backend import (
-    Case, Evidence, Membership, SessionLocal, audit, db_session,
+    Case, Evidence, Membership, audit, db_session,
     discard_evidence_object, put_evidence_object, set_rls_user_context, utcnow,
 )
 
