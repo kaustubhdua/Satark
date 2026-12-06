@@ -16,7 +16,7 @@ FIRSTLIGHT is SATARK's evidence-first incident investigation workspace and first
 
 - Web workspace: Next.js case, evidence, finding, audit and response review UI.
 - API and persistence: SATARK FastAPI, SQLAlchemy, PostgreSQL in production or SQLite for local development.
-- Native Linux sensor: first-party Python collector and uploader; no Wazuh agent, Manager, Indexer, SDK or service is required.
+- Native Linux sensor: first-party Python collector, enrollment registry, signed uploader and limited response agent.
 - Evidence and investigation: private evidence storage, SHA-256 verification, deterministic rules, timeline reconstruction and durable investigation jobs.
 - Response: a signed, at-most-once command queue and fixed endpoint helper. No arbitrary shell execution and no AI-triggered response.
 
