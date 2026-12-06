@@ -66,6 +66,40 @@ class FirstlightEngineTests(unittest.TestCase):
             self.assertTrue(set(finding["evidence_ids"]).issubset(known))
             self.assertIn("explanation", finding)
 
+    def test_native_sensor_detects_failed_authentication_burst_and_following_success(self):
+        events = []
+        base = datetime(2026, 10, 10, 9, 0, tzinfo=timezone.utc)
+        for index in range(5):
+            events.append({
+                "event_id": f"NATIVE-FAIL-{index}",
+                "timestamp": (base.replace(minute=index)).isoformat(),
+                "source": "FIRSTLIGHT Native Sensor",
+                "kind": "auth_failed",
+                "summary": "Failed password for invalid user test",
+                "details": {
+                    "provider": "firstlight-native-sensor",
+                    "details": {"source_ip": "203.0.113.10", "account": "test"},
+                },
+            })
+        events.append({
+            "event_id": "NATIVE-SUCCESS",
+            "timestamp": (base.replace(minute=6)).isoformat(),
+            "source": "FIRSTLIGHT Native Sensor",
+            "kind": "auth_success",
+            "summary": "Accepted publickey for test",
+            "details": {
+                "provider": "firstlight-native-sensor",
+                "details": {"source_ip": "203.0.113.10", "account": "test"},
+            },
+        })
+        result = investigate_case(self.case, [seal_evidence(event) for event in events])
+        titles = {finding["title"] for finding in result["findings"]}
+        self.assertIn("Repeated failed endpoint authentications", titles)
+        self.assertIn("Successful authentication after a failure burst", titles)
+        for finding in result["findings"]:
+            if finding["title"] in titles:
+                self.assertTrue(finding["evidence_ids"])
+
     def test_timeline_sorts_by_instant_across_timezones(self):
         events = [dict(event) for event in self.events]
         events[0]["timestamp"] = "2026-10-10T09:00:00+02:00"
