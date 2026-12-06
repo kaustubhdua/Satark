@@ -183,7 +183,6 @@ jobs:
         env:
           SATARK_DATABASE_URL: postgresql+psycopg://satark:satark@localhost:5432/satark_test
           SATARK_WORKER_DB_PASSWORD: satark-worker-test-password-long-enough
-          SATARK_INGEST_DB_PASSWORD: satark-ingest-test-password-long-enough
           PGHOST: localhost
           PGUSER: satark
           PGPASSWORD: satark
@@ -202,7 +201,6 @@ jobs:
           CREATE TABLE IF NOT EXISTS public.satark_reports (id varchar PRIMARY KEY, tenant_id varchar NOT NULL);
           CREATE TABLE IF NOT EXISTS public.satark_audit_events (id varchar PRIMARY KEY, tenant_id varchar NOT NULL);
           CREATE TABLE IF NOT EXISTS public.satark_investigation_jobs (id varchar PRIMARY KEY, tenant_id varchar NOT NULL);
-          CREATE TABLE IF NOT EXISTS public.satark_ingestion_checkpoints (id varchar PRIMARY KEY, tenant_id varchar NOT NULL);
           CREATE OR REPLACE FUNCTION public.satark_has_tenant_access(target_tenant_id varchar)
           RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public
           AS $func$
@@ -241,11 +239,6 @@ jobs:
           test "$(psql -Atc "SELECT count(*) FROM pg_auth_members WHERE member=(SELECT oid FROM pg_roles WHERE rolname='satark_worker') OR roleid=(SELECT oid FROM pg_roles WHERE rolname='satark_worker')")" = "0"
           test "$(psql -Atc "SELECT has_table_privilege('satark_worker','public.satark_users','SELECT')")" = "f"
           test "$(psql -Atc "SELECT has_table_privilege('satark_worker','public.satark_investigation_jobs','SELECT') AND has_table_privilege('satark_worker','public.satark_investigation_jobs','UPDATE')")" = "t"
-          test "$(psql -Atc "SELECT rolcanlogin || ':' || rolsuper || ':' || rolbypassrls || ':' || rolinherit || ':' || rolcreatedb || ':' || rolcreaterole || ':' || rolreplication FROM pg_roles WHERE rolname='satark_ingest'")" = "t:f:f:f:f:f:f"
-          test "$(psql -Atc "SELECT count(*) FROM pg_auth_members WHERE member=(SELECT oid FROM pg_roles WHERE rolname='satark_ingest') OR roleid=(SELECT oid FROM pg_roles WHERE rolname='satark_ingest')")" = "0"
-          test "$(psql -Atc "SELECT has_table_privilege('satark_ingest','public.satark_users','SELECT') OR has_table_privilege('satark_ingest','public.satark_investigation_jobs','SELECT')")" = "f"
-          test "$(psql -Atc "SELECT has_table_privilege('satark_ingest','public.satark_memberships','SELECT') AND has_table_privilege('satark_ingest','public.satark_cases','SELECT') AND has_table_privilege('satark_ingest','public.satark_evidence','INSERT') AND has_table_privilege('satark_ingest','public.satark_ingestion_checkpoints','UPDATE') AND has_table_privilege('satark_ingest','public.satark_audit_events','INSERT')")" = "t"
-          test "$(psql -Atc "SELECT has_database_privilege('satark_runtime','satark_test','TEMP') OR has_database_privilege('satark_worker','satark_test','TEMP') OR has_database_privilege('satark_ingest','satark_test','TEMP')")" = "f"
           test "$(psql -Atc "SELECT has_database_privilege('satark_backup','satark_test','TEMP')")" = "t"
           test "$(psql -Atc "SELECT proconfig[1] FROM pg_proc WHERE oid=to_regprocedure('public.satark_has_tenant_access(character varying)')")" = "search_path=pg_catalog, public, pg_temp"
           test "$(psql -Atc "SELECT rolcanlogin || ':' || rolsuper || ':' || rolbypassrls FROM pg_roles WHERE rolname='satark_rls_definer'")" = "f:f:f"
@@ -259,7 +252,6 @@ jobs:
         env:
           SATARK_TEST_POSTGRES_URL: postgresql+psycopg://satark:satark@localhost:5432/satark_test
           SATARK_WORKER_DB_PASSWORD: satark-worker-test-password-long-enough
-          SATARK_INGEST_DB_PASSWORD: satark-ingest-test-password-long-enough
           RUNNER_TEMP: ${{ runner.temp }}
         run: python scripts/postgres_backup_restore_drill.py
 
@@ -284,11 +276,9 @@ jobs:
           SATARK_RUNTIME_DB_PASSWORD: test-only-runtime-password
           SATARK_BACKUP_DB_PASSWORD: test-only-backup-password
           SATARK_WORKER_DB_PASSWORD: test-only-worker-password-long-enough
-          SATARK_INGEST_DB_PASSWORD: test-only-ingest-password-long-enough
           SATARK_DATABASE_URL: postgresql+psycopg://satark_runtime:test-only-runtime-password@db:5432/satark
           SATARK_MIGRATION_DATABASE_URL: postgresql+psycopg://satark_admin:test-only-admin-password@db:5432/satark
           SATARK_WORKER_DATABASE_URL: postgresql+psycopg://satark_worker:test-only-worker-password-long-enough@db:5432/satark
-          SATARK_INGEST_DATABASE_URL: postgresql+psycopg://satark_ingest:test-only-ingest-password-long-enough@db:5432/satark
           SATARK_BACKUP_DATABASE_URL: postgresql+psycopg://satark_backup:test-only-backup-password@db:5432/satark
           SATARK_DOMAIN: satark.example.test
           ACME_EMAIL: ci@example.test
