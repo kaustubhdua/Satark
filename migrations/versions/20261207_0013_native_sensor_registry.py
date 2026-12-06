@@ -54,6 +54,7 @@ def upgrade() -> None:
             ON public.firstlight_native_sensors
             USING (current_user = 'satark_rls_definer')
         """)
+        op.execute("GRANT USAGE ON SCHEMA public TO satark_rls_definer")
         op.execute("GRANT SELECT ON public.firstlight_native_sensors TO satark_rls_definer")
         op.execute("""
             CREATE OR REPLACE FUNCTION public.firstlight_native_sensor_auth(p_sensor_id varchar)
