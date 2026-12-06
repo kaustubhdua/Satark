@@ -82,7 +82,7 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest="action", required=True)
     block = sub.add_parser("block-ip")
-    block.add_argument("--address", required=True, max_length=64)
+    block.add_argument("--address", required=True)
     args = parser.parse_args(argv)
     if __import__("os").geteuid() != 0:
         print(json.dumps({"status": "failed", "detail": "root helper must run as root"}), file=sys.stderr)
