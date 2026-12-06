@@ -74,6 +74,8 @@ async def ingest_native_sensor_events(
     scheme = request.headers.get("x-forwarded-proto", request.url.scheme).split(",")[0].strip().lower()
     if scheme != "https" and os.getenv("FIRSTLIGHT_NATIVE_ALLOW_HTTP_FOR_TESTS") != "1":
         raise HTTPException(400, "Native sensor ingestion requires HTTPS.")
+    if request.headers.get("content-type", "").split(";", 1)[0].strip().lower() != "application/json":
+        raise HTTPException(415, "Native sensor ingestion requires application/json.")
     if not _SENSOR_ID.fullmatch(agent):
         raise HTTPException(401, "Sensor authentication failed.")
     registry = _sensor_registry()
@@ -121,14 +123,16 @@ async def ingest_native_sensor_events(
     duplicates = 0
     for event, observed, source_bytes in normalized_events:
         digest = hashlib.sha256(source_bytes).hexdigest()
-        existing = db.scalar(select(Evidence.id).where(
+        existing = db.execute(select(Evidence.id, Evidence.source_sha256).where(
             Evidence.tenant_id == tenant_id, Evidence.case_id == case_id,
             or_(
                 Evidence.source_sha256 == digest,
                 Evidence.metadata_json["event_id"].as_string() == event["event_id"],
             ),
-        ))
+        )).first()
         if existing:
+            if not hmac.compare_digest(existing.source_sha256, digest):
+                raise HTTPException(409, "A native sensor event ID was reused with different event content.")
             duplicates += 1
             continue
         evidence_id = str(uuid.uuid4())
