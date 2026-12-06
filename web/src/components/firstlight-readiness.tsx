@@ -20,7 +20,7 @@ type Snapshot = {
 };
 
 const priority = [
-  'telemetry.wazuh',
+  'telemetry.native',
   'firstlight.investigation',
   'storage.self_hosted',
   'detection.rules',

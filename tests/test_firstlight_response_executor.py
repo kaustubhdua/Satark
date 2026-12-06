@@ -35,6 +35,48 @@ class ResponseLedgerTests(unittest.TestCase):
         return self.ledger.decide(self.approval.approval_id, tenant_id="tenant-a", case_id="case-a",
                                   decided_by="approver-b", approve=True, decision_reason="Reviewed evidence")
 
+    def test_native_response_command_is_bound_delivered_once_and_result_is_idempotent(self):
+        sensor_id = "44444444-4444-4444-8444-444444444444"
+        approval = self.ledger.create_approval(
+            tenant_id="tenant-a", case_id="case-a", requested_by="requester",
+            action="native.block_ip", target=sensor_id,
+            reason="Block confirmed malicious external source",
+            payload={"sensor_id": sensor_id, "ip_address": "8.8.8.8"},
+            idempotency_key="native-command-00000001", expires_in_seconds=600,
+        )
+        self.ledger.decide(
+            approval.approval_id, tenant_id="tenant-a", case_id="case-a",
+            decided_by="approver", approve=True, decision_reason="Approved",
+        )
+
+        def enqueue(item):
+            command_id = self.ledger.enqueue_native_command(
+                item, sensor_id=sensor_id, executor_id="executor",
+            )
+            return {"status": "submitted", "provider_reference": command_id, "detail": "queued"}
+
+        outcome = self.ledger.execute_approved(
+            approval.approval_id, tenant_id="tenant-a", case_id="case-a",
+            executor_id="executor", handler=enqueue,
+        )
+        self.assertEqual(outcome.status, "submitted")
+        command = self.ledger.claim_next_native_command(sensor_id)
+        self.assertIsNotNone(command)
+        self.assertEqual(command["action"], "native.block_ip")
+        self.assertEqual(command["payload"]["ip_address"], "8.8.8.8")
+        self.assertIsNone(self.ledger.claim_next_native_command(sensor_id))
+
+        result = self.ledger.complete_native_command(
+            command["command_id"], sensor_id=sensor_id,
+            status="applied", detail="temporary firewall block installed",
+        )
+        self.assertEqual(result["status"], "applied")
+        retry = self.ledger.complete_native_command(
+            command["command_id"], sensor_id=sensor_id,
+            status="applied", detail="temporary firewall block installed",
+        )
+        self.assertTrue(retry["idempotent"])
+
     def test_persistent_response_ledger_uses_private_file_and_directory_permissions(self):
         with tempfile.TemporaryDirectory() as temporary:
             directory = Path(temporary) / "private-ledger"

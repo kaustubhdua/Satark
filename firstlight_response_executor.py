@@ -25,7 +25,7 @@ class ResponseExecutionError(RuntimeError):
     """Safe error for a rejected or unsafe response operation."""
 
 
-_ALLOWED_ACTIONS = {"wazuh.block_ip", "wazuh.disable_account"}
+_ALLOWED_ACTIONS = {"wazuh.block_ip", "wazuh.disable_account", "native.block_ip"}
 _HEX_SHA256 = re.compile(r"^[0-9a-f]{64}$")
 
 
@@ -199,6 +199,37 @@ class ResponseLedger:
           ON response_approvals(status, expires_at);
         CREATE INDEX IF NOT EXISTS response_audit_approval_idx
           ON response_audit_events(approval_id, sequence);
+        CREATE TABLE IF NOT EXISTS native_response_commands (
+          command_id TEXT PRIMARY KEY,
+          approval_id TEXT NOT NULL UNIQUE,
+          tenant_id TEXT NOT NULL,
+          case_id TEXT NOT NULL,
+          sensor_id TEXT NOT NULL,
+          action TEXT NOT NULL,
+          target TEXT NOT NULL,
+          payload_json TEXT NOT NULL,
+          status TEXT NOT NULL CHECK(status IN ('pending','delivered','applied','failed','unknown','expired')),
+          created_at TEXT NOT NULL,
+          expires_at TEXT NOT NULL,
+          delivered_at TEXT,
+          completed_at TEXT,
+          result_json TEXT
+        );
+        CREATE INDEX IF NOT EXISTS native_response_sensor_queue_idx
+          ON native_response_commands(sensor_id, status, created_at);
+        CREATE TRIGGER IF NOT EXISTS native_response_command_binding_immutable
+          BEFORE UPDATE ON native_response_commands
+          WHEN OLD.command_id IS NOT NEW.command_id
+            OR OLD.approval_id IS NOT NEW.approval_id
+            OR OLD.tenant_id IS NOT NEW.tenant_id
+            OR OLD.case_id IS NOT NEW.case_id
+            OR OLD.sensor_id IS NOT NEW.sensor_id
+            OR OLD.action IS NOT NEW.action
+            OR OLD.target IS NOT NEW.target
+            OR OLD.payload_json IS NOT NEW.payload_json
+            OR OLD.created_at IS NOT NEW.created_at
+            OR OLD.expires_at IS NOT NEW.expires_at
+          BEGIN SELECT RAISE(ABORT, 'native response command binding is immutable'); END;
         """)
         # Upgrade existing local ledgers without deleting approvals or audit history.
         columns = {row["name"] for row in self._db.execute("PRAGMA table_info(response_approvals)")}
@@ -237,6 +268,20 @@ class ResponseLedger:
                 raise ResponseExecutionError("Wazuh IP block requires a valid IPv4 address.") from None
             if address.version != 4 or address.is_unspecified or address.is_multicast:
                 raise ResponseExecutionError("Wazuh IP block requires a unicast IPv4 address.")
+            value["ip_address"] = str(address)
+        elif action == "native.block_ip":
+            if set(value) != {"sensor_id", "ip_address"}:
+                raise ResponseExecutionError("Native IP block payload must contain only sensor_id and ip_address.")
+            if not isinstance(value["sensor_id"], str) or not re.fullmatch(r"[0-9a-f-]{36}", value["sensor_id"], re.I):
+                raise ResponseExecutionError("Native IP block requires a valid enrolled sensor ID.")
+            if not isinstance(value["ip_address"], str) or len(value["ip_address"]) > 64:
+                raise ResponseExecutionError("Native IP block requires one bounded IP address.")
+            try:
+                address = ipaddress.ip_address(value["ip_address"])
+            except ValueError:
+                raise ResponseExecutionError("Native IP block requires a valid IP address.") from None
+            if not address.is_global:
+                raise ResponseExecutionError("Native IP block only supports globally routable addresses.")
             value["ip_address"] = str(address)
         elif action == "wazuh.disable_account":
             if set(value) != {"username"} or not isinstance(value["username"], str) or len(value["username"]) > 128:
@@ -448,6 +493,131 @@ class ResponseLedger:
                     self._db.rollback()
                 raise
         return ExecutionOutcome(approval_id, status, reference, detail)
+
+    def enqueue_native_command(self, approval: ResponseApproval, *, sensor_id: str, executor_id: str) -> str:
+        """Queue one already-approved command for one enrolled native sensor."""
+        sensor_id = _text(sensor_id, "sensor_id", 36)
+        executor_id = _text(executor_id, "executor_id", 128)
+        if approval.action != "native.block_ip" or approval.payload.get("sensor_id") != sensor_id:
+            raise ResponseExecutionError("Native command is not bound to the approved sensor and action.")
+        command_id = str(uuid.uuid4())
+        now = self._now()
+        expires_at = min(datetime.fromisoformat(approval.expires_at), now + timedelta(minutes=10))
+        if expires_at <= now:
+            raise ResponseExecutionError("Native command approval has expired.")
+        with self._lock:
+            try:
+                self._db.execute("BEGIN IMMEDIATE")
+                current = self._db.execute(
+                    "SELECT status,executor_id FROM response_approvals WHERE approval_id=? AND tenant_id=? AND case_id=?",
+                    (approval.approval_id, approval.tenant_id, approval.case_id),
+                ).fetchone()
+                if not current or current["status"] != "executing" or current["executor_id"] != executor_id:
+                    raise ResponseExecutionError("Native command requires the currently claimed approved execution.")
+                self._db.execute(
+                    "INSERT INTO native_response_commands(command_id,approval_id,tenant_id,case_id,sensor_id,action,target,payload_json,status,created_at,expires_at) VALUES(?,?,?,?,?,?,?,?,?,?,?)",
+                    (command_id, approval.approval_id, approval.tenant_id, approval.case_id,
+                     sensor_id, approval.action, approval.target, _canonical(dict(approval.payload)),
+                     "pending", now.isoformat(), expires_at.isoformat()),
+                )
+                self._event(approval.approval_id, approval.tenant_id, approval.case_id, executor_id,
+                            "native_command.queued", {"command_id": command_id, "sensor_id": sensor_id,
+                            "action": approval.action, "expires_at": expires_at.isoformat()}, now.isoformat())
+                self._db.commit()
+            except Exception:
+                if self._db.in_transaction:
+                    self._db.rollback()
+                raise
+        return command_id
+
+    def claim_next_native_command(self, sensor_id: str) -> dict[str, Any] | None:
+        """Deliver at most once. A lost response is reconciled, never auto-replayed."""
+        sensor_id = _text(sensor_id, "sensor_id", 36)
+        now = self._now()
+        with self._lock:
+            try:
+                self._db.execute("BEGIN IMMEDIATE")
+                expired = self._db.execute(
+                    "SELECT command_id,approval_id,tenant_id,case_id FROM native_response_commands "
+                    "WHERE sensor_id=? AND status='pending' AND expires_at<=?",
+                    (sensor_id, now.isoformat()),
+                ).fetchall()
+                for row in expired:
+                    self._db.execute(
+                        "UPDATE native_response_commands SET status='expired' WHERE command_id=? AND status='pending'",
+                        (row["command_id"],),
+                    )
+                    self._db.execute(
+                        "UPDATE response_approvals SET status='unknown',result_detail=?,updated_at=? WHERE approval_id=? AND status='submitted'",
+                        ("Native endpoint did not claim the command before expiry; operator reconciliation is required.", now.isoformat(), row["approval_id"]),
+                    )
+                    self._event(row["approval_id"], row["tenant_id"], row["case_id"], "system:native-command",
+                                "native_command.expired", {"command_id": row["command_id"], "automatic_retry": False}, now.isoformat())
+                row = self._db.execute(
+                    "SELECT * FROM native_response_commands WHERE sensor_id=? AND status='pending' AND expires_at>? ORDER BY created_at LIMIT 1",
+                    (sensor_id, now.isoformat()),
+                ).fetchone()
+                if row is None:
+                    self._db.commit()
+                    return None
+                self._db.execute(
+                    "UPDATE native_response_commands SET status='delivered',delivered_at=? WHERE command_id=? AND status='pending'",
+                    (now.isoformat(), row["command_id"]),
+                )
+                self._event(row["approval_id"], row["tenant_id"], row["case_id"], "sensor:" + sensor_id,
+                            "native_command.delivered", {"command_id": row["command_id"], "sensor_id": sensor_id}, now.isoformat())
+                self._db.commit()
+                return {
+                    "command_id": row["command_id"], "approval_id": row["approval_id"],
+                    "sensor_id": row["sensor_id"], "action": row["action"], "target": row["target"],
+                    "payload": json.loads(row["payload_json"]), "expires_at": row["expires_at"],
+                }
+            except Exception:
+                if self._db.in_transaction:
+                    self._db.rollback()
+                raise
+
+    def complete_native_command(self, command_id: str, *, sensor_id: str,
+                                status: str, detail: str) -> dict[str, Any]:
+        """Record a sensor result; it is not independent operator verification."""
+        command_id = _text(command_id, "command_id", 64)
+        sensor_id = _text(sensor_id, "sensor_id", 36)
+        detail = _text(detail, "detail", 500)
+        if status not in {"applied", "failed", "unknown"}:
+            raise ResponseExecutionError("Native command result must be applied, failed, or unknown.")
+        now = self._now().isoformat()
+        with self._lock:
+            try:
+                self._db.execute("BEGIN IMMEDIATE")
+                row = self._db.execute(
+                    "SELECT * FROM native_response_commands WHERE command_id=? AND sensor_id=?",
+                    (command_id, sensor_id),
+                ).fetchone()
+                if not row:
+                    raise ResponseExecutionError("Native command was not found for this sensor.")
+                expected_result = _canonical({"status": status, "detail": detail})
+                if row["status"] != "delivered":
+                    if row["status"] == status and row["result_json"] == expected_result:
+                        self._db.commit()
+                        return {"command_id": command_id, "status": status, "recorded_at": row["completed_at"], "idempotent": True}
+                    raise ResponseExecutionError("Native command is not awaiting this result or was already reconciled differently.")
+                self._db.execute(
+                    "UPDATE native_response_commands SET status=?,completed_at=?,result_json=? WHERE command_id=? AND status='delivered'",
+                    (status, now, expected_result, command_id),
+                )
+                approval_status = "submitted" if status == "applied" else status
+                self._db.execute(
+                    "UPDATE response_approvals SET status=?,result_detail=?,updated_at=? WHERE approval_id=? AND status IN ('submitted','executing')",
+                    (approval_status, "Native endpoint result: " + detail, now, row["approval_id"]),
+                )
+                self._event(row["approval_id"], row["tenant_id"], row["case_id"], "sensor:" + sensor_id,
+                            "native_command." + status, {"command_id": command_id, "detail": detail}, now)
+                self._db.commit()
+                return {"command_id": command_id, "status": status, "recorded_at": now}
+            except Exception:
+                if self._db.in_transaction:
+                    self._db.rollback()
+                raise
 
     def recover_interrupted_executions(self) -> int:
         """Mark abandoned executing records unknown; never retry a provider action.

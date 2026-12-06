@@ -30,7 +30,7 @@ check, so the two engines cannot drift apart silently.
 
 Limits, stated plainly: data is only as durable as the browser profile (clearing site data erases it), there is no
 sharing between people or devices, no sign-in, invitations or MFA, no optional local-model agents and no
-live endpoint response (containment needs a Wazuh Manager). Whole-number floats (`1.0`) hash as `1` in the browser port and
+native endpoint collection and response (requires a separately enrolled Linux sensor and the hosted FastAPI backend). Whole-number floats (`1.0`) hash as `1` in the browser port and
 integers above 2^53 lose precision; rules read strings and small integers, so findings are not affected. A person with devtools can edit their own local data, so the hashes detect accidental or casual
 changes, not a determined local attacker. Set the backend variables below to get the shared, multi-user service.
 `web/tests/local-journey.mjs` exercises this mode in a real browser and runs in the web CI workflow.
@@ -72,15 +72,15 @@ API only:
 | Variable | Value |
 |---|---|
 | `FIRSTLIGHT_API_TOKEN` | 32+ random bytes (`openssl rand -hex 32`); must equal the Vercel value |
-| `FIRSTLIGHT_WAZUH_SYNC_TOKEN` | a different 32+ byte secret |
+| `FIRSTLIGHT_SENSOR_ENCRYPTION_KEY` | a stable Fernet key used to encrypt enrolled sensor keys at rest |
 | `SATARK_MFA_ENCRYPTION_KEY` | a stable Fernet key (`python3 -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"`) |
 | `SATARK_PUBLIC_BASE_URL` | your Vercel site URL, used in e-mailed links |
 | `SATARK_AUTO_CREATE_SCHEMA` | `false` |
 | `SATARK_REQUIRE_EMAIL_VERIFICATION`, `SATARK_REQUIRE_MFA` | `true` for production; verification needs the `SATARK_SMTP_*` settings below |
 | `SATARK_SMTP_HOST`, `SATARK_SMTP_PORT`, `SATARK_SMTP_USERNAME`, `SATARK_SMTP_PASSWORD`, `SATARK_SMTP_FROM` | a real SMTP account |
-| `FIRSTLIGHT_WAZUH_*` | only if you run Wazuh (see `.env.example`); otherwise leave unset |
+| `FIRSTLIGHT_NATIVE_PROTECTED_NETWORKS` | management/API/VPN CIDRs; required before native response can be enabled |
 
-Leave `SATARK_ENABLE_LIVE_RESPONSE` unset: live containment actions stay disabled.
+Leave `SATARK_ENABLE_LIVE_RESPONSE` unset: native endpoint response stays disabled. Preserve the sensor encryption key in a secret manager; losing it makes enrolled sensor credentials unreadable.
 
 ## 2. Vercel project environment variables
 | Variable | Value |
@@ -120,7 +120,7 @@ services:
       - { key: SATARK_EVIDENCE_BACKEND, value: s3 }
       - { key: SATARK_AUTO_CREATE_SCHEMA, value: "false" }
       - { key: FIRSTLIGHT_API_TOKEN, sync: false }
-      - { key: FIRSTLIGHT_WAZUH_SYNC_TOKEN, sync: false }
+      - { key: FIRSTLIGHT_SENSOR_ENCRYPTION_KEY, sync: false }
       - { key: SATARK_MFA_ENCRYPTION_KEY, sync: false }
       - { key: SATARK_PUBLIC_BASE_URL, sync: false }
       - { key: SATARK_S3_BUCKET, sync: false }

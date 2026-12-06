@@ -2,11 +2,11 @@
 
 # SATARK — Independent Cybersecurity Platform
 
-### Offline File Guard · FIRSTLIGHT Incident Response · Wazuh-native telemetry
+### Offline File Guard · FIRSTLIGHT Incident Response · First-party native telemetry
 
 **Detect, investigate and respond with open-source tooling and self-hosted infrastructure.**
 
-SATARK is an independent cybersecurity project with two complementary products: an Android-first, offline static file-inspection application and FIRSTLIGHT, a self-hosted incident investigation and response workspace. Its Python detection and investigation modules are designed to work without paid hosted AI or Microsoft Defender. Wazuh is the authorized endpoint telemetry and response integration; it does not replace SATARK's own detection logic.
+SATARK is an independent cybersecurity project with two complementary products: an Android-first, offline static file-inspection application and FIRSTLIGHT, a self-hosted incident investigation and response workspace. Its Python detection and investigation modules are designed to work without paid hosted AI or Microsoft Defender. FIRSTLIGHT now includes an early first-party Linux authentication, process-snapshot and file-integrity sensor with signed ingestion path. FIRSTLIGHT uses SATARK's own Linux sensor, signed ingestion protocol and guarded response queue; no third-party endpoint platform is required.
 
 **No Microsoft Defender dependency. No mandatory hosted AI API keys. Android file scanning remains offline and private. FIRSTLIGHT can run self-hosted with PostgreSQL or local SQLite.**
 
@@ -28,7 +28,7 @@ SATARK is an independent cybersecurity project with two complementary products: 
 | SATARK File Guard | User-selected file inspection, historical hash matching, structural checks and local evidence reports | Jetpack Compose/Kotlin, Python, SQLite, optional desktop YARA |
 | Detection and intelligence | Deterministic rules, file indicators, event normalization and explainable findings | Python, YARA, Sigma-compatible rule concepts |
 | FIRSTLIGHT | Tenant/case workspace, evidence integrity, timelines, investigations, reports and guarded approvals | FastAPI, Python, PostgreSQL/SQLite |
-| Endpoint telemetry | Authorized alert ingestion, bounded indexing queries and allowlisted endpoint response | Wazuh 4.14.x integration |
+| Endpoint telemetry | First-party Linux authentication, process, socket and file-integrity telemetry; signed HTTPS ingestion and limited native response | First-party Python sensor and protocol |
 | Background processing | Durable investigation and telemetry ingestion jobs | Python workers |
 | Web command center | Operational security workspace with accessible contrast and reduced-motion support | Next.js |
 | Self-hosted operations | TLS termination, persistent volumes, separated database roles and recovery tooling | Docker Compose, PostgreSQL, Caddy |
@@ -38,19 +38,18 @@ SATARK is an independent cybersecurity project with two complementary products: 
 | Mode | What you need | What works |
 | --- | --- | --- |
 | **Browser-only** (default when no backend is configured) | Just the Next.js app, for example on Vercel | Scam-awareness learning, file and message analysis, cases, notes, findings, SHA-256-verified evidence, report downloads as PDF/TXT/JSON, the hash-chained audit trail with verification, JSON export/import backup, and the full ten-rule FIRSTLIGHT investigation, all stored in your own browser and never uploaded |
-| **Hosted / self-hosted** | FastAPI backend, PostgreSQL, worker (see [docs/SELF_HOSTING.md](docs/SELF_HOSTING.md) and [docs/HOSTED_DEPLOYMENT.md](docs/HOSTED_DEPLOYMENT.md)) | Everything above plus real accounts, MFA, multi-user tenants, durable server-side investigations, optional S3 evidence storage, Wazuh telemetry and four-eyes guarded response |
+| **Hosted / self-hosted** | FastAPI backend, PostgreSQL, worker (see [docs/SELF_HOSTING.md](docs/SELF_HOSTING.md) and [docs/HOSTED_DEPLOYMENT.md](docs/HOSTED_DEPLOYMENT.md)) | Everything above plus real accounts, MFA, multi-user tenants, durable server-side investigations, optional S3 evidence storage, native sensor enrollment, event persistence and guarded Linux response |
 
 The Android app is built and emulator-tested by CI; an installable debug-signed evaluation APK with a SHA-256 file is published on the repository's Releases page (see [docs/RELEASE_CHECKLIST.md](docs/RELEASE_CHECKLIST.md)).
 
-Browser-only data lives in that browser profile only, so use Export on the Cases page for backups. Live endpoint
-containment needs a Wazuh Manager and is only available in hosted/self-hosted mode. The browser investigation engine is
+Browser-only data lives in that browser profile only, so use Export on the Cases page for backups. Native endpoint response is available only in hosted/self-hosted mode and only for an enrolled Linux sensor. The current sensor collects authentication logs, bounded process snapshots, active TCP/UDP socket metadata and selected file-integrity paths. It is not full EDR. The browser investigation engine is
 a port of the Python one and is checked against it with a shared golden fixture.
 
 ### Architecture and operational boundaries
 
-- **No Microsoft Defender integration is required.** Wazuh is the only endpoint telemetry/response provider in this architecture.
-- **Wazuh is an integration, not the product's brain.** SATARK retains its own deterministic Python detection and correlation logic. Wazuh Indexer ingestion uses a read-only identity and explicit agent allowlists.
-- **FIRSTLIGHT response is disabled by default.** Live response requires an explicitly configured private Wazuh Manager API, approved fixed actions, agent allowlists, distinct approver/executor identities, exact target confirmation and an independently recorded verification step. AI cannot trigger response actions.
+- **No Microsoft Defender integration is required.** FIRSTLIGHT's first-party native sensor path is being built independently. The first-party Linux sensor and response queue are SATARK-owned; no external endpoint platform is required.
+- **Native telemetry is an early, limited capability.** The Linux sensor reads configured auth logs, bounded /proc process snapshots and file-integrity paths, signs batches with per-sensor HMAC keys, and persists events to a mapped case. It is not kernel-level EDR and has no native remote-response capability. See [Native Sensor](docs/NATIVE_ENDPOINT_SENSOR.md) for setup and acceptance limits.
+- **FIRSTLIGHT response is disabled by default.** Native response supports only a five-minute nftables block on an enrolled Linux sensor. It requires protected-network exclusions, distinct requester/approver/executor identities, exact target confirmation and independent endpoint verification. AI cannot trigger response actions.
 - **The mobile scanner is deliberately offline.** It scans files explicitly shared, selected or made available through Android's Storage Access Framework. It does not silently read WhatsApp/Telegram private databases or chat messages.
 - **Self-hosting is the production path for the API and evidence store.** The production Compose stack expects real secrets, a persistent data volume, TLS, SMTP, external backup retention and a verified restore drill.
 - **Five local model artifacts are shipped as advisory signals**, not verdicts. Historical held-out ROC-AUC: URL-host 0.949 (registered-domain split), SMS 0.994 (random split), email 0.998 (adjacent-block split; source/campaign leakage is not excluded), and PDF 0.995 (random split). The image artifact is experimental: ROC-AUC 0.866 and 45.5% recall on only 30 test images, from a source with unverified reuse rights. These are dataset-specific research metrics, not production accuracy guarantees. See [`docs/MODEL_CARDS.md`](docs/MODEL_CARDS.md) for data, split methodology and limitations.
@@ -59,7 +58,7 @@ a port of the Python one and is checked against it with a shared golden fixture.
 ### FIRSTLIGHT documentation
 
 - [FIRSTLIGHT overview and local setup](docs/FIRSTLIGHT.md)
-- [Wazuh integration and ingestion](docs/FIRSTLIGHT_WAZUH_INTEGRATION.md)
+- [First-party native sensor and signed ingestion](docs/NATIVE_ENDPOINT_SENSOR.md)\n- [Legacy Wazuh integration and ingestion (migration-only)](docs/FIRSTLIGHT_WAZUH_INTEGRATION.md)
 - [Wazuh API acceptance](docs/FIRSTLIGHT_WAZUH_API.md)
 - [Live response safety controls](docs/FIRSTLIGHT_LIVE_RESPONSE.md)
 - [Response approval executor design](docs/FIRSTLIGHT_RESPONSE_EXECUTOR.md)
@@ -68,9 +67,9 @@ a port of the Python one and is checked against it with a shared golden fixture.
 
 ### Self-hosted deployment
 
-The repository includes local and production Docker Compose configurations, PostgreSQL role bootstrap scripts, a Caddy TLS edge, a Wazuh lab bootstrap helper and backup/restore tooling. Start with the deployment guide at docs/PRODUCTION_DEPLOYMENT.md and the production environment template at deploy/production.env.example. Never commit a real environment file, database password, Wazuh credential, TLS private key, signing key or incident evidence.
+The repository includes local and production Docker Compose configurations, PostgreSQL role bootstrap scripts, a Caddy TLS edge and backup/restore tooling. Start with the deployment guide at docs/PRODUCTION_DEPLOYMENT.md and the production environment template at deploy/production.env.example. Never commit a real environment file, database password, sensor key, encryption key, TLS private key, signing key or incident evidence.
 
-**Important:** configuration templates and CI mocks are not proof of a live deployment. A production release still requires a provisioned authorized Wazuh lab, disposable agents, a reachable production host, external backup destination, physical Android QA and successful exact-commit acceptance.
+**Important:** configuration templates and CI mocks are not proof of a live deployment. A production release still requires a provisioned host, disposable Linux sensor acceptance, external backup destination, physical Android QA and successful exact-commit acceptance.
 
 ## Product direction
 
@@ -168,7 +167,7 @@ The mobile scanner does not need the repository's optional web backend. Supabase
 
 ## FIRSTLIGHT incident-response workspace
 
-SATARK also includes **FIRSTLIGHT**, a self-hosted case-based incident investigation and response workspace. The web workspace uses a restrained operations-console visual system: clear information hierarchy, compact evidence views, readable typography, keyboard-visible focus and reduced-motion support. It is designed to support day-to-day triage and investigation rather than simulate a game or pitch deck. It is separate from the offline Android file scanner: the Android scanner needs no network permission or hosted service. FIRSTLIGHT uses open-source Wazuh for endpoint telemetry and guarded endpoint response; no proprietary endpoint-security provider or tenant is required.
+SATARK also includes **FIRSTLIGHT**, a self-hosted case-based incident investigation and response workspace. The web workspace uses a restrained operations-console visual system: clear information hierarchy, compact evidence views, readable typography, keyboard-visible focus and reduced-motion support. It is designed to support day-to-day triage and investigation rather than simulate a game or pitch deck. It is separate from the offline Android file scanner: the Android scanner needs no network permission or hosted service. FIRSTLIGHT uses a first-party Linux sensor and SATARK-owned signed telemetry/response protocols; no external endpoint platform is required.
 
 FIRSTLIGHT capabilities include:
 
@@ -176,12 +175,12 @@ FIRSTLIGHT capabilities include:
 - Run deterministic Python detection/correlation rules with evidence references, uncertainty and explicit evidence gaps.
 - Use optional local Ollama specialists for advisory analysis in both direct and durable background investigations; deterministic findings remain available without a model or paid AI API.
 - Persist workspaces, memberships, cases, notes, evidence metadata, findings, report snapshots, audit events and durable investigation jobs in the self-hosted SQLAlchemy backend (PostgreSQL for production or SQLite for local development).
-- Poll Wazuh through an optional private worker with an explicit agent allowlist, durable checkpoints and locally stored source snapshots.
-- Request guarded Wazuh Active Response actions (`firewall-drop` for a validated IPv4 address or `disable-account` for a validated local account) with one allowlisted agent, four-eyes approval, a third-party executor, exact confirmation, at-most-once submission and independent verification.
+- Enroll first-party Linux sensors, receive HMAC-authenticated telemetry, persist source evidence and detect bounded authentication, process, socket and file-integrity observations.
+- Request the single currently supported native response action: a five-minute nftables block for a globally routable IP on an enrolled Linux sensor, with four-eyes approval, a separate executor, exact confirmation, at-most-once delivery and independent verification.
 
-**Managed database and proprietary endpoint-security services are not runtime dependencies.** The Android File Guard remains fully offline. The supported Active Response adapter is pinned to Wazuh 4.14.x (lab bootstrap: 4.14.10); Wazuh 5.x requires a separate response adapter. Manager API / Indexer credentials are configured only in the private FIRSTLIGHT server runtime; they are not used by the Android scanner.
+**Managed database and proprietary endpoint-security services are not runtime dependencies.** The Android File Guard remains fully offline. The native sensor currently supports Linux only and is not a full EDR replacement. Its response action is disabled by default and requires protected-network exclusions plus real disposable-endpoint acceptance. The Android scanner remains offline.
 
-Live response is disabled by default and is not triggered by AI. A provider submission is not proof of completed containment. Real-provider acceptance requires an authorized Wazuh lab manager and disposable allowlisted agent. See [FIRSTLIGHT overview](docs/FIRSTLIGHT.md), [Wazuh setup](docs/FIRSTLIGHT_WAZUH_INTEGRATION.md), [guarded response](docs/FIRSTLIGHT_LIVE_RESPONSE.md), and [backup/restore](docs/FIRSTLIGHT_BACKUP_RESTORE.md). For self-hosted PostgreSQL, Caddy HTTPS, secrets, deployment and recovery, follow the [production deployment runbook](docs/PRODUCTION_DEPLOYMENT.md) and the [encrypted off-site backup runbook](docs/PRODUCTION_BACKUPS.md).
+Live response is disabled by default and is not triggered by AI. A provider submission is not proof of completed containment. Real endpoint acceptance requires a disposable Linux host, HTTPS enrollment and upload, process/network/FIM validation, nftables expiry/recovery and independent verification. See [FIRSTLIGHT overview](docs/FIRSTLIGHT.md), [native sensor guide](docs/NATIVE_ENDPOINT_SENSOR.md) and [backup/restore](docs/FIRSTLIGHT_BACKUP_RESTORE.md). For self-hosted PostgreSQL, Caddy HTTPS, secrets, deployment and recovery, follow the [production deployment runbook](docs/PRODUCTION_DEPLOYMENT.md) and the [encrypted off-site backup runbook](docs/PRODUCTION_BACKUPS.md).
 
 ## Build and run the Android app
 
@@ -275,7 +274,7 @@ python -m unittest discover -s tests -p "test_ember*.py" -v
 python -m compileall -q file_guard android/app/src/main/python scripts
 ```
 
-The repository also contains FIRSTLIGHT API, Wazuh adapter, tenant-isolation, migration, PostgreSQL backup/restore, web browser and accessibility regression suites. Run the focused suites relevant to the code being changed, then use the exact-commit release gate for coordinated acceptance.
+The repository also contains FIRSTLIGHT API, native sensor/response, tenant-isolation, migration, PostgreSQL backup/restore, web browser and accessibility regression suites. Run the focused suites relevant to the code being changed, then use the exact-commit release gate for coordinated acceptance.
 
 For labelled corpus evaluation:
 
@@ -320,7 +319,7 @@ The Android product prioritizes native platform conventions, fast scanning, clea
 | `docs/FILE_GUARD_EVIDENCE_AND_EVALUATION.md` | Evidence report and evaluation guidance |
 | `docs/MOBILE_PRODUCT_DESIGN.md` | Mobile product and UI design notes |
 | `web/` | Next.js SATARK command center and FIRSTLIGHT workspace |
-| `firstlight_api.py`, `firstlight_*`, `integrations/` | FIRSTLIGHT API, investigation workers, response ledger and Wazuh adapters |
+| `firstlight_api.py`, `firstlight_*`, `integrations/` | FIRSTLIGHT API, native sensor, investigation workers and response ledger |
 
 ## Contributing
 
@@ -328,7 +327,7 @@ Contributions should preserve the mobile privacy contract and offline behavior. 
 
 ---
 
-**SATARK: independent detection. FIRSTLIGHT: accountable investigation and response. Wazuh: authorized endpoint telemetry.**
+**SATARK: independent detection. FIRSTLIGHT: accountable investigation and first-party Linux telemetry.**
 
 ## Licence
 

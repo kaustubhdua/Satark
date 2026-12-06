@@ -37,12 +37,11 @@ SATARK_MIGRATION_DATABASE_URL=postgresql+psycopg://satark_admin:REDACTED@db.inte
 SATARK_BACKUP_DATABASE_URL=postgresql+psycopg://satark_backup:REDACTED@db.internal:5432/satark
 ~~~
 
-For filesystem evidence, mount a private durable volume at `SATARK_EVIDENCE_DIR` and share it between the API and workers. For S3-compatible storage, set `SATARK_EVIDENCE_BACKEND=s3`, `SATARK_S3_BUCKET`, `SATARK_S3_PREFIX`, and any endpoint/region/encryption settings. Pass static AWS credentials through the optional gitignored per-service files under `./secrets/` (`aws-api.env`, `aws-evidence-read.env`, `aws-evidence-write.env`, `aws-backup.env`); prefer workload identity when available. The backup, API, investigation worker and Wazuh worker receive the same object-store configuration. The filesystem must not be exposed by a public static route.
+For filesystem evidence, mount a private durable volume at `SATARK_EVIDENCE_DIR` and share it between the API and workers. For S3-compatible storage, set `SATARK_EVIDENCE_BACKEND=s3`, `SATARK_S3_BUCKET`, `SATARK_S3_PREFIX`, and any endpoint/region/encryption settings. Pass static AWS credentials through the optional gitignored per-service files under `./secrets/` (`aws-api.env`, `aws-evidence-read.env`, `aws-evidence-write.env`, `aws-backup.env`); prefer workload identity when available. The backup, API and investigation worker receive the same object-store configuration. The filesystem must not be exposed by a public static route.
 
 Use separate IAM identities/policies where possible:
 - API: `GetObject`, `PutObject`, `DeleteObject` on the configured evidence prefix.
 - Investigation worker: `GetObject` only.
-- Wazuh worker: `GetObject`, `PutObject`, `DeleteObject` on the evidence prefix.
 - Backup: `GetObject` on evidence objects plus the Restic repository permissions required for its backup bucket/prefix.
 - With SSE-KMS, grant only the required KMS encrypt/data-key permissions to writers and decrypt permissions to readers.
 
@@ -61,7 +60,7 @@ SQLite is intended for local development and single-host use, not horizontally s
 - Email verification is opt-in with `SATARK_REQUIRE_EMAIL_VERIFICATION=true`. When enabled, signup does not issue a session until a single-use, 30-minute verification token is confirmed. Existing accounts are grandfathered by the migration using their original creation timestamp. SMTP delivery and `SATARK_PUBLIC_BASE_URL` must be configured before enabling the setting. The browser supports verification completion and generic resend requests.
 - TOTP MFA encrypts authenticator secrets at rest using `SATARK_MFA_ENCRYPTION_KEY`, requires an authenticator code at sign-in, and issues one-time recovery codes stored with Argon2id hashes. The account security panel supports enrollment and disable; disabling MFA revokes all active sessions. Set `SATARK_REQUIRE_MFA=true` to block workspace access until each account enrolls an authenticator; the setup routes remain available so users can enroll. Generate the key with `python -c 'from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())'` and keep it stable in a secret manager. If the key is lost, enrolled factors cannot be decrypted.
 - SMTP delivery uses `SATARK_SMTP_*`; `SATARK_PUBLIC_BASE_URL` must be the trusted public origin. Password-reset and verification requests return generic responses whether an account exists or email is unavailable.
-- Every tenant-scoped API verifies a membership row and allowed role before accessing a case or workspace. PostgreSQL also enables and forces row-level security on tenants, cases, notes, case tasks, evidence, findings, reports, audit events, approvals, ingestion checkpoints, and investigation jobs. The API binds the authenticated user to a transaction-local setting; trusted workers use a separate transaction-local worker flag for queue claims and then set the requesting actor identity before reading tenant content. The membership table also has RLS: ordinary users see only their own membership rows, workspace owners receive a tenant-scoped membership-management context after authorization, and trusted workers use a separate worker context.
+- Every tenant-scoped API verifies a membership row and allowed role before accessing a case or workspace. PostgreSQL also enables and forces row-level security on tenants, cases, notes, case tasks, evidence, findings, reports, audit events, approvals, ingestion checkpoints, investigation jobs, native sensors and sensor nonces. The API binds the authenticated user to a transaction-local setting; trusted workers use a separate transaction-local worker flag for queue claims and then set the requesting actor identity before reading tenant content. The membership table also has RLS: ordinary users see only their own membership rows, workspace owners receive a tenant-scoped membership-management context after authorization, and trusted workers use a separate worker context.
 - Workspace creation grants the creating account the owner role. Owners can invite existing or unregistered email addresses as responder, analyst, or viewer. Invitation tokens are stored as digests, expire after seven days, are single-use, and are bound to the invited email; SMTP and `SATARK_PUBLIC_BASE_URL` must be configured. Invitations use a token-scoped PostgreSQL RLS policy so an invited user can accept before becoming a member.
 - There is no browser-visible service key or database credential.
 
@@ -82,7 +81,7 @@ The repository includes `scripts/satark_backup.py` for a versioned archive conta
 Stop SATARK API and worker writers before creating a backup so the database and evidence files represent the same point in time:
 
 ~~~bash
-docker compose -f docker-compose.local.yml stop web firstlight-wazuh-worker firstlight-investigation-worker streamlit firstlight-api
+docker compose -f docker-compose.local.yml stop web firstlight-investigation-worker streamlit firstlight-api
 docker compose -f docker-compose.local.yml run --rm --no-deps firstlight-api \
   python /app/scripts/satark_backup.py create --output /data/backups/satark-$(date -u +%Y%m%dT%H%M%SZ).tar.gz
 docker compose -f docker-compose.local.yml run --rm --no-deps firstlight-api \
@@ -108,7 +107,7 @@ The archive created directly by `scripts/satark_backup.py` is not encrypted. The
 - Workspace owners can add existing SATARK accounts, manage member roles/removal, and send/revoke time-limited invitations for unregistered users.
 - PostgreSQL RLS is now enabled and forced on the core tenant data tables, with an integration test that uses a non-owner, non-superuser application role. SQLite relies on API membership checks. The membership mapping table also has forced RLS. The membership policy exposes only the current user's rows, a tenant-scoped owner-management context set after backend role checks, or trusted worker transactions. The `SECURITY DEFINER` membership helper is narrowly scoped and uses a fixed search path. A production threat-model review, role/privilege review, and adversarial concurrency testing are still required.
 - The hash-linked audit stream is application-managed and PostgreSQL rejects ordinary UPDATE/DELETE mutations through a trigger. It is not externally anchored and is not a certified chain-of-custody service.
-- The Wazuh adapter remains optional and needs its own target-environment validation.
+- FIRSTLIGHT's first-party Linux sensor requires its own target-environment acceptance; its enrollment and event ingestion do not certify physical endpoint coverage or live response.
 - No live endpoint, account, network, or process response action is executed by the FIRSTLIGHT investigation worker.
 - The migration branch must pass Python, frontend, browser/accessibility, migration, and security checks before it is merged or deployed.
 

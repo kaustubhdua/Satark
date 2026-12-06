@@ -13,7 +13,7 @@ AWS_SECRET_ACCESS_KEY=...
 AWS_DEFAULT_REGION=us-east-1
 ```
 
-The S3 evidence store is configured separately with `SATARK_EVIDENCE_BACKEND=s3`, `SATARK_S3_BUCKET`, `SATARK_S3_PREFIX`, and `SATARK_S3_REGION` in the private root `.env`. Use separate optional files: `aws-api.env` (API read/write), `aws-evidence-read.env` (investigation GetObject only), `aws-evidence-write.env` (Wazuh read/write), and `aws-backup.env` (evidence read plus Restic repository access).
+The S3 evidence store is configured separately with `SATARK_EVIDENCE_BACKEND=s3`, `SATARK_S3_BUCKET`, `SATARK_S3_PREFIX`, and `SATARK_S3_REGION` in the private root `.env`. Use separate optional files: `aws-api.env` (API read/write), `aws-evidence-read.env` (investigation GetObject only), `aws-evidence-write.env` (if a separate evidence writer is configured), and `aws-backup.env` (evidence read plus Restic repository access).
 
 Create `secrets/backup/restic-password` with a long, unique Restic repository password and protect it:
 
@@ -26,9 +26,9 @@ sudo chmod 0750 secrets/backup
 sudo chmod 0440 secrets/backup/restic-password
 ```
 
-The backup container runs as UID/GID 10001 and mounts only `secrets/backup`; no API or Wazuh credentials are exposed to it. The directory is group-traversable (0750) and the password file is group-readable (0440), neither world-readable. The API and Wazuh worker mount only `secrets/wazuh` for CA certificates; the backup container mounts only `secrets/backup` and cannot read Wazuh credentials.
+The backup container runs as UID/GID 10001 and mounts only `secrets/backup`; no API or sensor credentials are exposed to it. The directory is group-traversable (0750) and the password file is group-readable (0440), neither world-readable. The backup container mounts only `secrets/backup` and cannot read application or sensor credentials.
 
-The password is not recoverable from the repository. Store a separate copy in an approved password manager or offline recovery vault. Do not commit it.
+The password is not recoverable from the repository. Store a separate copy in an approved password manager or offline recovery vault. Do not commit it. Preserve FIRSTLIGHT_SENSOR_ENCRYPTION_KEY separately in a secret manager; database backups contain encrypted sensor credentials but never the decryption key.
 
 Initialize the remote repository once, after reviewing the exact repository URL and credentials:
 

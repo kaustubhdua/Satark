@@ -9,12 +9,12 @@ Everything below is open source and runs on one Linux host with Docker.
 | Self-hosted persistent storage | `SATARK_API_INTERNAL_URL` pointing at the private FastAPI service, backed by PostgreSQL | `docker-compose.production.yml` (`db`, `firstlight-api`, `web`) |
 | Shared rate limiting | `UPSTASH_REDIS_REST_URL` + `UPSTASH_REDIS_REST_TOKEN` (any Upstash-compatible REST endpoint) | `redis` + `redis-rest` ([serverless-redis-http](https://github.com/hiett/serverless-redis-http), MIT). The web app accepts `https://` anywhere and plain `http://` only for loopback or a single-label Docker service name. |
 | FIRSTLIGHT investigation API | `FIRSTLIGHT_API_URL` and a 32+ byte `FIRSTLIGHT_API_TOKEN` on the web service | Wired in the production compose file (previously missing from the `web` service) |
-| Wazuh telemetry connector | A reachable Wazuh indexer and the `FIRSTLIGHT_WAZUH_*` settings | **Operator-supplied.** Use your own Wazuh, or the lab in `scripts/bootstrap_wazuh_lab.sh`. |
+| FIRSTLIGHT native Linux telemetry | A self-hosted API, stable `FIRSTLIGHT_SENSOR_ENCRYPTION_KEY`, and an enrolled Linux endpoint | SATARK-owned sensor protocol and tenant-scoped enrollment; no external endpoint platform is required. |
 
 ## Steps
 1. `python3 scripts/bootstrap_selfhost.py --domain <your-domain> --email <you@example.org>` writes a private `.env`
-   (mode 600, gitignored) with generated database passwords, API/sync/Redis tokens and the MFA key. It never
-   overwrites an existing file and lists what only you can fill in (SMTP account, Wazuh details, backup repository).
+   (mode 600, gitignored) with generated database passwords, API/sync/Redis tokens the MFA key and the native sensor encryption key. It never
+   overwrites an existing file and lists what only you can fill in (SMTP account, sensor encryption key, protected network CIDRs and backup repository).
 2. Point DNS for the domain at the host, then `docker compose -f docker-compose.production.yml up -d`.
 3. Open `/tools`. Rows 1-3 should read *configured*.
 
@@ -29,4 +29,4 @@ by the maintainers in a live environment; do not describe them as verified until
 The web app can also run on a hosted platform. Then you must supply the same settings as environment variables
 yourself: a publicly reachable HTTPS API URL for the FastAPI backend, `FIRSTLIGHT_API_URL`/`FIRSTLIGHT_API_TOKEN`,
 and either an Upstash database or your own Redis REST proxy. A hosted web tier with no backend will keep showing
-rows 1, 3 and 4 as not configured, which is accurate.
+rows 1 and 3 as not configured, which is accurate.

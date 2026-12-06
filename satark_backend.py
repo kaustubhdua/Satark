@@ -33,7 +33,6 @@ from fastapi.responses import FileResponse, Response
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import Boolean, DateTime, ForeignKey, Integer, JSON, String, Text, UniqueConstraint, create_engine, select, update, func, delete, text
 from sqlalchemy.exc import IntegrityError
-from firstlight_wazuh import fetch_configured_alerts, WazuhConfigurationError, WazuhConnectorError
 import evidence_store
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, sessionmaker, Session
 from sqlalchemy import event
@@ -45,20 +44,20 @@ SESSION_TTL_DAYS = 14
 DUMMY_PASSWORD_HASH = PASSWORDS.hash("not-a-real-user-password-for-timing-equalization")
 MAX_UPLOAD = 4 * 1024 * 1024
 
-EXPECTED_SCHEMA_REVISION = "20261207_0012"
+EXPECTED_SCHEMA_REVISION = "20261207_0013"
 REQUIRED_SCHEMA_TABLES = (
     "satark_users", "satark_sessions", "satark_tenants", "satark_memberships",
     "satark_cases", "satark_case_notes", "satark_evidence", "satark_findings",
     "satark_reports", "satark_audit_events", "satark_approvals",
     "satark_investigation_jobs", "satark_ingestion_checkpoints",
     "satark_email_verification_tokens", "satark_password_reset_tokens",
-    "satark_auth_throttles", "satark_mfa_factors", "satark_workspace_invitations", "satark_case_tasks",
+    "satark_auth_throttles", "satark_mfa_factors", "satark_workspace_invitations", "satark_case_tasks", "firstlight_native_sensors", "firstlight_native_sensor_nonces",
 )
 POSTGRES_RLS_TABLES = (
     "satark_tenants", "satark_memberships", "satark_cases", "satark_case_notes", "satark_evidence",
     "satark_findings", "satark_reports", "satark_audit_events", "satark_approvals",
     "satark_ingestion_checkpoints", "satark_investigation_jobs",
-    "satark_workspace_invitations", "satark_case_tasks",
+    "satark_workspace_invitations", "satark_case_tasks", "firstlight_native_sensors", "firstlight_native_sensor_nonces",
 )
 EVIDENCE_CONTENT_TYPES = frozenset({"application/pdf", "image/png", "image/jpeg", "application/zip", "text/plain", "application/json"})
 
@@ -412,6 +411,33 @@ class WorkspaceInvitation(Base):
     accepted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     created_by: Mapped[str] = mapped_column(ForeignKey("satark_users.id", ondelete="RESTRICT"))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class NativeSensor(Base):
+    __tablename__ = "firstlight_native_sensors"
+    __table_args__ = (UniqueConstraint("tenant_id", "id", name="uq_firstlight_sensor_tenant_id"),)
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
+    tenant_id: Mapped[str] = mapped_column(ForeignKey("satark_tenants.id", ondelete="CASCADE"), index=True)
+    case_id: Mapped[str] = mapped_column(ForeignKey("satark_cases.id", ondelete="CASCADE"), index=True)
+    actor_id: Mapped[str] = mapped_column(ForeignKey("satark_users.id", ondelete="RESTRICT"))
+    name: Mapped[str] = mapped_column(String(120))
+    key_encrypted: Mapped[str] = mapped_column(String(1024))
+    key_fingerprint: Mapped[str] = mapped_column(String(64))
+    status: Mapped[str] = mapped_column(String(16), default="active")
+    last_seen_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_by: Mapped[str] = mapped_column(ForeignKey("satark_users.id", ondelete="RESTRICT"))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class NativeSensorNonce(Base):
+    __tablename__ = "firstlight_native_sensor_nonces"
+    __table_args__ = (UniqueConstraint("sensor_id", "nonce", name="uq_firstlight_sensor_nonce"),)
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
+    tenant_id: Mapped[str] = mapped_column(ForeignKey("satark_tenants.id", ondelete="CASCADE"), index=True)
+    sensor_id: Mapped[str] = mapped_column(ForeignKey("firstlight_native_sensors.id", ondelete="CASCADE"), index=True)
+    nonce: Mapped[str] = mapped_column(String(64))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
 
@@ -1083,7 +1109,7 @@ def _assert_postgres_runtime_role_is_safe(connection) -> None:
             or bool(ingest_privileges[22])):
         raise HTTPException(
             503,
-            "PostgreSQL Wazuh ingestion role is missing or has unsafe privileges.",
+            "PostgreSQL ingestion role is missing or has unsafe privileges.",
         )
 
 
@@ -2233,28 +2259,6 @@ def create_evidence_record(body: dict, user: User = Depends(current_user), db: S
         "metadata": metadata, "created_at": row.created_at.isoformat()}}
 
 
-@router.get("/firstlight/evidence/source")
-def download_wazuh_source(tenant_id: str, case_id: str, path: str, user: User = Depends(current_user), db: Session = Depends(db_session)):
-    require_membership(db, user, tenant_id)
-    parts = path.split("/") if isinstance(path, str) else []
-    if (len(parts) != 4 or parts[0] != tenant_id or parts[1] != case_id
-            or parts[2] != "wazuh" or not parts[3].endswith(".json")):
-        raise HTTPException(400, "The source-object path is invalid for this case.")
-    digest = parts[3][:-5]
-    if len(digest) != 64 or any(char not in "0123456789abcdef" for char in digest):
-        raise HTTPException(400, "The source-object path is invalid for this case.")
-    row = db.scalar(select(Evidence).where(Evidence.tenant_id == tenant_id,
-        Evidence.case_id == case_id, Evidence.source_sha256 == digest,
-        Evidence.content_type == "application/json"))
-    if not row:
-        raise HTTPException(404, "The preserved source object was not found.")
-    raw = read_evidence_object(row.object_key)
-    if not hmac.compare_digest(hashlib.sha256(raw).hexdigest(), row.source_sha256):
-        raise HTTPException(409, "Source-object integrity verification failed.")
-    return Response(content=raw, media_type="application/json",
-        headers={"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"})
-
-
 @router.get("/evidence")
 def list_evidence(tenant_id: str, case_id: str, user: User = Depends(current_user), db: Session = Depends(db_session)):
     require_membership(db, user, tenant_id)
@@ -2350,7 +2354,7 @@ def get_report(report_id: str, tenant_id: str, user: User = Depends(current_user
 
 
 # Legacy simulation-only approval endpoints were retired. Real endpoint actions
-# are exposed only by firstlight_response_api.py's guarded Wazuh response routes.
+# are exposed only by firstlight_response_api.py's guarded native response routes.
 
 
 @router.get("/firstlight/jobs")
@@ -2448,32 +2452,3 @@ def investigate_persisted_case(body: dict, user: User = Depends(current_user), d
         "limitations": ["Only evidence already stored in this SATARK case was analyzed.",
         "Evidence digest verification is limited to the stored bytes and does not independently prove original source authenticity.",
         "No live response action was executed."]}
-
-
-
-@router.get("/firstlight/wazuh/alerts")
-def list_wazuh_alerts(tenant_id: str, limit: int = 100, since: str | None = None,
-                      user: User = Depends(current_user), db: Session = Depends(db_session)):
-    require_membership(db, user, tenant_id)
-    if not 1 <= limit <= 500:
-        raise HTTPException(422, "limit must be between 1 and 500")
-    configured_tenant = os.getenv("FIRSTLIGHT_WAZUH_TENANT_ID", "").strip().lower()
-    if not UUID_RE.fullmatch(configured_tenant):
-        raise HTTPException(503, "Wazuh connector tenant is not configured.")
-    if not hmac.compare_digest(tenant_id.lower(), configured_tenant):
-        raise HTTPException(403, "Wazuh source is not configured for this workspace.")
-    if len(os.getenv("FIRSTLIGHT_WAZUH_INDEXER_USERNAME", "")) == 0 or len(os.getenv("FIRSTLIGHT_WAZUH_INDEXER_PASSWORD", "")) == 0:
-        raise HTTPException(503, "Wazuh connector is not configured.")
-    try:
-        events = fetch_configured_alerts(limit=limit, since=since, order="desc")
-    except WazuhConfigurationError as exc:
-        raise HTTPException(503, "Wazuh connector configuration is invalid.") from exc
-    except ValueError as exc:
-        raise HTTPException(422, str(exc)) from exc
-    except WazuhConnectorError as exc:
-        raise HTTPException(502, "Wazuh Indexer is temporarily unavailable.") from exc
-    return {"source": "wazuh-indexer", "mode": "read_only_fetch", "persisted": False,
-        "count": len(events), "events": events,
-        "limitations": ["One bounded page only; alerts are not automatically persisted.",
-            "Requires a dedicated read-only Wazuh Indexer account.",
-            "A source digest does not independently prove authenticity."]}

@@ -9,10 +9,12 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import ipaddress
 import json
 import os
 import re
 import stat
+import socket
 import sys
 import tempfile
 import time
@@ -44,15 +46,29 @@ def classify_auth_line(line: str) -> str | None:
 
 
 def event_record(source: str, event_type: str, raw: bytes, observed_at: int | None = None) -> dict[str, Any]:
+    excerpt = raw[:4096].decode("utf-8", "replace").strip()
+    details: dict[str, Any] = {}
+    source_ip = re.search(r"\bfrom\s+((?:[0-9]{1,3}\.){3}[0-9]{1,3}|[0-9a-f:]{3,39})\b", excerpt, re.I)
+    account = (
+        re.search(r"(?:Failed password|Accepted [^ ]+) for (?:invalid user )?([^ ]+)", excerpt, re.I)
+        or re.search(r"Invalid user ([^ ]+)", excerpt, re.I)
+        or re.search(r"sudo:\s*([^ :]+)", excerpt, re.I)
+    )
+    if source_ip:
+        details["source_ip"] = source_ip.group(1)[:64]
+    if account:
+        details["account"] = account.group(1)[:128]
     return {
         "schema": "satark.native-event.v1",
-        "event_id": sha256(source.encode() + b"\0" + raw),
+        "event_id": sha256(source.encode() + b"\\0" + raw),
         "observed_at_unix": int(time.time()) if observed_at is None else int(observed_at),
         "source": source,
+        "provider": "firstlight-native-sensor",
         "event_type": event_type,
         "severity": {"auth_failed": "medium", "auth_success": "low", "privilege_use": "medium", "session_change": "low"}.get(event_type, "info"),
         "raw_sha256": sha256(raw),
-        "raw_excerpt": raw[:MAX_LINE_BYTES].decode("utf-8", "replace").strip(),
+        "raw_excerpt": excerpt,
+        "details": details,
         "collector": "satark-native-linux",
         "evidence_class": "observed_local_source",
     }
@@ -91,51 +107,141 @@ def parse_auth_log(path: Path, max_bytes: int = MAX_LOG_BYTES) -> list[dict[str,
     return rows
 
 
+def parse_auth_log_incremental(
+    path: Path, state_path: Path, max_bytes: int = MAX_LOG_BYTES,
+) -> tuple[list[dict[str, Any]], dict[str, int]]:
+    """Read only newly appended complete auth-log lines with rotation detection.
+
+    If the cursor falls more than max_bytes behind, the skipped range is made
+    explicit as a sensor_health event instead of silently pretending coverage.
+    """
+    if max_bytes < 1:
+        raise ValueError("max_bytes must be positive")
+    try:
+        fd = _open_regular_nofollow(path)
+        with os.fdopen(fd, "rb") as handle:
+            info = os.fstat(handle.fileno())
+            state = load_json(state_path)
+            same_file = state.get("device") == info.st_dev and state.get("inode") == info.st_ino
+            offset = int(state.get("offset", 0)) if same_file else 0
+            if offset < 0 or offset > info.st_size:
+                offset = 0
+            skipped = max(0, info.st_size - offset - max_bytes)
+            start = offset + skipped
+            handle.seek(start)
+            data = handle.read(max_bytes)
+    except OSError as exc:
+        raise ValueError(f"cannot safely read auth log: {exc.__class__.__name__}") from exc
+    skipped_total = skipped
+    if skipped:
+        first_newline = data.find(b"\n")
+        if first_newline < 0:
+            skipped_total += len(data)
+            notice = f"auth log cursor exceeded bounded backlog; {skipped_total} bytes skipped".encode()
+            event = event_record(str(path), "sensor_health", notice)
+            event["severity"] = "medium"
+            event["details"] = {"collector": "auth-log", "skipped_bytes": skipped_total, "coverage_gap": True}
+            return [event], {"device": info.st_dev, "inode": info.st_ino, "offset": start + len(data)}
+        skipped_total += first_newline + 1
+        start += first_newline + 1
+        data = data[first_newline + 1:]
+    last_newline = data.rfind(b"\n")
+    if last_newline < 0:
+        if skipped_total:
+            notice = f"auth log cursor exceeded bounded backlog; {skipped_total} bytes skipped".encode()
+            event = event_record(str(path), "sensor_health", notice)
+            event["severity"] = "medium"
+            event["details"] = {"collector": "auth-log", "skipped_bytes": skipped_total, "coverage_gap": True}
+            return [event], {"device": info.st_dev, "inode": info.st_ino, "offset": start}
+        return [], {"device": info.st_dev, "inode": info.st_ino, "offset": start}
+    complete = data[:last_newline + 1]
+    rows: list[dict[str, Any]] = []
+    if skipped_total:
+        notice = f"auth log cursor exceeded bounded backlog; {skipped_total} bytes skipped".encode()
+        event = event_record(str(path), "sensor_health", notice)
+        event["severity"] = "medium"
+        event["details"] = {"collector": "auth-log", "skipped_bytes": skipped_total, "coverage_gap": True}
+        rows.append(event)
+    for raw_line in complete.splitlines():
+        raw_line = raw_line[:MAX_LINE_BYTES]
+        event_type = classify_auth_line(raw_line.decode("utf-8", "replace"))
+        if event_type:
+            rows.append(event_record(str(path), event_type, raw_line))
+    return rows, {
+        "device": info.st_dev, "inode": info.st_ino, "offset": start + len(complete),
+    }
+
+
 def scan_files(paths: list[Path], max_files: int = MAX_FILES) -> dict[str, dict[str, Any]]:
-    """Build a bounded manifest of regular files, without following symlinks."""
+    """Build a bounded manifest of regular files, without following symlinks.
+
+    The completeness marker prevents permission errors, transient mounts or a
+    file-count cap from being misreported as mass file deletion.
+    """
     manifest: dict[str, dict[str, Any]] = {}
+    complete = True
     for root in paths:
         if len(manifest) >= max_files:
+            complete = False
             break
         try:
             root_info = root.lstat()
         except OSError:
+            complete = False
             continue
         if stat.S_ISREG(root_info.st_mode):
             candidates = (root,)
         elif stat.S_ISDIR(root_info.st_mode) and not stat.S_ISLNK(root_info.st_mode):
             candidates = root.rglob("*")
         else:
-            candidates = ()
-        for path in candidates:
-            if len(manifest) >= max_files:
-                break
-            try:
-                info = path.lstat()
-                if stat.S_ISLNK(info.st_mode) or not stat.S_ISREG(info.st_mode) or info.st_size > MAX_FILE_BYTES:
-                    continue
-                fd = _open_regular_nofollow(path)
-                with os.fdopen(fd, "rb") as handle:
-                    opened_info = os.fstat(handle.fileno())
-                    if opened_info.st_size > MAX_FILE_BYTES:
+            complete = False
+            continue
+        try:
+            for path in candidates:
+                if len(manifest) >= max_files:
+                    complete = False
+                    break
+                try:
+                    info = path.lstat()
+                    if stat.S_ISLNK(info.st_mode):
+                        complete = False
                         continue
-                    content = handle.read(MAX_FILE_BYTES + 1)
-                if len(content) > MAX_FILE_BYTES:
+                    if not stat.S_ISREG(info.st_mode):
+                        continue
+                    if info.st_size > MAX_FILE_BYTES:
+                        complete = False
+                        continue
+                    fd = _open_regular_nofollow(path)
+                    with os.fdopen(fd, "rb") as handle:
+                        opened_info = os.fstat(handle.fileno())
+                        if opened_info.st_size > MAX_FILE_BYTES:
+                            complete = False
+                            continue
+                        content = handle.read(MAX_FILE_BYTES + 1)
+                    if len(content) > MAX_FILE_BYTES:
+                        complete = False
+                        continue
+                    manifest[str(path)] = {
+                        "size": len(content),
+                        "mtime_ns": info.st_mtime_ns,
+                        "sha256": sha256(content),
+                    }
+                except OSError:
+                    complete = False
                     continue
-                manifest[str(path)] = {
-                    "size": len(content),
-                    "mtime_ns": info.st_mtime_ns,
-                    "sha256": sha256(content),
-                }
-            except OSError:
-                continue
+        except OSError:
+            complete = False
+    manifest["_scan_complete"] = {"complete": complete}
     return manifest
 
-
 def integrity_events(previous: dict[str, Any], current: dict[str, Any], observed_at: int | None = None) -> list[dict[str, Any]]:
+    previous_complete = isinstance(previous.get("_scan_complete"), dict) and previous["_scan_complete"].get("complete") is True
+    current_complete = isinstance(current.get("_scan_complete"), dict) and current["_scan_complete"].get("complete") is True
+    previous_records = {key: value for key, value in previous.items() if key != "_scan_complete"}
+    current_records = {key: value for key, value in current.items() if key != "_scan_complete"}
     events = []
-    for path in sorted(current):
-        old, new = previous.get(path), current[path]
+    for path in sorted(current_records):
+        old, new = previous_records.get(path), current_records[path]
         if old is None:
             event_type = "file_added"
         elif old.get("sha256") != new.get("sha256"):
@@ -149,16 +255,147 @@ def integrity_events(previous: dict[str, Any], current: dict[str, Any], observed
         record["previous_sha256"] = old.get("sha256") if old else None
         record["current_sha256"] = new["sha256"]
         events.append(record)
-    for path in sorted(set(previous) - set(current)):
-        raw = json.dumps({"path": path, "old": previous[path], "new": None}, sort_keys=True).encode()
-        record = event_record("file_integrity:" + path, "file_missing", raw, observed_at)
-        record["severity"] = "medium"
-        record["path"] = path
-        record["previous_sha256"] = previous[path].get("sha256")
-        record["current_sha256"] = None
-        events.append(record)
+    if previous_complete and current_complete:
+        for path in sorted(set(previous_records) - set(current_records)):
+            raw = json.dumps({"path": path, "old": previous_records[path], "new": None}, sort_keys=True).encode()
+            record = event_record("file_integrity:" + path, "file_missing", raw, observed_at)
+            record["severity"] = "medium"
+            record["path"] = path
+            record["previous_sha256"] = previous_records[path].get("sha256")
+            record["current_sha256"] = None
+            events.append(record)
     return events
 
+def _decode_proc_address(value: str, ipv6: bool) -> tuple[str, int]:
+    address_hex, port_hex = value.split(":", 1)
+    raw = bytes.fromhex(address_hex)
+    if ipv6:
+        if len(raw) != 16:
+            raise ValueError("invalid IPv6 proc address")
+        raw = b"".join(raw[index:index + 4][::-1] for index in range(0, 16, 4))
+        family = socket.AF_INET6
+    else:
+        if len(raw) != 4:
+            raise ValueError("invalid IPv4 proc address")
+        raw = raw[::-1]
+        family = socket.AF_INET
+    return socket.inet_ntop(family, raw), int(port_hex, 16)
+
+
+def scan_network_connections(proc_root: Path = Path("/proc"), max_connections: int = 8192) -> dict[str, dict[str, Any]]:
+    """Read a bounded snapshot of active outbound Linux TCP/UDP sockets."""
+    if not 1 <= max_connections <= 32768:
+        raise ValueError("max_connections must be between 1 and 32768")
+    snapshot: dict[str, dict[str, Any]] = {}
+    complete = True
+    tables = (("tcp", False, "tcp"), ("tcp6", True, "tcp"),
+              ("udp", False, "udp"), ("udp6", True, "udp"))
+    for filename, ipv6, protocol in tables:
+        path = proc_root / "net" / filename
+        try:
+            fd = _open_regular_nofollow(path)
+            with os.fdopen(fd, "rb") as handle:
+                raw = handle.read(2 * 1024 * 1024 + 1)
+            if len(raw) > 2 * 1024 * 1024:
+                complete = False
+                raw = raw[:2 * 1024 * 1024]
+        except FileNotFoundError:
+            continue
+        except (OSError, ValueError):
+            complete = False
+            continue
+        lines = raw.decode("ascii", "replace").splitlines()[1:]
+        for line in lines:
+            if len(snapshot) >= max_connections:
+                complete = False
+                break
+            fields = line.split()
+            if len(fields) < 10:
+                complete = False
+                continue
+            try:
+                local_ip, local_port = _decode_proc_address(fields[1], ipv6)
+                remote_ip, remote_port = _decode_proc_address(fields[2], ipv6)
+                state_code = fields[3].upper()
+                uid = int(fields[7])
+                inode = int(fields[9])
+                if remote_port == 0 or ipaddress.ip_address(remote_ip).is_unspecified:
+                    continue
+                if protocol == "tcp" and state_code not in {"01", "02"}:
+                    continue
+                identity = f"{protocol}:{inode}"
+                snapshot[identity] = {
+                    "protocol": protocol, "local_ip": local_ip, "local_port": local_port,
+                    "remote_ip": remote_ip, "remote_port": remote_port,
+                    "state": {"01": "ESTABLISHED", "02": "SYN_SENT"}.get(state_code, state_code),
+                    "uid": uid, "inode": inode,
+                }
+            except (ValueError, IndexError, OSError):
+                complete = False
+                continue
+    snapshot["_scan_complete"] = {"complete": complete}
+    return snapshot
+
+
+def network_connection_events(previous: dict[str, Any], current: dict[str, Any],
+                              observed_at: int | None = None) -> list[dict[str, Any]]:
+    """Emit new outbound connection observations; this is not packet inspection."""
+    previous_records = {key: value for key, value in previous.items() if key != "_scan_complete"}
+    current_records = {key: value for key, value in current.items() if key != "_scan_complete"}
+    events: list[dict[str, Any]] = []
+    for identity in sorted(set(current_records) - set(previous_records)):
+        item = current_records[identity]
+        raw = json.dumps(item, sort_keys=True, separators=(",", ":")).encode()
+        event = event_record("network:" + identity, "network_connection", raw, observed_at)
+        event["details"] = {
+            "protocol": item["protocol"], "local_ip": item["local_ip"],
+            "local_port": item["local_port"], "remote_ip": item["remote_ip"],
+            "remote_port": item["remote_port"], "state": item["state"], "uid": item["uid"],
+        }
+        event["severity"] = "info"
+        events.append(event)
+    return events
+
+
+def process_events(previous: dict[str, Any], current: dict[str, Any],
+                   observed_at: int | None = None) -> list[dict[str, Any]]:
+    """Emit process start/end observations; the first scan establishes a baseline.
+
+    Process-exit events are emitted only when both snapshots are complete. A
+    permission-limited or truncated /proc scan must never imply that processes
+    disappeared merely because they were not visible to the collector.
+    """
+    previous_complete = isinstance(previous.get("_scan_complete"), dict) and previous["_scan_complete"].get("complete") is True
+    current_complete = isinstance(current.get("_scan_complete"), dict) and current["_scan_complete"].get("complete") is True
+    previous_records = {key: value for key, value in previous.items() if key != "_scan_complete"}
+    current_records = {key: value for key, value in current.items() if key != "_scan_complete"}
+    if not previous_records:
+        return []
+    events: list[dict[str, Any]] = []
+    for identity in sorted(set(current_records) - set(previous_records)):
+        item = current_records[identity]
+        raw = json.dumps(item, sort_keys=True, separators=(",", ":")).encode()
+        event = event_record("process_start:" + identity, "process_start", raw, observed_at)
+        event["details"] = {
+            "pid": item["pid"], "ppid": item["ppid"], "process": item["process_name"],
+            "parent": item["parent_name"], "executable": item["executable"], "uid": item["uid"],
+        }
+        executable = item["executable"].lower()
+        event["severity"] = "medium" if executable.startswith(("/tmp/", "/var/tmp/", "/dev/shm/")) else "low"
+        events.append(event)
+    if previous_complete and current_complete:
+        for identity in sorted(set(previous_records) - set(current_records)):
+            item = previous_records[identity]
+            raw = json.dumps(item, sort_keys=True, separators=(",", ":")).encode()
+            event = event_record("process_end:" + identity, "process_end", raw, observed_at)
+            event["details"] = {
+                "pid": item.get("pid"), "ppid": item.get("ppid"),
+                "process": item.get("process_name", ""), "executable": item.get("executable", ""),
+                "uid": item.get("uid"),
+            }
+            event["severity"] = "info"
+            events.append(event)
+    return events
 
 def append_hash_chain(journal: Path, events: list[dict[str, Any]]) -> int:
     """Append JSONL events with a verifiable previous-hash chain and fsync."""
@@ -298,6 +535,18 @@ def main(argv: list[str] | None = None) -> int:
     fim.add_argument("--paths", nargs="+", type=Path, required=True)
     fim.add_argument("--state", type=Path, required=True)
     fim.add_argument("--journal", type=Path, required=True)
+    proc = sub.add_parser("process-scan", help="snapshot Linux process starts and exits without command lines")
+    proc.add_argument("--proc-root", type=Path, default=Path("/proc"))
+    proc.add_argument("--state", type=Path, required=True)
+    proc.add_argument("--journal", type=Path, required=True)
+    collect = sub.add_parser("collect", help="run one bounded Linux telemetry collection cycle")
+    collect.add_argument("--auth-log", type=Path, default=Path("/var/log/auth.log"))
+    collect.add_argument("--auth-state", type=Path, required=True)
+    collect.add_argument("--paths", nargs="+", type=Path, default=[Path("/etc/ssh"), Path("/etc/sudoers.d")])
+    collect.add_argument("--file-state", type=Path, required=True)
+    collect.add_argument("--process-state", type=Path, required=True)
+    collect.add_argument("--network-state", type=Path, required=True)
+    collect.add_argument("--journal", type=Path, required=True)
     verify = sub.add_parser("verify-journal", help="verify the local hash chain")
     verify.add_argument("--journal", type=Path, required=True)
     args = parser.parse_args(argv)
@@ -313,7 +562,41 @@ def main(argv: list[str] | None = None) -> int:
             count = append_hash_chain(args.journal, events)
             args.state.parent.mkdir(parents=True, exist_ok=True)
             write_json_atomic(args.state, current)
-            print(json.dumps({"status": "ok", "mode": "local_file_integrity", "files_observed": len(current), "events_appended": count, "journal": str(args.journal)}))
+            print(json.dumps({"status": "ok", "mode": "local_file_integrity", "files_observed": len([key for key in current if key != "_scan_complete"]), "events_appended": count, "journal": str(args.journal)}))
+        elif args.command == "process-scan":
+            previous = load_json(args.state)
+            current = scan_processes(args.proc_root)
+            events = process_events(previous, current)
+            count = append_hash_chain(args.journal, events)
+            args.state.parent.mkdir(parents=True, exist_ok=True)
+            write_json_atomic(args.state, current)
+            print(json.dumps({"status": "ok", "mode": "linux_process_snapshot", "processes_observed": len(current), "events_appended": count, "journal": str(args.journal)}))
+        elif args.command == "collect":
+            auth_events, auth_cursor = parse_auth_log_incremental(args.auth_log, args.auth_state)
+            previous_files = load_json(args.file_state)
+            current_files = scan_files(args.paths)
+            file_changes = integrity_events(previous_files, current_files)
+            previous_processes = load_json(args.process_state)
+            current_processes = scan_processes()
+            process_changes = process_events(previous_processes, current_processes)
+            previous_network = load_json(args.network_state)
+            current_network = scan_network_connections()
+            network_changes = network_connection_events(previous_network, current_network)
+            events = auth_events + file_changes + process_changes + network_changes
+            count = append_hash_chain(args.journal, events)
+            write_json_atomic(args.auth_state, auth_cursor)
+            write_json_atomic(args.file_state, current_files)
+            write_json_atomic(args.process_state, current_processes)
+            write_json_atomic(args.network_state, current_network)
+            print(json.dumps({
+                "status": "ok", "mode": "firstlight_native_linux_cycle",
+                "auth_events": len(auth_events), "file_events": len(file_changes),
+                "process_events": len(process_changes), "network_events": len(network_changes), "events_appended": count,
+                "files_observed": len([key for key in current_files if key != "_scan_complete"]),
+                "processes_observed": len([key for key in current_processes if key != "_scan_complete"]),
+                "connections_observed": len([key for key in current_network if key != "_scan_complete"]),
+                "journal": str(args.journal),
+            }, separators=(",", ":")))
         else:
             ok, count = verify_hash_chain(args.journal)
             print(json.dumps({"status": "ok" if ok else "failed", "records_verified": count}))
