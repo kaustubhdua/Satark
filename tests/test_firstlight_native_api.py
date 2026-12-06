@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import time
 
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
@@ -56,7 +57,7 @@ def test_native_ingest_rejects_unknown_sensor_before_database_access(monkeypatch
     response = app_client().post(
         "/api/firstlight/native-sensors/events",
         content=b"{}",
-        headers={"X-FIRSTLIGHT-Agent": "unknown", "X-FIRSTLIGHT-Timestamp": "1800000000",
+        headers={"X-FIRSTLIGHT-Agent": "unknown", "X-FIRSTLIGHT-Timestamp": str(now),
                  "X-FIRSTLIGHT-Nonce": "a" * 32, "X-FIRSTLIGHT-Signature": "b" * 64},
     )
     assert response.status_code == 401
@@ -65,11 +66,12 @@ def test_native_ingest_rejects_unknown_sensor_before_database_access(monkeypatch
 def test_native_ingest_rejects_bad_signature_before_database_access(monkeypatch):
     monkeypatch.setenv("FIRSTLIGHT_NATIVE_SENSOR_KEYS", registry())
     monkeypatch.setenv("FIRSTLIGHT_NATIVE_ALLOW_HTTP_FOR_TESTS", "1")
+    now = int(time.time())
     payload = {
         "protocol": "firstlight.sensor.v1", "agent_id": "host-01",
         "events": [{
             "schema": "satark.native-event.v1", "event_id": "c" * 64,
-            "observed_at_unix": 1_800_000_000, "source": "/var/log/auth.log",
+            "observed_at_unix": now, "source": "/var/log/auth.log",
             "event_type": "auth_failed", "severity": "medium",
             "raw_sha256": "d" * 64, "collector": "satark-native-linux",
             "evidence_class": "observed_local_source",
