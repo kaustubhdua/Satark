@@ -16,6 +16,14 @@ if ! id satark-sensor >/dev/null 2>&1; then
 fi
 install -d -o root -g root -m 0755 /opt/satark-firstlight
 install -d -o root -g root -m 0700 /etc/satark-firstlight
+if [ ! -f /etc/satark-firstlight/protected-networks.txt ]; then
+  cat > /etc/satark-firstlight/protected-networks.txt <<'EOF'
+# Add every management, API, VPN, bastion and critical infrastructure CIDR.
+# Response remains fail-closed until at least one valid CIDR is configured.
+EOF
+  chown root:root /etc/satark-firstlight/protected-networks.txt
+  chmod 0600 /etc/satark-firstlight/protected-networks.txt
+fi
 install -d -o satark-sensor -g satark-sensor -m 0700 /var/lib/satark-firstlight
 install -o root -g root -m 0755 "$SOURCE_DIR/satark_native_sensor.py" /opt/satark-firstlight/
 install -o root -g root -m 0755 "$SOURCE_DIR/firstlight_native_agent.py" /opt/satark-firstlight/
@@ -40,4 +48,5 @@ fi
 
 echo "Install complete. Configure /etc/satark-firstlight/agent.env and install the one-time sensor key at /etc/satark-firstlight/sensor.key (root:root, mode 0600)."
 echo "If your distribution uses /var/log/secure, edit satark-firstlight-collect.service before enabling it."
+echo "Before enabling response polling, edit /etc/satark-firstlight/protected-networks.txt with every protected management/API/VPN CIDR (root:root, mode 0600). Empty or invalid exclusions make endpoint response fail closed."
 echo "Then run: systemctl daemon-reload && systemctl enable --now satark-firstlight-collect.timer satark-firstlight-upload.timer"
