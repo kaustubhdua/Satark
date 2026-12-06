@@ -13,6 +13,7 @@ import json
 import os
 import re
 import stat
+import socket
 import sys
 import tempfile
 import time
@@ -278,6 +279,97 @@ def scan_processes(proc_root: Path = Path("/proc"), max_processes: int = 4096) -
     return snapshot
 
 
+def _decode_proc_address(value: str, ipv6: bool) -> tuple[str, int]:
+    address_hex, port_hex = value.split(":", 1)
+    raw = bytes.fromhex(address_hex)
+    if ipv6:
+        if len(raw) != 16:
+            raise ValueError("invalid IPv6 proc address")
+        raw = b"".join(raw[index:index + 4][::-1] for index in range(0, 16, 4))
+        family = socket.AF_INET6
+    else:
+        if len(raw) != 4:
+            raise ValueError("invalid IPv4 proc address")
+        raw = raw[::-1]
+        family = socket.AF_INET
+    return socket.inet_ntop(family, raw), int(port_hex, 16)
+
+
+def scan_network_connections(proc_root: Path = Path("/proc"), max_connections: int = 8192) -> dict[str, dict[str, Any]]:
+    """Read a bounded snapshot of active outbound Linux TCP/UDP sockets."""
+    if not 1 <= max_connections <= 32768:
+        raise ValueError("max_connections must be between 1 and 32768")
+    snapshot: dict[str, dict[str, Any]] = {}
+    complete = True
+    tables = (("tcp", False, "tcp"), ("tcp6", True, "tcp"),
+              ("udp", False, "udp"), ("udp6", True, "udp"))
+    for filename, ipv6, protocol in tables:
+        path = proc_root / "net" / filename
+        try:
+            fd = _open_regular_nofollow(path)
+            with os.fdopen(fd, "rb") as handle:
+                raw = handle.read(2 * 1024 * 1024 + 1)
+            if len(raw) > 2 * 1024 * 1024:
+                complete = False
+                raw = raw[:2 * 1024 * 1024]
+        except FileNotFoundError:
+            continue
+        except (OSError, ValueError):
+            complete = False
+            continue
+        lines = raw.decode("ascii", "replace").splitlines()[1:]
+        for line in lines:
+            if len(snapshot) >= max_connections:
+                complete = False
+                break
+            fields = line.split()
+            if len(fields) < 10:
+                complete = False
+                continue
+            try:
+                local_ip, local_port = _decode_proc_address(fields[1], ipv6)
+                remote_ip, remote_port = _decode_proc_address(fields[2], ipv6)
+                state_code = fields[3].upper()
+                uid = int(fields[7])
+                inode = int(fields[9])
+                if remote_port == 0 or ipaddress.ip_address(remote_ip).is_unspecified:
+                    continue
+                if protocol == "tcp" and state_code not in {"01", "02"}:
+                    continue
+                identity = f"{protocol}:{inode}"
+                snapshot[identity] = {
+                    "protocol": protocol, "local_ip": local_ip, "local_port": local_port,
+                    "remote_ip": remote_ip, "remote_port": remote_port,
+                    "state": {"01": "ESTABLISHED", "02": "SYN_SENT"}.get(state_code, state_code),
+                    "uid": uid, "inode": inode,
+                }
+            except (ValueError, IndexError, OSError):
+                complete = False
+                continue
+    snapshot["_scan_complete"] = {"complete": complete}
+    return snapshot
+
+
+def network_connection_events(previous: dict[str, Any], current: dict[str, Any],
+                              observed_at: int | None = None) -> list[dict[str, Any]]:
+    """Emit new outbound connection observations; this is not packet inspection."""
+    previous_records = {key: value for key, value in previous.items() if key != "_scan_complete"}
+    current_records = {key: value for key, value in current.items() if key != "_scan_complete"}
+    events: list[dict[str, Any]] = []
+    for identity in sorted(set(current_records) - set(previous_records)):
+        item = current_records[identity]
+        raw = json.dumps(item, sort_keys=True, separators=(",", ":")).encode()
+        event = event_record("network:" + identity, "network_connection", raw, observed_at)
+        event["details"] = {
+            "protocol": item["protocol"], "local_ip": item["local_ip"],
+            "local_port": item["local_port"], "remote_ip": item["remote_ip"],
+            "remote_port": item["remote_port"], "state": item["state"], "uid": item["uid"],
+        }
+        event["severity"] = "info"
+        events.append(event)
+    return events
+
+
 def process_events(previous: dict[str, Any], current: dict[str, Any],
                    observed_at: int | None = None) -> list[dict[str, Any]]:
     """Emit process start/end observations; the first scan establishes a baseline.
@@ -466,6 +558,7 @@ def main(argv: list[str] | None = None) -> int:
     collect.add_argument("--paths", nargs="+", type=Path, default=[Path("/etc/ssh"), Path("/etc/sudoers.d")])
     collect.add_argument("--file-state", type=Path, required=True)
     collect.add_argument("--process-state", type=Path, required=True)
+    collect.add_argument("--network-state", type=Path, required=True)
     collect.add_argument("--journal", type=Path, required=True)
     verify = sub.add_parser("verify-journal", help="verify the local hash chain")
     verify.add_argument("--journal", type=Path, required=True)
@@ -499,17 +592,22 @@ def main(argv: list[str] | None = None) -> int:
             previous_processes = load_json(args.process_state)
             current_processes = scan_processes()
             process_changes = process_events(previous_processes, current_processes)
-            events = auth_events + file_changes + process_changes
+            previous_network = load_json(args.network_state)
+            current_network = scan_network_connections()
+            network_changes = network_connection_events(previous_network, current_network)
+            events = auth_events + file_changes + process_changes + network_changes
             count = append_hash_chain(args.journal, events)
             write_json_atomic(args.auth_state, auth_cursor)
             write_json_atomic(args.file_state, current_files)
             write_json_atomic(args.process_state, current_processes)
+            write_json_atomic(args.network_state, current_network)
             print(json.dumps({
                 "status": "ok", "mode": "firstlight_native_linux_cycle",
                 "auth_events": len(auth_events), "file_events": len(file_changes),
-                "process_events": len(process_changes), "events_appended": count,
+                "process_events": len(process_changes), "network_events": len(network_changes), "events_appended": count,
                 "files_observed": len(current_files),
                 "processes_observed": len([key for key in current_processes if key != "_scan_complete"]),
+                "connections_observed": len([key for key in current_network if key != "_scan_complete"]),
                 "journal": str(args.journal),
             }, separators=(",", ":")))
         else:
