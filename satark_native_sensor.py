@@ -44,7 +44,7 @@ def classify_auth_line(line: str) -> str | None:
 
 
 def event_record(source: str, event_type: str, raw: bytes, observed_at: int | None = None) -> dict[str, Any]:
-    excerpt = raw[:MAX_LINE_BYTES].decode("utf-8", "replace").strip()
+    excerpt = raw[:4096].decode("utf-8", "replace").strip()
     details: dict[str, Any] = {}
     source_ip = re.search(r"\bfrom\s+((?:[0-9]{1,3}\.){3}[0-9]{1,3}|[0-9a-f:]{3,39})\b", excerpt, re.I)
     account = (
