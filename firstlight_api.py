@@ -45,6 +45,8 @@ from satark_backend import router as satark_router
 from firstlight_response_api import router as response_router, recover_interrupted_executions
 app.include_router(satark_router)
 app.include_router(response_router)
+from firstlight_native_api import router as native_sensor_router
+app.include_router(native_sensor_router)
 
 
 class EvidenceInput(BaseModel):
