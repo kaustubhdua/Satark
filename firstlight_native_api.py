@@ -12,11 +12,14 @@ import hmac
 import json
 import os
 import re
+import secrets
 import uuid
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
-from fastapi import APIRouter, Depends, Header, HTTPException, Request
+from fastapi import APIRouter, Depends, Header, HTTPException, Request, Query
+from pydantic import BaseModel, Field
+from cryptography.fernet import Fernet
 from sqlalchemy import or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -25,8 +28,8 @@ from firstlight_native_protocol import (
     MAX_BODY_BYTES, NativeProtocolError, canonical_json, validate_batch, verify_request,
 )
 from satark_backend import (
-    Case, Evidence, Membership, audit, db_session,
-    discard_evidence_object, put_evidence_object, set_rls_user_context, utcnow,
+    Case, Evidence, Membership, NativeSensor, NativeSensorNonce, User, audit, current_user, db_session,
+    discard_evidence_object, put_evidence_object, require_membership, set_rls_user_context, utcnow,
 )
 
 router = APIRouter(prefix="/api/firstlight/native-sensors", tags=["FIRSTLIGHT native sensors"])
@@ -36,29 +39,117 @@ _MAX_EVENT_AGE = timedelta(days=30)
 _MAX_FUTURE_SKEW = timedelta(minutes=5)
 
 
-def _sensor_registry() -> dict[str, dict[str, str]]:
-    raw = os.getenv("FIRSTLIGHT_NATIVE_SENSOR_KEYS", "")
-    if not raw:
-        raise HTTPException(503, "Native sensor enrollment is not configured.")
+
+class SensorEnrollmentInput(BaseModel):
+    model_config = {"extra": "forbid", "str_strip_whitespace": True}
+    tenant_id: str = Field(pattern=_UUID.pattern)
+    case_id: str = Field(pattern=_UUID.pattern)
+    name: str = Field(min_length=2, max_length=120)
+
+
+def _sensor_cipher() -> Fernet:
+    key = os.getenv("FIRSTLIGHT_SENSOR_ENCRYPTION_KEY", "")
+    if not key:
+        raise HTTPException(503, "FIRSTLIGHT sensor key encryption is not configured.")
     try:
-        registry = json.loads(raw)
-    except json.JSONDecodeError:
-        raise HTTPException(503, "Native sensor enrollment configuration is invalid.") from None
-    if not isinstance(registry, dict) or not 1 <= len(registry) <= 5000:
-        raise HTTPException(503, "Native sensor enrollment configuration is invalid.")
-    clean: dict[str, dict[str, str]] = {}
-    for sensor_id, entry in registry.items():
-        if not isinstance(sensor_id, str) or not _SENSOR_ID.fullmatch(sensor_id) or not isinstance(entry, dict):
-            raise HTTPException(503, "Native sensor enrollment configuration is invalid.")
-        if set(entry) != {"key", "tenant_id", "case_id", "actor_id"}:
-            raise HTTPException(503, "Native sensor enrollment configuration is invalid.")
-        if not all(isinstance(entry.get(k), str) and _UUID.fullmatch(entry[k]) for k in ("tenant_id", "case_id", "actor_id")):
-            raise HTTPException(503, "Native sensor enrollment configuration is invalid.")
-        key_hex = entry.get("key", "")
-        if not isinstance(key_hex, str) or not re.fullmatch(r"[0-9a-f]{64,128}", key_hex):
-            raise HTTPException(503, "Native sensor enrollment configuration is invalid.")
-        clean[sensor_id] = {**entry, "key": key_hex}
-    return clean
+        return Fernet(key.encode("ascii"))
+    except (ValueError, UnicodeEncodeError):
+        raise HTTPException(503, "FIRSTLIGHT sensor key encryption configuration is invalid.") from None
+
+
+def _sensor_json(row: NativeSensor) -> dict[str, Any]:
+    return {
+        "sensor_id": row.id, "tenant_id": row.tenant_id, "case_id": row.case_id,
+        "name": row.name, "key_fingerprint": row.key_fingerprint,
+        "status": row.status, "last_seen_at": row.last_seen_at.isoformat() if row.last_seen_at else None,
+        "created_at": row.created_at.isoformat(),
+    }
+
+
+@router.get("/enrollments")
+def list_sensor_enrollments(
+    tenant_id: str = Query(..., pattern=_UUID.pattern),
+    user: User = Depends(current_user),
+    db: Session = Depends(db_session),
+):
+    require_membership(db, user, tenant_id, {"owner", "analyst", "responder"})
+    rows = db.scalars(
+        select(NativeSensor).where(NativeSensor.tenant_id == tenant_id)
+        .order_by(NativeSensor.created_at.desc()).limit(5000)
+    ).all()
+    return {"sensors": [_sensor_json(row) for row in rows]}
+
+
+@router.post("/enrollments", status_code=201)
+def enroll_native_sensor(
+    body: SensorEnrollmentInput,
+    user: User = Depends(current_user),
+    db: Session = Depends(db_session),
+):
+    require_membership(db, user, body.tenant_id, {"owner", "analyst"})
+    case = db.scalar(select(Case).where(Case.id == body.case_id, Case.tenant_id == body.tenant_id))
+    if not case:
+        raise HTTPException(404, "Case not found.")
+    sensor_key = secrets.token_bytes(32)
+    sensor_id = str(uuid.uuid4())
+    row = NativeSensor(
+        id=sensor_id, tenant_id=body.tenant_id, case_id=body.case_id,
+        actor_id=user.id, name=body.name, key_encrypted=_sensor_cipher().encrypt(sensor_key).decode("ascii"),
+        key_fingerprint=hashlib.sha256(sensor_key).hexdigest(),
+        status="active", created_by=user.id,
+    )
+    db.add(row)
+    audit(db, body.tenant_id, user.id, "native_sensor.enrolled", {
+        "sensor_id": sensor_id, "case_id": body.case_id, "key_fingerprint": row.key_fingerprint,
+    })
+    db.commit()
+    return {
+        **_sensor_json(row), "sensor_key": sensor_key.hex(), "key_delivery": "shown_once",
+        "warning": "Copy this key to the endpoint secret store now. It cannot be retrieved again.",
+    }
+
+
+@router.post("/enrollments/{sensor_id}/rotate")
+def rotate_native_sensor_key(
+    sensor_id: str,
+    user: User = Depends(current_user),
+    db: Session = Depends(db_session),
+):
+    row = db.get(NativeSensor, sensor_id)
+    if not row:
+        raise HTTPException(404, "Sensor not found.")
+    require_membership(db, user, row.tenant_id, {"owner", "analyst"})
+    if row.status != "active":
+        raise HTTPException(409, "Only active sensors can rotate their keys.")
+    sensor_key = secrets.token_bytes(32)
+    row.key_encrypted = _sensor_cipher().encrypt(sensor_key).decode("ascii")
+    row.key_fingerprint = hashlib.sha256(sensor_key).hexdigest()
+    audit(db, row.tenant_id, user.id, "native_sensor.key_rotated", {
+        "sensor_id": row.id, "key_fingerprint": row.key_fingerprint,
+    })
+    db.commit()
+    return {
+        **_sensor_json(row), "sensor_key": sensor_key.hex(), "key_delivery": "shown_once",
+        "warning": "Install this new key on the endpoint immediately. The previous key is invalid now.",
+    }
+
+
+@router.post("/enrollments/{sensor_id}/revoke")
+def revoke_native_sensor(
+    sensor_id: str,
+    user: User = Depends(current_user),
+    db: Session = Depends(db_session),
+):
+    row = db.get(NativeSensor, sensor_id)
+    if not row:
+        raise HTTPException(404, "Sensor not found.")
+    require_membership(db, user, row.tenant_id, {"owner", "analyst"})
+    if row.status != "revoked":
+        row.status = "revoked"
+        row.revoked_at = utcnow()
+        audit(db, row.tenant_id, user.id, "native_sensor.revoked", {"sensor_id": row.id})
+        db.commit()
+    return _sensor_json(row)
 
 
 @router.post("/events", status_code=202)
