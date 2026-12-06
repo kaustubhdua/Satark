@@ -88,6 +88,8 @@ def upgrade() -> None:
 
 def downgrade() -> None:
     if op.get_bind().dialect.name == "postgresql":
+        op.execute("DROP FUNCTION IF EXISTS public.firstlight_native_sensor_auth(varchar)")
+        op.execute("DROP POLICY IF EXISTS firstlight_native_sensors_auth_lookup ON public.firstlight_native_sensors")
         for table in ("firstlight_native_sensor_nonces", "firstlight_native_sensors"):
             op.execute(f"DROP POLICY IF EXISTS {table}_tenant_isolation ON public.{table}")
             op.execute(f"ALTER TABLE public.{table} NO FORCE ROW LEVEL SECURITY")
