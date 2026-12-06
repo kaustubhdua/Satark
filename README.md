@@ -2,11 +2,11 @@
 
 # SATARK — Independent Cybersecurity Platform
 
-### Offline File Guard · FIRSTLIGHT Incident Response · Wazuh-native telemetry
+### Offline File Guard · FIRSTLIGHT Incident Response · First-party native telemetry
 
 **Detect, investigate and respond with open-source tooling and self-hosted infrastructure.**
 
-SATARK is an independent cybersecurity project with two complementary products: an Android-first, offline static file-inspection application and FIRSTLIGHT, a self-hosted incident investigation and response workspace. Its Python detection and investigation modules are designed to work without paid hosted AI or Microsoft Defender. Wazuh is the authorized endpoint telemetry and response integration; it does not replace SATARK's own detection logic.
+SATARK is an independent cybersecurity project with two complementary products: an Android-first, offline static file-inspection application and FIRSTLIGHT, a self-hosted incident investigation and response workspace. Its Python detection and investigation modules are designed to work without paid hosted AI or Microsoft Defender. FIRSTLIGHT now includes an early first-party Linux sensor and signed ingestion path. A legacy Wazuh adapter remains in this candidate for compatibility; it is not the native platform and is not required by Android File Guard.
 
 **No Microsoft Defender dependency. No mandatory hosted AI API keys. Android file scanning remains offline and private. FIRSTLIGHT can run self-hosted with PostgreSQL or local SQLite.**
 
@@ -28,7 +28,7 @@ SATARK is an independent cybersecurity project with two complementary products: 
 | SATARK File Guard | User-selected file inspection, historical hash matching, structural checks and local evidence reports | Jetpack Compose/Kotlin, Python, SQLite, optional desktop YARA |
 | Detection and intelligence | Deterministic rules, file indicators, event normalization and explainable findings | Python, YARA, Sigma-compatible rule concepts |
 | FIRSTLIGHT | Tenant/case workspace, evidence integrity, timelines, investigations, reports and guarded approvals | FastAPI, Python, PostgreSQL/SQLite |
-| Endpoint telemetry | Authorized alert ingestion, bounded indexing queries and allowlisted endpoint response | Wazuh 4.14.x integration |
+| Endpoint telemetry | Early Linux auth-log and file-integrity collection, signed HTTPS ingestion and private evidence persistence; legacy Wazuh adapter remains during migration | First-party Python sensor and protocol |
 | Background processing | Durable investigation and telemetry ingestion jobs | Python workers |
 | Web command center | Operational security workspace with accessible contrast and reduced-motion support | Next.js |
 | Self-hosted operations | TLS termination, persistent volumes, separated database roles and recovery tooling | Docker Compose, PostgreSQL, Caddy |
@@ -38,18 +38,18 @@ SATARK is an independent cybersecurity project with two complementary products: 
 | Mode | What you need | What works |
 | --- | --- | --- |
 | **Browser-only** (default when no backend is configured) | Just the Next.js app, for example on Vercel | Scam-awareness learning, file and message analysis, cases, notes, findings, SHA-256-verified evidence, report downloads as PDF/TXT/JSON, the hash-chained audit trail with verification, JSON export/import backup, and the full ten-rule FIRSTLIGHT investigation, all stored in your own browser and never uploaded |
-| **Hosted / self-hosted** | FastAPI backend, PostgreSQL, worker (see [docs/SELF_HOSTING.md](docs/SELF_HOSTING.md) and [docs/HOSTED_DEPLOYMENT.md](docs/HOSTED_DEPLOYMENT.md)) | Everything above plus real accounts, MFA, multi-user tenants, durable server-side investigations, optional S3 evidence storage, Wazuh telemetry and four-eyes guarded response |
+| **Hosted / self-hosted** | FastAPI backend, PostgreSQL, worker (see [docs/SELF_HOSTING.md](docs/SELF_HOSTING.md) and [docs/HOSTED_DEPLOYMENT.md](docs/HOSTED_DEPLOYMENT.md)) | Everything above plus real accounts, MFA, multi-user tenants, durable server-side investigations, optional S3 evidence storage and native sensor event persistence; legacy Wazuh response remains a separate optional adapter |
 
 The Android app is built and emulator-tested by CI; an installable debug-signed evaluation APK with a SHA-256 file is published on the repository's Releases page (see [docs/RELEASE_CHECKLIST.md](docs/RELEASE_CHECKLIST.md)).
 
 Browser-only data lives in that browser profile only, so use Export on the Cases page for backups. Live endpoint
-containment needs a Wazuh Manager and is only available in hosted/self-hosted mode. The browser investigation engine is
+containment still depends on the legacy Wazuh Manager adapter and is only available in hosted/self-hosted mode. The first-party native sensor currently collects Linux authentication and file-integrity telemetry only; it does not provide remote response. The browser investigation engine is
 a port of the Python one and is checked against it with a shared golden fixture.
 
 ### Architecture and operational boundaries
 
-- **No Microsoft Defender integration is required.** Wazuh is the only endpoint telemetry/response provider in this architecture.
-- **Wazuh is an integration, not the product's brain.** SATARK retains its own deterministic Python detection and correlation logic. Wazuh Indexer ingestion uses a read-only identity and explicit agent allowlists.
+- **No Microsoft Defender integration is required.** FIRSTLIGHT's first-party native sensor path is being built independently. The Wazuh connector and response adapter are retained temporarily and must not be described as native SATARK functionality.
+- **Native telemetry is an early, limited capability.** The Linux sensor reads configured auth logs and file-integrity paths, signs batches with per-sensor HMAC keys, and persists events to a mapped case. It is not kernel-level EDR and has no native remote-response capability. See [Native Sensor](docs/NATIVE_ENDPOINT_SENSOR.md) for setup and acceptance limits.
 - **FIRSTLIGHT response is disabled by default.** Live response requires an explicitly configured private Wazuh Manager API, approved fixed actions, agent allowlists, distinct approver/executor identities, exact target confirmation and an independently recorded verification step. AI cannot trigger response actions.
 - **The mobile scanner is deliberately offline.** It scans files explicitly shared, selected or made available through Android's Storage Access Framework. It does not silently read WhatsApp/Telegram private databases or chat messages.
 - **Self-hosting is the production path for the API and evidence store.** The production Compose stack expects real secrets, a persistent data volume, TLS, SMTP, external backup retention and a verified restore drill.
@@ -59,7 +59,7 @@ a port of the Python one and is checked against it with a shared golden fixture.
 ### FIRSTLIGHT documentation
 
 - [FIRSTLIGHT overview and local setup](docs/FIRSTLIGHT.md)
-- [Wazuh integration and ingestion](docs/FIRSTLIGHT_WAZUH_INTEGRATION.md)
+- [First-party native sensor and signed ingestion](docs/NATIVE_ENDPOINT_SENSOR.md)\n- [Legacy Wazuh integration and ingestion (migration-only)](docs/FIRSTLIGHT_WAZUH_INTEGRATION.md)
 - [Wazuh API acceptance](docs/FIRSTLIGHT_WAZUH_API.md)
 - [Live response safety controls](docs/FIRSTLIGHT_LIVE_RESPONSE.md)
 - [Response approval executor design](docs/FIRSTLIGHT_RESPONSE_EXECUTOR.md)
