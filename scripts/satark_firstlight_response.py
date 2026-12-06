@@ -30,12 +30,12 @@ def load_protected_networks(path: str = PROTECTED_NETWORKS_FILE) -> list[ipaddre
     except OSError as exc:
         raise RuntimeError("root-owned protected network exclusions are missing or unsafe") from exc
     try:
-        info = os.fstat(fd)
-        if not stat.S_ISREG(info.st_mode) or info.st_uid != 0 or stat.S_IMODE(info.st_mode) & 0o077:
-            raise RuntimeError("protected network exclusions must be a root-owned private regular file")
-        if info.st_size > MAX_PROTECTED_NETWORKS_BYTES:
-            raise RuntimeError("protected network exclusions file is oversized")
         with os.fdopen(fd, "r", encoding="utf-8") as handle:
+            info = os.fstat(handle.fileno())
+            if not stat.S_ISREG(info.st_mode) or info.st_uid != 0 or stat.S_IMODE(info.st_mode) & 0o077:
+                raise RuntimeError("protected network exclusions must be a root-owned private regular file")
+            if info.st_size > MAX_PROTECTED_NETWORKS_BYTES:
+                raise RuntimeError("protected network exclusions file is oversized")
             raw = handle.read(MAX_PROTECTED_NETWORKS_BYTES + 1)
     except OSError as exc:
         raise RuntimeError("protected network exclusions cannot be read safely") from exc
