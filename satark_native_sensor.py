@@ -61,6 +61,7 @@ def event_record(source: str, event_type: str, raw: bytes, observed_at: int | No
         "event_id": sha256(source.encode() + b"\\0" + raw),
         "observed_at_unix": int(time.time()) if observed_at is None else int(observed_at),
         "source": source,
+        "provider": "firstlight-native-sensor",
         "event_type": event_type,
         "severity": {"auth_failed": "medium", "auth_success": "low", "privilege_use": "medium", "session_change": "low"}.get(event_type, "info"),
         "raw_sha256": sha256(raw),
