@@ -84,8 +84,8 @@ class NativeSensorTests(unittest.TestCase):
             log = root / "auth.log"
             state = root / "auth-state.json"
             log.write_text(
-                "Failed password for alice from 192.0.2.10 port 22 ssh2\\n"
-                "Accepted publickey for bob from 192.0.2.11 port 22 ssh2\\n"
+                "Failed password for alice from 192.0.2.10 port 22 ssh2\n"
+                "Accepted publickey for bob from 192.0.2.11 port 22 ssh2\n"
                 "Failed password for partial",
                 encoding="utf-8",
             )
@@ -97,7 +97,7 @@ class NativeSensorTests(unittest.TestCase):
             self.assertEqual(second, [])
             self.assertEqual(unchanged, cursor)
             with log.open("a", encoding="utf-8") as handle:
-                handle.write(" from 192.0.2.12 port 22 ssh2\\n")
+                handle.write(" from 192.0.2.12 port 22 ssh2\n")
             third, next_cursor = parse_auth_log_incremental(log, state)
             self.assertEqual(len(third), 1)
             self.assertEqual(third[0]["event_type"], "auth_failed")
