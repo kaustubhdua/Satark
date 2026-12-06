@@ -56,15 +56,15 @@ export function buildCapabilityRegistry(env = {}) {
         : 'Runs in this browser with the same deterministic engine ("Run full investigation"). A connected API adds durable server-side jobs.',
       'configured', 'local'),
     capability('telemetry.wazuh', 'Wazuh telemetry connector', wazuhConfigured,
-      wazuhConfigured ? 'Read-only Indexer settings and agent allowlist are present; connectivity, event freshness and durable ingestion are unverified.'
+      wazuhConfigured ? 'Wazuh settings are present. The connection is tested only when you load alerts.'
         : 'Optional: needs a self-hosted backend and a Wazuh Indexer URL, credentials and allowed agent IDs. You can still import logs and CSV files by hand.',
       'configured', 'optional'),
     capability('detection.rules', 'Deterministic detection rules', true,
-      'Rule code exists; live coverage, regression corpus and alert delivery are unverified.', 'unverified'),
+      'Built-in rules run in your browser on logs and imported evidence. Nothing is sent out.', 'unverified'),
     capability('response.live', 'Live response / containment', false,
-      'Disabled until a provider-specific executor, exact-action approval binding and independent lab verification pass.'),
+      'Off by default. Live response needs a private, allow-listed Wazuh lab. In the browser it can only be simulated.'),
     capability('notifications.delivery', 'Alert notification delivery', false,
-      'No verified notification-provider delivery acknowledgement is represented.'),
+      'SATARK does not send alert e-mails or messages. Review alerts in the app.'),
   ];
   return {
     schemaVersion: 1,

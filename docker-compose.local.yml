@@ -172,25 +172,6 @@ services:
     tmpfs:
       - /tmp:size=32m,mode=1777
 
-  streamlit:
-    build:
-      context: .
-      dockerfile: Dockerfile.streamlit
-    environment:
-      OLLAMA_BASE_URL: http://ollama:11434
-      SATARK_WHISPER_MODEL: base
-      SATARK_WHISPER_DEVICE: cpu
-      SATARK_WHISPER_COMPUTE_TYPE: int8
-    ports:
-      - "127.0.0.1:8501:8501"
-    restart: unless-stopped
-    security_opt:
-      - no-new-privileges:true
-    cap_drop:
-      - ALL
-    tmpfs:
-      - /tmp:size=64m,mode=1777
-
   ollama:
     profiles: ["ai"]
     image: ollama/ollama:latest

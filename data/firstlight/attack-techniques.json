@@ -1,0 +1,101 @@
+{
+  "schema_version": 1,
+  "dataset_name": "FIRSTLIGHT selected MITRE ATT&CK Enterprise technique context",
+  "snapshot": {
+    "release": "20.1",
+    "published": "2026-11-05",
+    "source_repository": "https://github.com/mitre-attack/attack-stix-data",
+    "source_release": "https://github.com/mitre-attack/attack-stix-data/releases/tag/v20.1",
+    "terms_of_use": "https://attack.mitre.org/resources/terms-of-use/",
+    "copyright_notice": "© 2026 The MITRE Corporation. This work is reproduced and distributed with the permission of The MITRE Corporation."
+  },
+  "scope": "This is a deliberately small, curated reference subset containing only techniques currently mapped by FIRSTLIGHT rules. It is not the complete ATT&CK knowledge base, a live threat feed, an indicator database, or evidence that a technique occurred.",
+  "techniques": [
+    {
+      "id": "T1078",
+      "name": "Valid Accounts",
+      "tactics": [
+        "initial-access",
+        "defense-evasion",
+        "persistence",
+        "privilege-escalation"
+      ],
+      "description": "Adversaries may use legitimate account credentials to gain access, maintain access, or elevate privileges. A login event alone does not establish malicious use.",
+      "url": "https://attack.mitre.org/techniques/T1078/"
+    },
+    {
+      "id": "T1114.003",
+      "name": "Email Forwarding Rule",
+      "tactics": [
+        "collection"
+      ],
+      "description": "Adversaries may configure mailbox forwarding rules to collect copies of messages. A forwarding change is an investigative lead, not proof of mailbox compromise; verify authorization and destination.",
+      "url": "https://attack.mitre.org/techniques/T1114/003/"
+    },
+    {
+      "id": "T1098",
+      "name": "Account Manipulation",
+      "tactics": [
+        "persistence",
+        "privilege-escalation"
+      ],
+      "description": "Adversaries may modify account properties or permissions to retain access or increase privileges. The observed change must be checked against approved administration.",
+      "url": "https://attack.mitre.org/techniques/T1098/"
+    },
+    {
+      "id": "T1566",
+      "name": "Phishing",
+      "tactics": [
+        "initial-access"
+      ],
+      "description": "Adversaries may use deceptive messages or attachments to gain an initial foothold. Message indicators do not prove delivery, user interaction, or compromise.",
+      "url": "https://attack.mitre.org/techniques/T1566/"
+    },
+    {
+      "id": "T1204.002",
+      "name": "Malicious File",
+      "tactics": [
+        "execution"
+      ],
+      "description": "Adversaries may rely on a user opening a malicious file to execute adversary-controlled code. File names or summaries alone are not proof of execution.",
+      "url": "https://attack.mitre.org/techniques/T1204/002/"
+    },
+    {
+      "id": "T1059",
+      "name": "Command and Scripting Interpreter",
+      "tactics": [
+        "execution"
+      ],
+      "description": "Adversaries may abuse command or scripting interpreters to execute commands and scripts. Process ancestry and command content require endpoint corroboration.",
+      "url": "https://attack.mitre.org/techniques/T1059/"
+    },
+    {
+      "id": "T1074",
+      "name": "Data Staged",
+      "tactics": [
+        "collection"
+      ],
+      "description": "Adversaries may stage collected data in a central location before further processing or exfiltration. Archive names and paths are investigative leads, not proof of staging.",
+      "url": "https://attack.mitre.org/techniques/T1074/"
+    },
+    {
+      "id": "T1548.003",
+      "name": "Sudo and Sudo Caching",
+      "tactics": [
+        "privilege-escalation",
+        "defense-evasion"
+      ],
+      "description": "Adversaries may abuse sudo or its credential-caching behavior to execute commands with elevated privileges. Validate the actor, command, host, and authorization context.",
+      "url": "https://attack.mitre.org/techniques/T1548/003/"
+    },
+    {
+      "id": "T1110",
+      "name": "Brute Force",
+      "tactics": [
+        "credential-access"
+      ],
+      "description": "Adversaries may repeatedly attempt to guess credentials. Failed authentication bursts can also arise from misconfiguration, stale clients, or legitimate recovery activity.",
+      "url": "https://attack.mitre.org/techniques/T1110/"
+    }
+  ]
+}

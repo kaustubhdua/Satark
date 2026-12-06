@@ -70,7 +70,8 @@ class VerificationRequest(BaseModel):
 
 @contextmanager
 def _ledger_scope() -> Iterator[ResponseLedger]:
-    path = os.getenv("FIRSTLIGHT_RESPONSE_DB", "/tmp/satark/firstlight-response.sqlite3")
+    from satark_backend import default_state_dir
+    path = os.getenv("FIRSTLIGHT_RESPONSE_DB") or str(default_state_dir() / "firstlight-response.sqlite3")
     ledger = ResponseLedger(path)
     try:
         yield ledger

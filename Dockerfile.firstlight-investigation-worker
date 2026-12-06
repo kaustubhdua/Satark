@@ -11,6 +11,8 @@ COPY firstlight_engine.py ./firstlight_engine.py
 COPY firstlight_agents.py ./firstlight_agents.py
 COPY ai_provider.py ./ai_provider.py
 COPY firstlight_rules.py ./firstlight_rules.py
+COPY firstlight_attack_catalog.py ./firstlight_attack_catalog.py
+COPY data/firstlight/attack-techniques.json ./data/firstlight/attack-techniques.json
 COPY firstlight_wazuh.py ./firstlight_wazuh.py
 COPY firstlight_wazuh_worker.py ./firstlight_wazuh_worker.py
 COPY firstlight_investigation_worker.py ./firstlight_investigation_worker.py

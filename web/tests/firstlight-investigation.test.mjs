@@ -34,3 +34,16 @@ test('valid evidence keeps expected references for a rule match', () => {
   assert.ok(finding);
   assert.deepEqual(finding.refs, ['EV-1']);
 });
+
+test('browser findings include versioned ATT&CK context without claiming compromise', () => {
+  const findings = buildFirstlightFindings([
+    { id: 'EV-LOGIN', kind: 'sign_in', summary: 'Successful sign-in from a new browser profile.' },
+    { id: 'EV-MAIL', kind: 'rule_change', summary: 'A new inbox forwarding rule was created.' },
+    { id: 'EV-MSG', kind: 'message', summary: 'Urgent password confirmation from a lookalike domain.' },
+  ]);
+  const byTitle = Object.fromEntries(findings.map(item => [item.title, item]));
+  assert.equal(byTitle['Unfamiliar sign-in context'].attack_context[0].id, 'T1078');
+  assert.equal(byTitle['Mailbox forwarding or rule change'].attack_context[0].id, 'T1114.003');
+  assert.equal(byTitle['Social-engineering indicators'].attack_context[0].id, 'T1566');
+  assert.match(byTitle['Mailbox forwarding or rule change'].attack_context[0].description, /not proof/i);
+});

@@ -44,5 +44,5 @@ Write-Host "[SATARK Ollama setup] Downloading $Model; this may require several G
 ollama pull $Model
 if ($LASTEXITCODE -ne 0) { Stop-WithMessage "Model download failed. Check internet/disk space and rerun: ollama pull $Model" }
 Write-Host "[SATARK Ollama setup] Ready. For Next.js set SATARK_OLLAMA_BASE_URL=http://127.0.0.1:11434 and SATARK_OLLAMA_MODEL=$Model"
-Write-Host "For Streamlit, configure OLLAMA_BASE_URL and the model setting described in ai_provider.py."
+Write-Host "Set SATARK_OLLAMA_BASE_URL and SATARK_OLLAMA_MODEL for the SATARK web service."
 Write-Host "If Ollama is unavailable, SATARK's deterministic fallback still works. Hosted Vercel cannot access Ollama on your personal computer."

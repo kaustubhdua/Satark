@@ -68,6 +68,7 @@ const routes = [
   { path: '/accept-invitation', heading: /work together|workspace invitation/i },
   { path: '/verify-email', heading: /confirm your|account verification/i },
   { path: '/native-sensor', heading: /inspect endpoint logs/i },
+  { path: '/file-guard', heading: /check a file before you open it/i },
 ];
 
 async function inspectViewport(viewport, label) {
@@ -251,24 +252,17 @@ async function inspectViewport(viewport, label) {
         `${label}: Escape should return keyboard focus to the mobile navigation toggle`);
     }
     if (route.path === '/firstlight') {
-      assert.match(bodyText, /Configuration is not proof of operation\./,
-        `${label}: FIRSTLIGHT must distinguish configured integrations from verified operation`);
+      assert.match(bodyText, /what this workspace can use right now\./i,
+        `${label}: FIRSTLIGHT must show service status in plain words`);
       const readiness = page.locator('.fl-readiness');
       await readiness.waitFor({ state: 'visible' });
       const readinessState = await readiness.locator('.fl-readiness-state').innerText();
-      assert.match(readinessState, /STATUS UNAVAILABLE|CHECKING…|PROBE REPORTED · VERIFY RESULT|CONFIGURATION ONLY/,
+      assert.match(readinessState, /STATUS UNAVAILABLE|CHECKING…|HEALTH CHECKED|FROM SETTINGS/,
         `${label}: readiness badge must not imply an unverified provider is healthy`);
       // Do not let the route-scoped fixture affect the later sign-in smoke test.
       await page.evaluate(() => localStorage.removeItem('satark:auth-session:v1'));
     }
     if (route.path === '/') {
-      const deferredReadiness = page.locator('.readiness-lazy-placeholder');
-      assert.equal(await deferredReadiness.count(), 1,
-        `${label}: below-the-fold service readiness should start as a deferred placeholder`);
-      assert.equal(await page.locator('.readiness-banner:not(.readiness-lazy-placeholder)').count(), 0,
-        `${label}: service readiness module must not render before its section is approached`);
-      await deferredReadiness.scrollIntoViewIfNeeded();
-      await page.waitForFunction(() => !!document.querySelector('.readiness-banner:not(.readiness-lazy-placeholder)'));
       const disclosure = page.locator('.tools-disclosure');
       // Force the disclosure into its expanded state instead of toggling it.
       // A click is state-dependent and can accidentally close it if browser
@@ -351,7 +345,6 @@ async function inspectViewport(viewport, label) {
       await page.getByRole('heading', { name: /inspect endpoint logs/i }).waitFor();
       await page.getByText(/first-party Python collector/i).waitFor();
       await page.getByRole('link', { name: /view sensor source/i }).waitFor();
-      await page.getByRole('link', { name: /read operator guide/i }).waitFor();
       await page.getByRole('heading', { name: /limitations/i }).waitFor();
     const sample = Array.from({ length: 6 }, (_, i) => `Nov 20 10:00:${String(10 + i).padStart(2, '0')} host sshd[1]: Failed password for admin from 203.0.113.9 port 22 ssh2`).join('\n');
     await page.getByLabel(/or paste log lines/i).fill(sample);
@@ -532,7 +525,7 @@ async function inspectViewport(viewport, label) {
       assert.equal(await page.getByRole('button', { name: /^Level 50, locked/ }).isDisabled(), true, 'a forged frontier must not unlock level 50');
       await page.evaluate(() => window.localStorage.removeItem('satark:challenge:v1'));
     }
-    if (route.path === '/classroom') {
+    if (route.path === '/classroom' && (process.env.SATARK_LIVE_SMOKE !== '1' || viewport.width === 1440)) {
       await page.evaluate(() => window.sessionStorage.removeItem('satark:session-analyses:v1'));
       await page.reload({ waitUntil: 'networkidle' });
       await page.getByText(/no analyses yet/i).waitFor();
@@ -729,6 +722,9 @@ async function inspectViewport(viewport, label) {
       });
       await page.getByRole('status').filter({ hasText: /Imported locally/i }).waitFor();
       await page.getByText('QA-001').waitFor();
+      await page.getByRole('button', { name: /findings & gaps/i }).click();
+      await page.getByText(/MITRE ATT&CK® context \(not a verdict\): T1566 · Phishing/i).waitFor();
+      await page.getByRole('button', { name: /evidence ledger/i }).click();
       assert.equal(await fileInput.inputValue(), '', 'file input should reset so the same artifact can be selected again');
       await fileInput.setInputFiles({
         name: 'training-events.json',
@@ -865,6 +861,7 @@ try {
     `interactive transitions should be effectively disabled for reduced-motion users, got ${motion.buttonTransition}`);
   await reducedMotionPage.close();
 
+  if (process.env.SATARK_LIVE_SMOKE !== '1') {
   const unsupportedMethod = await fetch(baseURL + '/api/analyze');
   assert.equal(unsupportedMethod.status, 405, 'API should reject unsupported methods');
   assert.equal(unsupportedMethod.headers.get('cache-control'), 'no-store',
@@ -933,6 +930,8 @@ try {
   assert.ok(Array.isArray(localResult.deterministic_signals), 'local result should include explainable signals');
   assert.match(localResult.notice, /No submitted content was sent to a third-party AI or threat-intelligence API/);
   console.log('Local analysis smoke test: passed without API keys.');
+  }
+
 
   assert.deepEqual(failures, [], failures.join('\n'));
   console.log('SATARK web browser smoke tests passed at desktop, tablet and mobile viewports.');

@@ -22,7 +22,7 @@ from sqlalchemy.exc import IntegrityError
 
 from firstlight_wazuh import MAX_PAGE_SIZE, WazuhConnectorError, WazuhIndexerClient, WazuhIndexerConfig
 from satark_backend import (
-    Case, Evidence, IngestionCheckpoint, Membership, SessionLocal, Tenant, audit, set_rls_user_context, utcnow,
+    Case, Evidence, IngestionCheckpoint, Membership, SessionLocal, audit, set_rls_user_context, utcnow,
 )
 
 MAX_SOURCE_BYTES = 4 * 1024 * 1024

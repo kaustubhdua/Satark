@@ -62,95 +62,8 @@ jobs:
       - name: Check dependency consistency
         run: python -m pip check
 
-      - name: Validate release gate references current FIRSTLIGHT CI evidence
-        shell: bash
-        run: |
-          set -euo pipefail
-          api_workflow=".github/workflows/firstlight-api-ci.yml"
-          release_gate=".github/workflows/release-gate.yml"
-          web_workflow=".github/workflows/web-ci.yml"
-          android_workflow=".github/workflows/android-file-guard.yml"
-          production_smoke=".github/workflows/production-smoke.yml"
-          grep -Fq 'name: FIRSTLIGHT API CI' "$api_workflow"
-          grep -Fq 'name: Android File Guard' "$android_workflow"
-          grep -Fq 'name: Install and launch APK on Android emulator' "$android_workflow"
-          grep -Fq '"styles.css"' "$android_workflow"
-          grep -Fq '".streamlit/config.toml"' "$android_workflow"
-          grep -Fq 'tests/test_android_emulator_smoke.py' "$android_workflow"
-          grep -Fq 'Test Android emulator foreground-activity recognition' "$android_workflow"
-          grep -Fq 'name: FIRSTLIGHT regression, PostgreSQL and container validation' "$api_workflow"
-          for trigger_path in \
-            ".github/workflows/ci.yml" \
-            ".github/workflows/release-gate.yml" \
-            "docs/RELEASE_READINESS.md" \
-            "docs/FIRSTLIGHT_IMPLEMENTATION_STATUS.md" \
-            "web/**" \
-            "android/**" \
-            "file_guard/**" \
-            "scripts/android_emulator_smoke.py" \
-            "tests/test_android*.py"; do
-            grep -Fq "$trigger_path" "$api_workflow"
-          done
-          for trigger_path in \
-            ".github/workflows/ci.yml" \
-            ".github/workflows/firstlight-api-ci.yml" \
-            ".github/workflows/release-gate.yml" \
-            "docs/RELEASE_READINESS.md" \
-            "docs/FIRSTLIGHT_IMPLEMENTATION_STATUS.md" \
-            "web/**" \
-            "android/**" \
-            "file_guard/**" \
-            "scripts/android_emulator_smoke.py" \
-            "tests/test_android*.py"; do
-            grep -Fq "$trigger_path" "$web_workflow"
-            grep -Fq "$trigger_path" "$android_workflow"
-          done
-          for trigger_path in \
-            "firstlight_api.py" \
-            "satark_backend.py" \
-            "integrations/**" \
-            "migrations/**"; do
-            grep -Fq "$trigger_path" "$android_workflow"
-          done
-          grep -Fq 'FIRSTLIGHT regression, PostgreSQL and container validation' "$release_gate"
-          grep -Fq 'android_run="$(require_run "Android File Guard")"' "$release_gate"
-          grep -Fq 'inventory_run="$(require_run "Phase 0 inventory")"' "$release_gate"
-          grep -Fq 'production_smoke_run="$(require_run "Production smoke check")"' "$release_gate"
-          grep -Fq 'Authenticate a dedicated production smoke account and read tenant data' "$production_smoke"
-          grep -Fq 'SATARK_SMOKE_EMAIL' "$production_smoke"
-          grep -Fq 'SATARK_SMOKE_PASSWORD' "$production_smoke"
-          grep -Fq 'Authenticated production session and tenant readback smoke did not pass.' "$release_gate"
-          grep -Fq 'android_device_qa_verified' "$release_gate"
-          grep -Fq 'physical Android device QA' "$release_gate"
-          grep -Fq 'name: Production smoke check' "$production_smoke"
-          grep -Fq 'check_route "/firstlight"' "$production_smoke"
-          grep -Fq 'check_unauthenticated_api "/api/cases"' "$production_smoke"
-          grep -Fq 'self-hosted SATARK API is not configured' "$production_smoke"
-          grep -Fq 'Synthetic analysis request failed' "$production_smoke"
-          grep -Fq '.checks.firstlight.investigationProxyConfigured == true and .checks.firstlight.wazuhProxyConfigured == true' "$production_smoke"
-          grep -Fq 'tests/test_satark_backend.py' "$api_workflow"
-          grep -Fq 'tests/test_satark_postgres.py' "$api_workflow"
-          grep -Fq 'def test_workspace_case_and_tenant_isolation' tests/test_satark_backend.py
-          grep -Fq 'def test_postgres_signup_tenant_evidence_idempotent_job_and_worker' tests/test_satark_postgres.py
-          for step_name in \
-            "Run FIRSTLIGHT engine, API, response and worker tests" \
-            "Perform isolated PostgreSQL backup and restore drill" \
-            "Enforce Supabase-free application runtime" \
-            "Enforce Microsoft-free runtime provider boundary" \
-            "Validate Wazuh and backup shell scripts" \
-            "Validate PostgreSQL role bootstrap shell" \
-            "Validate local self-hosted Compose configuration" \
-            "Validate production PostgreSQL and TLS Compose stack" \
-            "Build API and worker images"; do
-            grep -Fq "$step_name" "$api_workflow"
-            grep -Fq "$step_name" "$release_gate"
-          done
-
       - name: Compile Python source
-        run: |
-          python -m compileall -q \
-            satark.py ai_provider.py scam_challenge.py video_processing.py reports.py \
-
+        run: python -m compileall -q *.py file_guard ml integrations scripts migrations
 
       - name: Run unit tests
         run: python -m unittest discover -s tests -v
@@ -158,81 +71,10 @@ jobs:
         timeout-minutes: 30
         env:
           SATARK_TEST_POSTGRES_URL: postgresql+psycopg://satark:satark@localhost:5432/satark_test
-        run: python -m pytest -vv -o faulthandler_timeout=120 --durations=20 tests/test_satark_migrations.py tests/test_satark_postgres.py tests/test_firstlight_api.py tests/test_firstlight_engine.py tests/test_firstlight_agents.py tests/test_firstlight_wazuh.py tests/test_firstlight_live_wazuh_investigation.py tests/test_firstlight_live_response_cli.py tests/test_firstlight_track1_scenario.py tests/test_firstlight_wazuh_investigation_api.py tests/test_satark_backend.py
+        run: python -m pytest -vv -o faulthandler_timeout=120 --durations=20 tests/test_satark_migrations.py tests/test_satark_postgres.py tests/test_firstlight_api.py tests/test_firstlight_engine.py tests/test_firstlight_agents.py tests/test_firstlight_wazuh.py tests/test_firstlight_live_wazuh_investigation.py tests/test_firstlight_live_response_cli.py tests/test_firstlight_wazuh_investigation_api.py tests/test_satark_backend.py
 
       - name: Verify no Supabase runtime dependency remains
         run: python scripts/check_no_supabase_runtime.py
-
-      - name: Install browser test tooling and deterministic video fixture encoder
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y ffmpeg
-          python -m pip install playwright==1.63.0
-          python -m playwright install --with-deps chromium
-
-      - name: Start Streamlit for browser smoke tests
-        run: |
-          python -m streamlit run satark.py --server.headless true --server.address 127.0.0.1 --server.port 8501 > /tmp/satark.log 2>&1 &
-          echo $! > /tmp/satark.pid
-          for i in $(seq 1 60); do
-            if curl --fail --silent http://127.0.0.1:8501/_stcore/health > /dev/null; then exit 0; fi
-            sleep 1
-          done
-          cat /tmp/satark.log
-          exit 1
-
-      - name: Run browser smoke and layout checks
-        env:
-          SATARK_E2E_URL: http://127.0.0.1:8501
-          SATARK_E2E_ARTIFACTS: artifacts
-        run: python tests/e2e_smoke.py
-
-      - name: Upload browser artifacts
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: satark-browser-smoke
-          path: |
-            artifacts/
-            /tmp/satark.log
-          if-no-files-found: warn
-
-      - name: Stop Streamlit
-        if: always()
-        run: |
-          if [ -f /tmp/satark.pid ]; then kill $(cat /tmp/satark.pid) || true; fi
-
-      - name: Validate UI stylesheet
-        run: |
-          python -c "from pathlib import Path; css=Path('styles.css').read_text(encoding='utf-8'); assert css.count('{') == css.count('}'), 'Unbalanced CSS braces'; required=['.hero{','.scanner{','.home-grid{','.home-actions{','.sr-only{','.st-key-result_report','.ih-hero{','.ih-capability-grid{','.ih-method{','.ih-method-step{','.st-key-home-actions','@media(max-width:768px)','prefers-reduced-motion:reduce','overflow-x:hidden']; missing=[x for x in required if x not in css]; assert not missing, f'Missing UI selectors: {missing}'"
-
-      - name: Validate required project assets
-        run: |
-          python - <<'PY'
-          from pathlib import Path
-
-          files = [
-              "requirements.txt", "README.md", "CONTRIBUTING.md", "SECURITY.md",
-              "styles.css", "satark.py", "config.py", "analysis_engine.py",
-              "findings.py", "input_processing.py", "radar_background.py",
-              "stepper_component.py", "ai_provider.py", "scam_challenge.py",
-              "video_processing.py", "reports.py", "satark_utils.py",
-              "url_security.py", "rate_limiter.py", "evidence_engine.py", "firstlight_engine.py",
-              "firstlight_ingest.py", "docs/ARCHITECTURE.md", "docs/FIRSTLIGHT.md",
-              "docs/UI_DESIGN.md", "docs/RELEASE_READINESS.md",
-              "ui/__init__.py", "ui/home.py", "ui/navigation.py", "ui/file_guard.py", "ui/results.py",
-              "ui/history.py", "ui/learning.py", "ui/firstlight.py",
-              "tests/test_firstlight_engine.py", "tests/test_firstlight_ingest.py",
-              "tests/test_url_security.py", "tests/test_input_processing.py", "tests/test_rate_limiter.py",
-              "tests/e2e_smoke.py", "file_guard/__init__.py", "file_guard/agents.py", "file_guard/engine.py", "file_guard/intelligence.py", "file_guard/history.py", "file_guard/report.py", "file_guard/structure.py", "tests/test_file_guard.py", "tests/test_file_guard_structure.py", "tests/test_file_guard_reports_and_evaluation.py", "tests/test_android_bridge.py", "android/app/src/main/java/com/satark/mobile/ScanTempFiles.kt", "docs/OFFLINE_FILE_GUARD.md", "scripts/import_ember2024.py", "scripts/download_ember2024.py", "scripts/build_ember2024_android_db.py", "tests/test_ember_import.py", "tests/test_ember_download.py", "tests/test_ember_android_db.py",
-          ]
-          missing = [
-              path for path in files
-              if not Path(path).is_file() or Path(path).stat().st_size == 0
-          ]
-          if missing:
-              raise SystemExit(f"Missing or empty project assets: {missing}")
-          PY
 
       - name: Validate Docker Compose environment template
         run: node scripts/check-compose-env-example.mjs
@@ -247,7 +89,6 @@ jobs:
 
       - name: Build SATARK and FIRSTLIGHT container images
         run: |
-          docker build -f Dockerfile.streamlit -t satark-streamlit:ci .
           docker build -f Dockerfile.firstlight-api -t satark-firstlight-api:ci .
           docker build -f Dockerfile.firstlight-worker -t satark-firstlight-worker:ci .
           docker build -f Dockerfile.firstlight-investigation-worker -t satark-firstlight-investigation-worker:ci .

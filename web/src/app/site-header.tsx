@@ -64,7 +64,7 @@ export default function SiteHeader() {
     }, reduce ? 0 : 420);
   }
   // Tool-detail routes belong to the Tools section even though each has its own URL.
-  const toolDetailRoutes = new Set(['/tools', '/url', '/image-review', '/qr', '/pdf-review', '/media-review']);
+  const toolDetailRoutes = new Set(['/tools', '/url', '/image-review', '/qr', '/pdf-review', '/media-review', '/file-guard']);
   // The Scam Challenge and Classroom pages belong to the Academy section.
   const learningRoutes = new Set(['/challenge', '/classroom']);
 

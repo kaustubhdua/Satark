@@ -48,9 +48,10 @@ const WORLDS: Array<{ id: string; name: string; blurb: string; items: Cartridge[
     ],
   },
   {
-    id: 'mobile', name: 'WORLD 4 · MOBILE', blurb: 'File Guard for Android, fully offline.',
+    id: 'mobile', name: 'WORLD 4 · FILE GUARD', blurb: 'Check any file before opening it, on desktop or phone.',
     items: [
-      { level: '15', title: 'File Guard for Android', text: 'Download the APK to scan shared files and watched folders on your phone.', href: 'https://github.com/kaustubhdua/Satark/releases', tag: 'Android APK', Icon: Download, external: true },
+      { level: '15', title: 'File Guard', text: 'Hash a file, expose a fake extension and flag auto-run tricks. Nothing is uploaded or opened.', href: '/file-guard', tag: 'In-browser', Icon: ShieldCheck },
+      { level: '16', title: 'File Guard for Android', text: 'Download the APK to scan shared files and watched folders on your phone.', href: 'https://github.com/kaustubhdua/Satark/releases', tag: 'Android APK', Icon: Download, external: true },
     ],
   },
 ];

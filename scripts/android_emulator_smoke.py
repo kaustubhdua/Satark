@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Smoke-test the exact SATARK APK on an Android emulator.
 
-The accessibility hierarchy is viewport-scoped on some Android images, so
-inspect multiple scroll positions instead of assuming every card is visible
-in the first dump. This is a launch/UI smoke test, not physical-device QA.
+The check selects and scans a harmless fixture through Android DocumentsUI,
+verifies the rendered SHA-256 evidence output, and exercises scan-history
+filters. It is not full control coverage or physical-device QA.
 """
 from __future__ import annotations
 
@@ -82,6 +82,21 @@ def tap_visible_text(xml_path: Path, label: str) -> bool:
         return False
     run("adb", "shell", "input", "tap", str(bounds[0]), str(bounds[1]), timeout=20)
     return True
+
+
+def wait_for_visible_text(xml_path: Path, label: str, timeout: int = 30) -> str | None:
+    """Wait for an exact UI text/content-description label in the current Android window."""
+    deadline = time.monotonic() + timeout
+    latest = ""
+    while time.monotonic() < deadline:
+        try:
+            latest = dump_hierarchy(xml_path)
+            if label in latest:
+                return latest
+        except (subprocess.CalledProcessError, subprocess.TimeoutExpired, OSError):
+            pass
+        time.sleep(0.5)
+    return None
 
 
 def activity_snapshot() -> str:
@@ -246,6 +261,64 @@ def main() -> int:
         time.sleep(0.5)
     dump_hierarchy(xml_path)
 
+    # Exercise a real, harmless file scan through Android's ACTION_OPEN_DOCUMENT
+    # picker. This verifies URI hand-off, bounded local scanning, SHA-256 evidence
+    # generation and result rendering—not merely the presence of the button.
+    smoke_name = "satark-emulator-smoke.txt"
+    smoke_file = args.artifact_dir / smoke_name
+    smoke_file.write_text(
+        "SATARK Android emulator acceptance fixture. Harmless plain-text content.\n",
+        encoding="utf-8",
+    )
+    run("adb", "shell", "mkdir", "-p", "/sdcard/Download")
+    run("adb", "push", str(smoke_file), f"/sdcard/Download/{smoke_name}", timeout=30)
+    if not tap_visible_text(xml_path, "Choose files to scan"):
+        failure_diagnostics(start_output, args.artifact_dir)
+        raise SystemExit("SATARK file-scan action was not clickable on the emulator")
+
+    picker_xml = wait_for_visible_text(xml_path, smoke_name, timeout=8)
+    if picker_xml is None:
+        # The Android DocumentsUI picker may open in Recents. Open its roots
+        # drawer and navigate to the Downloads folder created above.
+        picker_xml = dump_hierarchy(xml_path)
+        if "Downloads" not in picker_xml:
+            if not tap_visible_text(xml_path, "Show roots"):
+                failure_diagnostics(start_output, args.artifact_dir)
+                raise SystemExit("Android document picker did not expose its location drawer")
+            picker_xml = wait_for_visible_text(xml_path, "Downloads", timeout=15)
+        if picker_xml is None or not tap_visible_text(xml_path, "Downloads"):
+            failure_diagnostics(start_output, args.artifact_dir)
+            raise SystemExit("Android document picker could not open Downloads")
+        picker_xml = wait_for_visible_text(xml_path, smoke_name, timeout=20)
+    if picker_xml is None or not tap_visible_text(xml_path, smoke_name):
+        failure_diagnostics(start_output, args.artifact_dir)
+        raise SystemExit("Android document picker did not expose the synthetic scan file")
+
+    # Multi-select mode requires the picker confirmation action. Some Android
+    # builds close the picker immediately after the selected file is opened.
+    time.sleep(0.5)
+    picker_xml = dump_hierarchy(xml_path)
+    if "Open" in picker_xml:
+        tap_visible_text(xml_path, "Open")
+    elif "Select" in picker_xml:
+        tap_visible_text(xml_path, "Select")
+
+    scan_deadline = time.monotonic() + 180
+    scan_xml = ""
+    while time.monotonic() < scan_deadline:
+        try:
+            scan_xml = dump_hierarchy(xml_path)
+        except (subprocess.CalledProcessError, subprocess.TimeoutExpired, OSError):
+            time.sleep(1)
+            continue
+        if "SCAN FINISHED" in scan_xml and smoke_name in scan_xml and "SHA-256:" in scan_xml and "Evidence report SHA-256:" in scan_xml:
+            break
+        time.sleep(1)
+    if not ("SCAN FINISHED" in scan_xml and smoke_name in scan_xml and "SHA-256:" in scan_xml and "Evidence report SHA-256:" in scan_xml):
+        failure_diagnostics(start_output, args.artifact_dir)
+        raise SystemExit("SATARK did not complete the synthetic file scan and render its SHA-256 evidence output")
+    run("adb", "shell", "rm", "-f", f"/sdcard/Download/{smoke_name}", check=False, timeout=20)
+
     history_opened = False
     for _ in range(8):
         if tap_visible_text(xml_path, "Search and filter scan history"):
@@ -324,7 +397,7 @@ def main() -> int:
     run("adb", "pull", "/sdcard/satark-screen.png", str(args.artifact_dir / "satark-screen.png"), timeout=30)
     dump_hierarchy(xml_path)
 
-    print("SATARK emulator smoke passed: app launch, file/folder actions, scan-history filters and empty state verified")
+    print("SATARK emulator smoke passed: app launch, real local file scan, SHA-256 evidence output, scan-history filters and empty state verified")
     return 0
 
 

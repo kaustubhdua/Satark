@@ -7,7 +7,7 @@ const capabilities = [
   { id: 'qr', number: '04', title: 'QR-code investigation', status: 'Available · cross-browser local decoding; destination checks limited', detail: 'Decode QR payloads locally with the browser BarcodeDetector and bundled jsQR fallback. HTTP/HTTPS destination text can be submitted to SATARK analysis when you choose; the destination is never fetched or opened automatically.', href: '/qr', action: 'Open QR decoder' },
   { id: 'pdf', number: '05', title: 'PDF & text document review', status: 'Available · bounded local extraction and heuristics', detail: 'Extract selectable PDF text (up to 50 pages/15 MiB) and TXT, Markdown, CSV or LOG text (up to 2 MiB), fingerprint the source and review transparent local patterns. Optional English OCR covers up to 10 low-text pages per run; encrypted PDFs and Office files are not supported.', href: '/pdf-review', action: 'Open document review' },
   { id: 'video', number: '06', title: 'Video frame sampling', status: 'Available · browser-local sampling', detail: 'Read MP4/WebM metadata and sample up to six representative frames from clips up to 50 MiB/120 seconds. The workflow does not analyze audio, detect all edits or certify authenticity.', href: '/media-review', action: 'Open media review' },
-  { id: 'intel', number: '07', title: 'Threat intelligence', status: 'Partial · local IOC cache requires approved feed data', detail: 'No match must never mean safe. A useful result needs source provenance, version, freshness and distinct unavailable/no-match/match states.', href: '/investigate', action: 'View analysis' },
+  { id: 'intel', number: '07', title: 'Reputation lookups', status: 'Not included · by design', detail: 'SATARK never sends your links or files to outside reputation services. Its checks are structural and learned from public datasets, so a clean result never means safe.', href: '/investigate', action: 'Open triage' },
   { id: 'firstlight', number: '08', title: 'FIRSTLIGHT incident command', status: 'Available · runs in your browser; backend adds durable jobs', detail: 'Import logs or CSV evidence, verify SHA-256 seals, and run the 10-rule deterministic investigation to get findings, a timeline, gaps and a sealed report. Response simulation never executes real containment; live Wazuh response needs a private allowlisted lab.', href: '/firstlight', action: 'Open FIRSTLIGHT' },
   { id: 'cases', number: '09', title: 'Persistent case workspace', status: 'Available · stored in this browser, or on the self-hosted API', detail: 'Create cases, add notes, attach evidence, update status and severity, and back up or restore everything from “This device”. A connected self-hosted API adds accounts and shared, tenant-isolated storage.', href: '/cases', action: 'Open case workspace' },
   { id: 'reports', number: '10', title: 'Reports & saved cases', status: 'Available · direct PDF/TXT/JSON downloads', detail: 'Generate a readable PDF locally, or export notes/session findings as TXT/JSON. Authenticated case reports are retrieved only after the server verifies their SHA-256 digest. These are review records, not certified forensic reports.', href: '/reports', action: 'Open reports' },
@@ -32,12 +32,6 @@ export default function ToolsPage() {
             </article>
           ))}
         </div>
-        <section className="panel" aria-labelledby="migration-heading">
-          <div className="eyebrow">Engineering reference</div>
-          <h2 id="migration-heading">Security-tool parity matrix</h2>
-          <p>The feature-by-feature matrix lists implementation boundaries, required security controls, dependencies and acceptance tests for each workflow.</p>
-          <a className="btn btn-primary" href="https://github.com/kaustubhdua/Satark/blob/main/docs/SECURITY_TOOL_PARITY_MATRIX.md">Read the security-tool parity matrix <span aria-hidden="true">↗</span></a>
-        </section>
       </div>
     </main>
   );

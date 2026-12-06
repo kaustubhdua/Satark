@@ -551,7 +551,7 @@ export default function PdfReviewPage() {
         <section className="sentinel-boundary" aria-label="Document review limitations">
           <div className="boundary-icon"><AlertTriangle size={19} /></div>
           <div><strong>What this can—and cannot—establish.</strong><p>This workflow extracts selectable text and optionally runs English OCR on a bounded number of scanned pages, then checks a small set of transparent patterns. OCR can be wrong. It does not inspect macros or attachments, validate document signatures, check URLs against reputation feeds, detect deepfakes, or certify authenticity. A missing indicator never proves safety.</p></div>
-          <a href="/tools#pdf">Capability status <span aria-hidden="true">↗</span></a>
+          <a href="/tools">See what every tool checks <span aria-hidden="true">→</span></a>
         </section>
       </div>
     </main>

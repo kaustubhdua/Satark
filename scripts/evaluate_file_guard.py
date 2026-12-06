@@ -10,7 +10,6 @@ import csv
 from datetime import datetime, timezone
 import json
 from pathlib import Path
-import re
 
 from file_guard.engine import scan_path, MAX_FILE_BYTES
 from file_guard.intelligence import ThreatIntelligenceStore

@@ -3,8 +3,6 @@ on:
   push:
     paths:
       - "web/**"
-      - "styles.css"
-      - ".streamlit/config.toml"
       - "firstlight_api.py"
       - "satark_backend.py"
       - "integrations/**"
@@ -12,9 +10,6 @@ on:
       - ".github/workflows/ci.yml"
       - ".github/workflows/firstlight-api-ci.yml"
       - ".github/workflows/web-ci.yml"
-      - ".github/workflows/release-gate.yml"
-      - "docs/RELEASE_READINESS.md"
-      - "docs/FIRSTLIGHT_IMPLEMENTATION_STATUS.md"
       - "android/**"
       - "file_guard/**"
       - "scripts/check_no_supabase_runtime.py"
@@ -34,7 +29,6 @@ on:
       - "tests/test_android*.py"
       - "tests/test_ember_android_db.py"
       - ".github/workflows/android-file-guard.yml"
-      - "release-gate/EXACT_SHA.md"
     tags:
       - "v*"
   pull_request:
@@ -47,9 +41,6 @@ on:
       - ".github/workflows/ci.yml"
       - ".github/workflows/firstlight-api-ci.yml"
       - ".github/workflows/web-ci.yml"
-      - ".github/workflows/release-gate.yml"
-      - "docs/RELEASE_READINESS.md"
-      - "docs/FIRSTLIGHT_IMPLEMENTATION_STATUS.md"
       - "android/**"
       - "file_guard/**"
       - "scripts/check_no_supabase_runtime.py"
@@ -69,7 +60,6 @@ on:
       - "tests/test_ember_download.py"
       - "tests/test_ember_android_db.py"
       - ".github/workflows/android-file-guard.yml"
-      - "release-gate/EXACT_SHA.md"
   workflow_dispatch:
     inputs:
       release_tag:

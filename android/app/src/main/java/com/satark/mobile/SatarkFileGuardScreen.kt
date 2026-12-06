@@ -35,11 +35,15 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+
+/** Bundled VT323 (SIL OFL) keeps the pixel look consistent with the web app. */
+private val ArcadeFont = FontFamily(Font(R.font.vt323))
 
 private val Ink = Color(0xFF080A10)
 private val Panel = Color(0xFF11151F)
@@ -150,7 +154,7 @@ fun SatarkFileGuardScreen(
                         "DATASET SOURCE ID",
                         color = TextMuted,
                         fontSize = 10.sp,
-                        fontFamily = FontFamily.Monospace,
+                        fontFamily = ArcadeFont,
                         fontWeight = FontWeight.Bold,
                         letterSpacing = 1.1.sp
                     )
@@ -162,7 +166,7 @@ fun SatarkFileGuardScreen(
                         textStyle = TextStyle(
                             color = TextPrimary,
                             fontSize = 14.sp,
-                            fontFamily = FontFamily.Monospace
+                            fontFamily = ArcadeFont
                         ),
                         cursorBrush = SolidColor(Mint),
                         modifier = Modifier.fillMaxWidth(),
@@ -218,7 +222,7 @@ fun SatarkFileGuardScreen(
                         color = TextPrimary,
                         fontSize = 12.sp,
                         lineHeight = 19.sp,
-                        fontFamily = FontFamily.Monospace
+                        fontFamily = ArcadeFont
                     )
                 }
             }
@@ -247,7 +251,7 @@ private fun Header() {
                     "SATARK  /  FIELD SYSTEMS",
                     color = Mint,
                     fontSize = 10.sp,
-                    fontFamily = FontFamily.Monospace,
+                    fontFamily = ArcadeFont,
                     fontWeight = FontWeight.Bold,
                     letterSpacing = 1.4.sp
                 )
@@ -268,8 +272,8 @@ private fun Header() {
             Text(
                 "PRIVATE FILE INSPECTION  /  ON-DEVICE ENGINE",
                 color = TextMuted,
-                fontSize = 9.sp,
-                fontFamily = FontFamily.Monospace,
+                fontSize = 12.sp,
+                fontFamily = ArcadeFont,
                 letterSpacing = 1.0.sp
             )
         }
@@ -297,7 +301,7 @@ private fun StatusPanel(statusText: String) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             NoticePill("LOCAL ENGINE", Mint)
             Spacer(Modifier.weight(1f))
-            Text("SYS / 01", color = TextMuted, fontSize = 9.sp, fontFamily = FontFamily.Monospace)
+            Text("SYS / 01", color = TextMuted, fontSize = 12.sp, fontFamily = ArcadeFont)
         }
         Text(
             "Your files are checked here.",
@@ -316,7 +320,7 @@ private fun StatusPanel(statusText: String) {
                 value,
                 color = if (value.contains("FAILED") || value.contains("UNAVAILABLE")) Rose else Mint,
                 fontSize = 10.sp,
-                fontFamily = FontFamily.Monospace,
+                fontFamily = ArcadeFont,
                 fontWeight = FontWeight.Bold,
                 lineHeight = 16.sp
             )
@@ -349,8 +353,8 @@ private fun SectionPanel(
         Text(
             eyebrow,
             color = accent,
-            fontSize = 9.sp,
-            fontFamily = FontFamily.Monospace,
+            fontSize = 12.sp,
+            fontFamily = ArcadeFont,
             fontWeight = FontWeight.Bold,
             letterSpacing = 1.1.sp
         )
@@ -385,8 +389,8 @@ private fun PrimaryAction(title: String, detail: String, onClick: () -> Unit) {
         Text(
             detail,
             color = Color(0xFF31564B),
-            fontSize = 9.sp,
-            fontFamily = FontFamily.Monospace,
+            fontSize = 12.sp,
+            fontFamily = ArcadeFont,
             fontWeight = FontWeight.Bold,
             letterSpacing = 0.8.sp
         )
@@ -446,7 +450,7 @@ private fun StatusLine(value: String, accent: Color) {
             color = accent,
             fontSize = 10.sp,
             lineHeight = 15.sp,
-            fontFamily = FontFamily.Monospace,
+            fontFamily = ArcadeFont,
             fontWeight = FontWeight.Bold
         )
     }
@@ -464,8 +468,8 @@ private fun NoticePill(label: String, accent: Color) {
         Text(
             label,
             color = accent,
-            fontSize = 9.sp,
-            fontFamily = FontFamily.Monospace,
+            fontSize = 12.sp,
+            fontFamily = ArcadeFont,
             fontWeight = FontWeight.Bold,
             letterSpacing = 0.6.sp
         )
@@ -481,7 +485,7 @@ private fun Footer() {
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Text("SATARK / FILE GUARD", color = TextMuted, fontSize = 9.sp, fontFamily = FontFamily.Monospace)
-        Text("LOCAL FIRST  •  v0.1", color = Mint, fontSize = 9.sp, fontFamily = FontFamily.Monospace)
+        Text("SATARK / FILE GUARD", color = TextMuted, fontSize = 12.sp, fontFamily = ArcadeFont)
+        Text("LOCAL FIRST  •  v0.1", color = Mint, fontSize = 12.sp, fontFamily = ArcadeFont)
     }
 }

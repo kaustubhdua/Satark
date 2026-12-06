@@ -1,12 +1,8 @@
 'use client';
 
 import SiteHeader from './site-header';
-import dynamic from 'next/dynamic';
-import { useEffect, useRef, useState } from 'react';
 import MissionSelect from '../components/mission-select';
 
-// Defer the health/status module until its below-the-fold section is near view.
-const ServiceReadiness = dynamic(() => import('../components/service-readiness'), { ssr: false });
 import IntegrityLedger from '../components/ui/integrity-ledger';
 import {
   ArrowRight, ArrowUpRight, ScanSearch, ShieldCheck, FileText, BookOpen, LockKeyhole, ScanLine, Eye, ShieldAlert,
@@ -53,26 +49,6 @@ const principles = [
 ];
 
 export default function Home() {
-  const readinessRef = useRef<HTMLDivElement | null>(null);
-  const [readinessVisible, setReadinessVisible] = useState(false);
-
-  useEffect(() => {
-    const target = readinessRef.current;
-    if (!target) return;
-    if (!('IntersectionObserver' in window)) {
-      setReadinessVisible(true);
-      return;
-    }
-    const observer = new IntersectionObserver(entries => {
-      if (entries.some(entry => entry.isIntersecting)) {
-        setReadinessVisible(true);
-        observer.disconnect();
-      }
-    }, { rootMargin: '240px 0px' });
-    observer.observe(target);
-    return () => observer.disconnect();
-  }, []);
-
   return (
     <main className="shell">
       <SiteHeader />
@@ -82,7 +58,7 @@ export default function Home() {
           <div className="sentinel-hero-copy">
             <a className="shiny-pill sentinel-kicker" href="/firstlight"><b>FIRSTLIGHT</b><span className="shiny-text">Evidence-led incident workspace</span><ChevronRight size={14} aria-hidden="true" /></a>
             <h1 id="hero-title">Pause the panic.<span className="dawn-text">Find the signal.</span></h1>
-            <p className="sentinel-lede">Investigate suspicious messages, links and files with explainable checks. When an incident goes deeper, FIRSTLIGHT helps reconstruct the timeline, verify evidence and coordinate a human-approved response. Wazuh is the open-source endpoint response path; live actions stay disabled until an authorized lab is configured.</p>
+            <p className="sentinel-lede">Investigate suspicious messages, links and files with explainable checks. When an incident goes deeper, FIRSTLIGHT helps reconstruct the timeline, verify evidence and coordinate a human-approved response.</p>
             <div className="sentinel-hero-actions">
               <a className="sentinel-primary" href="/investigate"><ScanSearch size={16} aria-hidden="true" /> Start an investigation</a>
               <a className="sentinel-secondary" href="/firstlight">Open FIRSTLIGHT</a>
@@ -91,7 +67,7 @@ export default function Home() {
               <span><LockKeyhole size={14} aria-hidden="true" /> Links are never opened for you</span>
               <span><UserCheck size={14} aria-hidden="true" /> Human control over response decisions</span>
             </div>
-            <p className="field-note sentinel-privacy-note">Local deterministic checks by default. No third-party AI key is required. SATARK File Guard works offline; FIRSTLIGHT investigations and endpoint response run on your self-hosted Wazuh stack.</p>
+            <p className="field-note sentinel-privacy-note">Local deterministic checks by default. No third-party AI key is required and nothing leaves your browser. Connect your own server and Wazuh later for shared cases and live alerts.</p>
           </div>
           <IntegrityLedger />
         </section>
@@ -135,24 +111,6 @@ export default function Home() {
           </div>
         </section>
 
-        <section className="sentinel-workflows" aria-labelledby="workflow-title">
-          <div className="sentinel-section-heading">
-            <div><div className="sentinel-overline">Your workspace</div><h2 id="workflow-title">Choose the right starting point.</h2></div>
-            <p>Each tool explains what it can check, what it cannot prove, and what to verify next.</p>
-          </div>
-          <div className="bento">
-            {bento.map(({ icon: Icon, title, text, href, cta, cls, dots }) => (
-              <a className={'bento-card ' + cls} href={href} key={title}>
-                {dots && <div className="dot-pattern" aria-hidden="true" />}
-                <span className="bento-icon"><Icon size={18} strokeWidth={1.7} aria-hidden="true" /></span>
-                <h3>{title}</h3>
-                <p>{text}</p>
-                <span className="bento-cta">{cta} <ArrowRight size={14} aria-hidden="true" /></span>
-              </a>
-            ))}
-          </div>
-        </section>
-
         <section className="home-tools" aria-labelledby="capability-title">
           <div className="sentinel-section-heading">
             <div><div className="sentinel-overline">Capability map</div><h2 id="capability-title">Know what is available, and what is not.</h2></div>
@@ -178,15 +136,9 @@ export default function Home() {
 
         <section className="sentinel-boundary" aria-label="Capability status">
           <div className="boundary-icon"><ShieldAlert size={18} aria-hidden="true" /></div>
-          <div><strong>Built for careful triage, not false certainty.</strong><p>Scanned PDFs have optional bounded English OCR; audio analysis and deepfake detection are not supported. QR destinations and submitted URLs are never visited automatically, and persistent case history depends on a configured workspace database. A missing signal never proves that content is safe.</p></div>
-          <a href="/tools">Capability status <ArrowUpRight size={15} aria-hidden="true" /></a>
+          <div><strong>Built for careful triage, not false certainty.</strong><p>Scanned PDFs get optional English OCR. Audio analysis and deepfake detection are not supported. Links and QR destinations are never visited. Cases stay in this browser unless you connect a server. A missing signal never proves content is safe.</p></div>
+          <a href="/tools">See every limit <ArrowUpRight size={15} aria-hidden="true" /></a>
         </section>
-
-        <div ref={readinessRef} style={{ marginTop: 24, minHeight: 76 }}>
-          {readinessVisible
-            ? <ServiceReadiness />
-            : <div className="readiness-banner readiness-lazy-placeholder" role="status" aria-live="polite"><span className="readiness-dot" aria-hidden="true" /><div className="readiness-body"><strong>Service status loads on approach</strong><small>The configuration snapshot is deferred until this section is near the viewport.</small></div></div>}
-        </div>
 
         <section className="sentinel-learning-strip">
           <div className="learning-mark"><BookOpen size={20} aria-hidden="true" /></div><div><div className="sentinel-overline">Build your instincts</div><h2>Practice spotting the pressure.</h2><p>Learn the patterns behind urgency, impersonation and social engineering in a safe environment.</p></div><a href="/learn" className="sentinel-secondary">Open the academy</a>

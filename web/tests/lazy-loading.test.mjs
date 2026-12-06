@@ -4,15 +4,6 @@ import test from 'node:test';
 
 const source = path => readFile(new URL(path, import.meta.url), 'utf8');
 
-test('home service-readiness bundle waits until its section approaches the viewport', async () => {
-  const page = await source('../src/app/page.tsx');
-  assert.match(page, /dynamic\(\(\) => import\('\.\.\/components\/service-readiness'\)/);
-  assert.match(page, /new IntersectionObserver/);
-  assert.match(page, /readinessVisible\s*\?\s*<ServiceReadiness\s*\/>/);
-  assert.match(page, /readiness-lazy-placeholder/);
-  assert.doesNotMatch(page, /^import ServiceReadiness from/m);
-});
-
 test('FIRSTLIGHT defers workspace and insight modules until they are needed', async () => {
   const page = await source('../src/app/firstlight/page.tsx');
   assert.match(page, /dynamic\(\(\) => import\('\.\/persistent-case-panel'\)/);

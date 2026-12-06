@@ -1,335 +1,148 @@
-<div align="center">
+# SATARK
 
-# SATARK — Independent Cybersecurity Platform
+Privacy-first scam and incident analysis with an arcade-style interface. SATARK checks messages, links, QR codes, PDFs, images, video frames and files **in your browser**, and ships **FIRSTLIGHT**, an evidence-first incident workspace that can optionally run against your own server and your own Wazuh.
 
-### Offline File Guard · FIRSTLIGHT Incident Response · Wazuh-native telemetry
+<p>
+  <img src="assets/screens/home.png" alt="SATARK home" width="49%">
+  <img src="assets/screens/file-guard.png" alt="File Guard" width="49%">
+  <img src="assets/screens/url.png" alt="URL check" width="49%">
+  <img src="assets/screens/challenge.png" alt="Scam Challenge" width="49%">
+</p>
 
-**Detect, investigate and respond with open-source tooling and self-hosted infrastructure.**
+## What it does
 
-SATARK is an independent cybersecurity project with two complementary products: an Android-first, offline static file-inspection application and FIRSTLIGHT, a self-hosted incident investigation and response workspace. Its Python detection and investigation modules are designed to work without paid hosted AI or Microsoft Defender. Wazuh is the authorized endpoint telemetry and response integration; it does not replace SATARK's own detection logic.
-
-**No Microsoft Defender dependency. No mandatory hosted AI API keys. Android file scanning remains offline and private. FIRSTLIGHT can run self-hosted with PostgreSQL or local SQLite.**
-
-[![CI](https://github.com/kaustubhdua/Satark/actions/workflows/ci.yml/badge.svg)](https://github.com/kaustubhdua/Satark/actions/workflows/ci.yml)
-[![Android File Guard](https://github.com/kaustubhdua/Satark/actions/workflows/android-file-guard.yml/badge.svg)](https://github.com/kaustubhdua/Satark/actions/workflows/android-file-guard.yml)
-[![Web CI](https://github.com/kaustubhdua/Satark/actions/workflows/web-ci.yml/badge.svg)](https://github.com/kaustubhdua/Satark/actions/workflows/web-ci.yml)
-[![CodeQL](https://github.com/kaustubhdua/Satark/actions/workflows/codeql.yml/badge.svg)](https://github.com/kaustubhdua/Satark/actions/workflows/codeql.yml)
-
-<img src="assets/satark-banner.svg" alt="SATARK" width="900">
-
-</div>
-
----
-
-## Platform at a glance
-
-| Product area | Responsibility | Primary technology |
+| Area | What you get | Where it runs |
 | --- | --- | --- |
-| SATARK File Guard | User-selected file inspection, historical hash matching, structural checks and local evidence reports | Jetpack Compose/Kotlin, Python, SQLite, optional desktop YARA |
-| Detection and intelligence | Deterministic rules, file indicators, event normalization and explainable findings | Python, YARA, Sigma-compatible rule concepts |
-| FIRSTLIGHT | Tenant/case workspace, evidence integrity, timelines, investigations, reports and guarded approvals | FastAPI, Python, PostgreSQL/SQLite |
-| Endpoint telemetry | Authorized alert ingestion, bounded indexing queries and allowlisted endpoint response | Wazuh 4.14.x integration |
-| Background processing | Durable investigation and telemetry ingestion jobs | Python workers |
-| Web command center | Operational security workspace with accessible contrast and reduced-motion support | Next.js |
-| Self-hosted operations | TLS termination, persistent volumes, separated database roles and recovery tooling | Docker Compose, PostgreSQL, Caddy |
+| Link, message, QR checks | Explainable rule signals plus two small trained advisory models | Browser |
+| File Guard | Magic-byte and extension mismatch, script and macro indicators, PE/ELF/DEX/APK structure, archive listing, entropy, embedded links, SHA-256 | Browser (web) and Android |
+| PDF, image, video review | Text extraction with optional OCR, metadata, hashes, sampled frames | Browser |
+| FIRSTLIGHT | Cases, evidence with SHA-256, findings, timeline, hash-chained audit trail, sealed reports (PDF/TXT/JSON) | Browser, or hosted API |
+| Wazuh | Read-only alert ingestion from the Wazuh Indexer, with an agent allow-list | Hosted API |
+| Guarded response | Disabled by default; four-eyes approval and independent verification | Hosted API |
+| Academy | Lessons and a 100-level Scam Challenge | Browser |
 
-### Two ways to run the web workspace
-
-| Mode | What you need | What works |
-| --- | --- | --- |
-| **Browser-only** (default when no backend is configured) | Just the Next.js app, for example on Vercel | Scam-awareness learning, file and message analysis, cases, notes, findings, SHA-256-verified evidence, report downloads as PDF/TXT/JSON, the hash-chained audit trail with verification, JSON export/import backup, and the full ten-rule FIRSTLIGHT investigation, all stored in your own browser and never uploaded |
-| **Hosted / self-hosted** | FastAPI backend, PostgreSQL, worker (see [docs/SELF_HOSTING.md](docs/SELF_HOSTING.md) and [docs/HOSTED_DEPLOYMENT.md](docs/HOSTED_DEPLOYMENT.md)) | Everything above plus real accounts, MFA, multi-user tenants, durable server-side investigations, optional S3 evidence storage, Wazuh telemetry and four-eyes guarded response |
-
-The Android app is built and emulator-tested by CI; an installable debug-signed evaluation APK with a SHA-256 file is published on the repository's Releases page (see [docs/RELEASE_CHECKLIST.md](docs/RELEASE_CHECKLIST.md)).
-
-Browser-only data lives in that browser profile only, so use Export on the Cases page for backups. Live endpoint
-containment needs a Wazuh Manager and is only available in hosted/self-hosted mode. The browser investigation engine is
-a port of the Python one and is checked against it with a shared golden fixture.
-
-### Architecture and operational boundaries
-
-- **No Microsoft Defender integration is required.** Wazuh is the only endpoint telemetry/response provider in this architecture.
-- **Wazuh is an integration, not the product's brain.** SATARK retains its own deterministic Python detection and correlation logic. Wazuh Indexer ingestion uses a read-only identity and explicit agent allowlists.
-- **FIRSTLIGHT response is disabled by default.** Live response requires an explicitly configured private Wazuh Manager API, approved fixed actions, agent allowlists, distinct approver/executor identities, exact target confirmation and an independently recorded verification step. AI cannot trigger response actions.
-- **The mobile scanner is deliberately offline.** It scans files explicitly shared, selected or made available through Android's Storage Access Framework. It does not silently read WhatsApp/Telegram private databases or chat messages.
-- **Self-hosting is the production path for the API and evidence store.** The production Compose stack expects real secrets, a persistent data volume, TLS, SMTP, external backup retention and a verified restore drill.
-- **Five local model artifacts are shipped as advisory signals**, not verdicts. Historical held-out ROC-AUC: URL-host 0.949 (registered-domain split), SMS 0.994 (random split), email 0.998 (adjacent-block split; source/campaign leakage is not excluded), and PDF 0.995 (random split). The image artifact is experimental: ROC-AUC 0.866 and 45.5% recall on only 30 test images, from a source with unverified reuse rights. These are dataset-specific research metrics, not production accuracy guarantees. See [`docs/MODEL_CARDS.md`](docs/MODEL_CARDS.md) for data, split methodology and limitations.
-- **No hosted model is required.** Optional local Ollama analysis is advisory; deterministic findings remain available without it.
-
-### FIRSTLIGHT documentation
-
-- [FIRSTLIGHT overview and local setup](docs/FIRSTLIGHT.md)
-- [Wazuh integration and ingestion](docs/FIRSTLIGHT_WAZUH_INTEGRATION.md)
-- [Wazuh API acceptance](docs/FIRSTLIGHT_WAZUH_API.md)
-- [Live response safety controls](docs/FIRSTLIGHT_LIVE_RESPONSE.md)
-- [Response approval executor design](docs/FIRSTLIGHT_RESPONSE_EXECUTOR.md)
-- [Project completion plan and acceptance gates](docs/PROJECT_COMPLETION_PLAN.md)
-- [Exact-commit release gate](release-gate/EXACT_SHA.md)
-
-### Self-hosted deployment
-
-The repository includes local and production Docker Compose configurations, PostgreSQL role bootstrap scripts, a Caddy TLS edge, a Wazuh lab bootstrap helper and backup/restore tooling. Start with the deployment guide at docs/PRODUCTION_DEPLOYMENT.md and the production environment template at deploy/production.env.example. Never commit a real environment file, database password, Wazuh credential, TLS private key, signing key or incident evidence.
-
-**Important:** configuration templates and CI mocks are not proof of a live deployment. A production release still requires a provisioned authorized Wazuh lab, disposable agents, a reachable production host, external backup destination, physical Android QA and successful exact-commit acceptance.
-
-## Product direction
-
-SATARK is a **local static file inspection tool**, not a chatbot, message reader, cloud antivirus, or promise of guaranteed protection. Its first mobile workflow is:
-
-1. Receive a file through Android's **Share to SATARK** action (for example, from WhatsApp or Telegram).
-2. Or choose a file with Android's system picker, or grant access to a specific folder.
-3. SATARK copies only the selected file into a bounded temporary location, streams it through the Python inspection engine, and removes the temporary copy.
-4. The engine computes file fingerprints, checks format signatures and bounded structural indicators, and compares supported hashes with the on-device historical database.
-5. The app displays the verdict, reasons, dataset provenance, and a local evidence report. Scan history is stored on-device.
-
-The app does not access another app's private chat database. It cannot silently inspect private WhatsApp or Telegram messages or their app-private storage. A file must be explicitly shared or made accessible through Android's permission model.
-
-## What SATARK inspects
-
-“Does not read file content” needs a precise technical meaning. SATARK does **not interpret document text, render/preview documents, OCR images, transcribe media, or read message bodies**. Static file detection still needs to inspect bytes:
-
-| Check | What is accessed | Why |
-| --- | --- | --- |
-| SHA-256 | Entire file, streamed in bounded chunks | Identify an exact known file without loading it all into memory |
-| Header / magic bytes | A bounded prefix | Identify the actual file format |
-| Extension consistency | Filename plus detected format | Flag mismatches such as an executable named `invoice.pdf` |
-| Byte signatures | Bounded byte windows / configured patterns | Detect selected known suspicious markers |
-| Structural checks | Selected PE, ELF and DEX fields | Identify malformed or unusual executable structure |
-| File metadata | Name and size exposed by Android | Add context and enforce resource limits |
-| Historical hash lookup | Local SQLite indicator index | Match a known historical indicator |
-
-The scanner is deterministic and explainable. A signature or structural anomaly is a signal, not proof of malicious intent. A clean result means **no threat was detected by the checks and historical indicators available in this build**; it does not prove that a file is safe.
-
-### Current detection boundaries
-
-- The bundled mobile starter database is a **pinned EMBER2024 APK training subset**, not the entire EMBER2024 corpus.
-- The verified starter snapshot contains 208,000 unique APK SHA-256 indicators: 104,000 malicious and 104,000 benign. It stores hashes and labels, not malware binaries.
-- EMBER/EMBER2024 are research datasets. Their labels and coverage do not establish commercial antivirus accuracy or complete coverage of WhatsApp/Telegram attachments.
-- The Android build uses its implemented byte-signature and structural checks. Native YARA is **not bundled/enabled** in the Android app at this time. Optional desktop YARA support is separate.
-- Static hashes identify exact known files. A modified or newly emerging file may not match a historical hash.
-- Do not treat the benign label in a research dataset as a guarantee of safety.
-
-## Android app capabilities
-
-| Module | Current behavior |
-| --- | --- |
-| Quick scan | Scan a file shared to SATARK or selected through Android's file picker |
-| WhatsApp / Telegram | Scan files the user explicitly shares from those apps; no private database access |
-| Folder scan | Scan files inside a user-authorized Storage Access Framework tree |
-| Background rescans | Best-effort WorkManager scheduling for authorized folders |
-| Local intelligence | SQLite historical hash index, with dataset provenance/checksum validation |
-| Security history | On-device scan history and locally verifiable hash-linked evidence entries |
-| Evidence report | Metadata-only report with file hash, verdict, signals, provenance and integrity digest |
-| Privacy | No Android Internet permission, remote lookup, upload, telemetry or hosted model call in the mobile scanner |
-
-### What “24/7” means—and does not mean
-
-SATARK can scan a file immediately when the user shares/selects it and can schedule periodic rescans of authorized folders. Android controls background scheduling, Doze, battery restrictions and OEM policies. WorkManager periodic work has a minimum 15-minute interval and is not an exact timer. SATARK therefore **cannot promise uninterrupted, second-by-second, 24/7 monitoring**.
-
-The historical database is frozen to its documented revision. The app can inspect newly encountered files against that historical knowledge in real time, but it does not learn about newly emerging threats in real time. No threat-intelligence API or automatic feed is queried.
+Nothing is uploaded in browser-only mode. Trained models never produce a verdict; they are one signal among others.
 
 ## Architecture
 
-```text
-WhatsApp / Telegram / Downloads / other apps
-                    |
-         User shares or selects a file
-                    |
-       Android Sharesheet / SAF grant
-                    |
-       Bounded temporary-file intake
-                    |
-           Kotlin Android layer
-                    |
-          Chaquopy Python bridge
-                    |
-          Python File Guard engine
-          |        |         |
-       SHA-256   file type   structure /
-       stream    signatures byte markers
-          |        |         |
-          +--------+---------+
-                   |
-       Local SQLite historical index
-                   |
-        Explainable scan assessment
-                   |
-       Local history + evidence report
+```
+web/            Next.js app: all analysis, UI, browser workspace (IndexedDB), proxy to the API
+firstlight_api.py, satark_backend.py     FastAPI service: accounts, tenants, cases, evidence, reports
+firstlight_investigation_worker.py       Durable investigation jobs
+firstlight_wazuh_worker.py, firstlight_wazuh.py   Wazuh Indexer poller
+evidence_store.py                        Filesystem or S3-compatible evidence objects
+file_guard/     Python file inspection engine (also bundled into the Android app)
+android/        Android app (Jetpack Compose + Kotlin + Chaquopy) for offline file scanning
+ml/             Training scripts and model JSON; web/src/lib/models holds the same files
+integrations/   Wazuh manager/agent response helpers
+migrations/     Alembic schema
 ```
 
-**Responsibilities**
+Stack: TypeScript/Next.js, Python 3.13/FastAPI/SQLAlchemy, PostgreSQL or SQLite, optional S3, Kotlin/Gradle, Wazuh 4.14.x, optional local Ollama (advisory only).
 
-- **Jetpack Compose + Kotlin:** the native File Guard interface, Android Sharesheet intents, Storage Access Framework, lifecycle, notifications, temporary-file handling and WorkManager.
-- **Python:** streaming hashes, format identification, byte-pattern checks, bounded structural inspection, local dataset processing, verdict composition and SQLite history.
-- **SQLite:** local historical indicators and scan/evidence history.
-- **Chaquopy:** embeds the Python runtime in the Android app.
+## Run it
 
-The mobile scanner does not need the repository's optional web backend. Supabase is not a runtime dependency. The Android app has no Internet permission and does not call hosted AI, malware reputation or threat-intelligence APIs. The optional legacy web workspace can use a locally hosted Ollama instance for its separate text-analysis features; a browser or server hosted on Vercel cannot reach an Ollama process running on your own computer. Ollama is not used by the Android File Guard.
+**Web only (browser-only mode, no backend):**
 
-## FIRSTLIGHT incident-response workspace
-
-SATARK also includes **FIRSTLIGHT**, a self-hosted case-based incident investigation and response workspace. The web workspace uses a restrained operations-console visual system: clear information hierarchy, compact evidence views, readable typography, keyboard-visible focus and reduced-motion support. It is designed to support day-to-day triage and investigation rather than simulate a game or pitch deck. It is separate from the offline Android file scanner: the Android scanner needs no network permission or hosted service. FIRSTLIGHT uses open-source Wazuh for endpoint telemetry and guarded endpoint response; no proprietary endpoint-security provider or tenant is required.
-
-FIRSTLIGHT capabilities include:
-
-- Import bounded JSON/CSV telemetry, preserve private original evidence, verify SHA-256 integrity and reconstruct event timelines.
-- Run deterministic Python detection/correlation rules with evidence references, uncertainty and explicit evidence gaps.
-- Use optional local Ollama specialists for advisory analysis in both direct and durable background investigations; deterministic findings remain available without a model or paid AI API.
-- Persist workspaces, memberships, cases, notes, evidence metadata, findings, report snapshots, audit events and durable investigation jobs in the self-hosted SQLAlchemy backend (PostgreSQL for production or SQLite for local development).
-- Poll Wazuh through an optional private worker with an explicit agent allowlist, durable checkpoints and locally stored source snapshots.
-- Request guarded Wazuh Active Response actions (`firewall-drop` for a validated IPv4 address or `disable-account` for a validated local account) with one allowlisted agent, four-eyes approval, a third-party executor, exact confirmation, at-most-once submission and independent verification.
-
-**Managed database and proprietary endpoint-security services are not runtime dependencies.** The Android File Guard remains fully offline. The supported Active Response adapter is pinned to Wazuh 4.14.x (lab bootstrap: 4.14.10); Wazuh 5.x requires a separate response adapter. Manager API / Indexer credentials are configured only in the private FIRSTLIGHT server runtime; they are not used by the Android scanner.
-
-Live response is disabled by default and is not triggered by AI. A provider submission is not proof of completed containment. Real-provider acceptance requires an authorized Wazuh lab manager and disposable allowlisted agent. See [FIRSTLIGHT overview](docs/FIRSTLIGHT.md), [Wazuh setup](docs/FIRSTLIGHT_WAZUH_INTEGRATION.md), [guarded response](docs/FIRSTLIGHT_LIVE_RESPONSE.md), and [backup/restore](docs/FIRSTLIGHT_BACKUP_RESTORE.md). For self-hosted PostgreSQL, Caddy HTTPS, secrets, deployment and recovery, follow the [production deployment runbook](docs/PRODUCTION_DEPLOYMENT.md) and the [encrypted off-site backup runbook](docs/PRODUCTION_BACKUPS.md).
-
-## Build and run the Android app
-
-### Requirements
-
-- Android Studio / Android SDK
-- JDK 17
-- Gradle 8.13 (the wrapper/CI build uses the pinned project configuration)
-- Python 3.13-compatible Chaquopy configuration
-- Supported Android ABIs: `arm64-v8a` phones and `x86_64` emulators. 32-bit ARM (`armeabi-v7a`) is not packaged; API 24 is the minimum OS version only on supported 64-bit ABIs.
-
-### Build a debug APK
-
-From the repository root:
-
-```bash
-gradle -p android :app:assembleDebug --no-daemon
+```
+cd web && npm ci && npm run dev      # http://localhost:3000
 ```
 
-The APK is generated at:
+**Full stack (API, worker, database):**
 
-```text
-android/app/build/outputs/apk/debug/app-debug.apk
+```
+cp .env.example .env                 # fill in real secrets; never commit .env
+docker compose -f docker-compose.local.yml up --build
 ```
 
-Install it on a supported 64-bit ARM Android device or an x86_64 emulator. The current APK does not include 32-bit ARM native libraries:
+or without Docker:
 
-```bash
-adb install -r android/app/build/outputs/apk/debug/app-debug.apk
-adb shell am start -n com.satark.mobile/.MainActivity
+```
+pip install -r firstlight-api-requirements.txt
+uvicorn firstlight_api:app --port 8788
+SATARK_API_INTERNAL_URL=http://localhost:8788 npm --prefix web run dev
 ```
 
-The CI workflow builds the pinned historical starter SQLite database, verifies its metadata, packages it into the APK, builds the Android app and runs an emulator launch smoke test. The generated database assets are intentionally git-ignored: a plain local Gradle build without those generated assets still builds the app, but it starts without the bundled historical snapshot until you import a verified offline dataset or follow the asset-generation steps in the architecture guide. See [Android File Guard architecture](docs/ANDROID_FILE_GUARD_ARCHITECTURE.md) and [Android device QA checklist](docs/ANDROID_DEVICE_QA.md).
+Use `localhost`, not `127.0.0.1`, in the browser; the API checks the request origin.
 
-### Use the app
+**Android debug build:** `gradle -p android :app:assembleDebug` (needs the Android SDK and JDK 17). CI builds the app and runs it on an emulator.
 
-1. Open SATARK.
-2. Share a file from WhatsApp, Telegram, a browser or a file manager using Android's Share menu and choose SATARK; alternatively tap the file-picker action.
-3. Review the scan status, detected format, SHA-256, matched indicators and explanatory signals.
-4. For folder scanning, choose a folder using Android's system folder picker and grant access.
-5. Review local scan history and evidence reports.
-6. Use the dataset import flow only for a supported historical snapshot whose source and converter manifests are available; the app verifies provenance and checksums before accepting it.
+## Configuration
 
-Do not use real malware on a personal device. Use harmless fixtures and an isolated test environment for development.
+Everything is environment variables; `.env.example` and `deploy/production.env.example` list them with comments. The ones that matter:
 
-## Historical dataset and provenance
+- `SATARK_DATABASE_URL` — SQLite by default, PostgreSQL for production.
+- `SATARK_EVIDENCE_BACKEND` = `filesystem` or `s3`, with `SATARK_S3_BUCKET`, `SATARK_S3_ENDPOINT_URL`, `SATARK_S3_SSE` (S3 needs `requirements-s3.txt`).
+- `SATARK_SMTP_*` — password reset, invitations and e-mail verification.
+- `SATARK_REQUIRE_MFA`, `SATARK_MFA_ENCRYPTION_KEY` — TOTP MFA.
+- `FIRSTLIGHT_WAZUH_INDEXER_URL` / `_USERNAME` / `_PASSWORD` / `_ALLOWED_AGENT_IDS` — telemetry. Use a read-only Indexer user.
+- Optional local AI: `scripts/setup-ollama.sh` (or `.ps1`) installs Ollama after asking, then pulls a small model (default `qwen2.5:3b`). It is advisory only, and SATARK's deterministic analysis still works without it. A browser or server hosted on Vercel cannot reach an Ollama running on your own computer, so use it only when SATARK runs on the same machine or private network.
+- `SATARK_ENABLE_LIVE_RESPONSE` and `FIRSTLIGHT_WAZUH_MANAGER_*` — live response, off by default, private Wazuh lab only.
 
-SATARK uses historical research data rather than a live cloud feed. The Android starter database is generated from a pinned EMBER2024 repository revision:
+## Tests
 
-- Dataset project: [FutureComputing4AI / EMBER2024](https://github.com/FutureComputing4AI/EMBER2024)
-- Pinned revision: `8cc201a3d2a1cb2957123eb5ad996d5a3178bbcc`
-- Mobile starter scope: APK training split only
-- Indicators: 208,000 unique SHA-256 hashes (104,000 malicious and 104,000 benign)
-- SQLite asset size: 49,905,664 bytes
-- Database SHA-256: `6a2fc4527e8a9e0cdd5d1c09fb4ea7c95f2f1a2ec56c238b3aab366b1af4ec47`
-- SQLite integrity check: `ok`
-
-No raw malware binaries are packaged in the app. The dataset is frozen at the pinned revision; there is no automatic update or network lookup. Research labels, collection bias, class balance and file-type coverage must be considered when interpreting a match.
-
-Related research and tools:
-
-- [EMBER](https://github.com/elastic/ember) — static PE feature dataset and tooling; not a universal hash feed.
-- [SOREL-20M](https://github.com/sophos/SOREL-20M) — large PE research dataset with substantial storage and processing requirements.
-- [YARA documentation](https://yara.readthedocs.io/) — local pattern-matching rule engine; native Android integration remains a separate, unshipped capability.
-- [Android Storage Access Framework](https://developer.android.com/guide/topics/providers/document-provider) — user-mediated file and folder access.
-- [Android WorkManager](https://developer.android.com/topic/libraries/architecture/workmanager) — deferrable background work, not guaranteed real-time scheduling.
-
-## Privacy and security guarantees
-
-The Android scanner is designed around least privilege:
-
-- No reading WhatsApp/Telegram private databases, messages, contacts or chat text.
-- No document text extraction, OCR, image interpretation, video/audio transcription or preview.
-- No file execution, modification, archive extraction or automatic deletion.
-- No file upload, cloud analysis, telemetry transmission, remote hash lookup or hosted AI call.
-- No Android Internet permission in the mobile app manifest.
-- File access is limited to explicit share intents, system file picker results and user-granted folder permissions.
-- Temporary copies are bounded and cleaned up after scan attempts; the app records partial/not-started work rather than silently claiming all shared files were scanned.
-- Evidence reports contain metadata and hashes, not original file bytes.
-
-A local hash chain helps detect edits or reordering in retained records. It is not a digital signature, hardware-backed attestation, independently anchored audit service or certified forensic chain of custody.
-
-## Tests, evaluation and release status
-
-Run the Python File Guard tests from the repository root:
-
-```bash
-python -m unittest discover -s tests -p "test_file_guard*.py" -v
-python -m unittest discover -s tests -p "test_android*.py" -v
-python -m unittest discover -s tests -p "test_ember*.py" -v
-python -m compileall -q file_guard android/app/src/main/python scripts
+```
+python -m pytest tests                       # Python
+cd web && npm test                           # unit and contract tests
+cd web && npm run test:browser               # Playwright + axe at three viewports (needs Chromium)
+cd web && npm run test:browser:live          # live Vercel route + interaction acceptance after deployment
+cd web && npm run typecheck && npm run build
 ```
 
-The repository also contains FIRSTLIGHT API, Wazuh adapter, tenant-isolation, migration, PostgreSQL backup/restore, web browser and accessibility regression suites. Run the focused suites relevant to the code being changed, then use the exact-commit release gate for coordinated acceptance.
+Local protocol checks (these use stand-ins, see the table below):
 
-For labelled corpus evaluation:
-
-```bash
-python scripts/evaluate_file_guard.py evaluation.csv --output evaluation-report.json
+```
+pip install "moto[server]" aiosmtpd boto3
+python scripts/check_s3_smtp_local.py
+python scripts/check_wazuh_standin.py
 ```
 
-The CSV must contain `expected` and `predicted` columns. Allowed predictions include `benign`, `malicious` and `unknown`; unknown predictions are counted as abstentions and reduce coverage. Use a legally acquired, independently labelled real-binary corpus. Synthetic fixtures and EMBER metadata alone are not sufficient to claim real-world antivirus performance.
+## Models
 
-**Release gates still required before public production/Play Store claims:**
+Small binary-token logistic regressions, JSON weights, identical in `ml/models` and `web/src/lib/models`, scored by Python and JavaScript within 1e-9 (enforced by tests). Held-out metrics from the model files themselves:
 
-- Exact-head CI and Android emulator launch checks passing.
-- Physical-device validation of WhatsApp/Telegram sharing, SAF grants/revocation, reboot, Doze, notifications and OEM battery policies.
-- Independently labelled binary-corpus evaluation reporting precision, recall, false positives, specificity, F1, abstention and file-type coverage.
-- Low/mid-range device profiling for scan time, memory, battery and cleanup.
-- Production signing keys, signed APK/AAB, privacy disclosures, store listing and Play review.
+| Model | ROC-AUC | Recall at "high" | False-positive rate at "high" | Training data |
+| --- | --- | --- | --- | --- |
+| URL host | 0.949 | 0.78 | 0.9% | Phishing.Database (MIT) vs. popular domains |
+| SMS / short message | 0.994 | 0.82 | 0.1% | SMS Spam Collection + short phishing e-mails |
+| E-mail | 0.998 | 0.97 | 0.9% | Enron + Nazario + phishing corpora |
+| PDF structure | 0.995 | 0.96 | 3.3% | CIC-Evasive-PDFMal2022 |
+| Image (experimental) | 0.866 | 0.45 | 5.3% | 300 AI-vs-real images |
 
-A CI-built debug APK or unsigned release artifact is not a Play Store-ready release. SATARK is a development-stage security aid, not a replacement for a maintained antivirus product.
+Additional check: 6,000 Enron-Spam messages that were not used in training scored ROC-AUC 0.9975 with the shipped message/e-mail model. Enron is 2005 bulk spam, so this shows cross-corpus generalisation, not coverage of current campaigns. Details and retraining steps: [`ml/README.md`](ml/README.md).
 
-## Open-source design references
+## Security design
 
-The repository's product and UI work can draw on these projects without copying their branding or code wholesale:
+- Browser-only mode keeps files, cases and reports in the browser; the Content-Security-Policy, origin checks and rate limits are covered by tests.
+- Hosted mode: Argon2 password hashing, optional TOTP MFA, per-tenant row scoping, role checks on every route (see `tests/test_authorization_matrix.py`), request size limits, and tests for upload and cross-tenant access.
+- Evidence is stored with a SHA-256 digest and re-checked on read. Audit events are hash-chained. This detects accidental or casual modification; it is **not** tamper-proof, because anyone who controls the database and the evidence store can rewrite both.
+- Wazuh access is read-only with an explicit agent allow-list. Live response is off by default and needs a private Wazuh Manager, fixed actions, distinct approver and executor identities and a separate verification step. No model can trigger an action.
+- Report vulnerabilities as described in [`SECURITY.md`](SECURITY.md).
 
-- [shadcn/ui](https://github.com/shadcn-ui/ui) — accessible component patterns and composable UI ideas for the supporting web interface.
-- [Magic UI](https://github.com/magicuidesign/magicui) — restrained motion and visual interaction references.
-- [Tremor](https://github.com/tremorlabs/tremor) — dashboard information hierarchy and data visualization patterns.
-- [Hallmark](https://github.com/Nutlope/hallmark) — modern product presentation and interface inspiration.
-- [GenAI Agents](https://github.com/NirDiamant/GenAI_Agents) — educational agent patterns; not a dependency of the offline file scanner.
+## What has and has not been verified
 
-The Android product prioritizes native platform conventions, fast scanning, clear status, accessibility and low resource use over decorative animation.
-
-## Repository map
-
-| Path | Purpose |
+| Item | Status |
 | --- | --- |
-| `android/` | Native Android app and Chaquopy Python integration |
-| `file_guard/` | Desktop/shared Python static inspection engine |
-| `scripts/` | Dataset provenance, starter DB generation and evaluation utilities |
-| `tests/` | Engine, Android contract, dataset and regression tests |
-| `docs/ANDROID_FILE_GUARD_ARCHITECTURE.md` | Android design and data flow |
-| `docs/ANDROID_DEVICE_QA.md` | Physical-device QA and release checklist |
-| `docs/FILE_GUARD_EVIDENCE_AND_EVALUATION.md` | Evidence report and evaluation guidance |
-| `docs/MOBILE_PRODUCT_DESIGN.md` | Mobile product and UI design notes |
-| `web/` | Next.js SATARK command center and FIRSTLIGHT workspace |
-| `firstlight_api.py`, `firstlight_*`, `integrations/` | FIRSTLIGHT API, investigation workers, response ledger and Wazuh adapters |
+| Web app, FIRSTLIGHT engine, models, File Guard | Tested in CI and locally |
+| Hosted API and worker on PostgreSQL 16 | Tested (migrations, tenant isolation, full browser journey) |
+| S3 evidence store | Protocol-tested against moto (a local S3 server). Not tested against AWS |
+| SMTP mail | Protocol-tested against a local SMTP server (STARTTLS and implicit TLS). Not tested against a hosted provider |
+| Wazuh Indexer connector | Protocol-tested against a stand-in written for this repo (`scripts/wazuh_indexer_standin.py`). **Not tested against real Wazuh** |
+| Live response | Unit-tested only; never run against a real Wazuh Manager |
+| Android app | Built and run on an emulator in GitHub CI. Not tested on a physical phone |
+| Docker Compose stack | Compose files validated in CI; the full stack was not started in this repository's development sandbox |
+
+## Known limitations
+
+- The models are weak signals trained on public corpora, mostly English. The image model is experimental and misses more than half of the AI images in its test set.
+- File Guard is static inspection: no sandbox execution and no cloud reputation lookups. On Android, periodic rescans use WorkManager (15-minute minimum, not an exact timer), so there is no second-by-second, always-on monitoring.
+- Browser-only data is lost if site data is cleared; use the backup export.
+- Reputation feeds (VirusTotal and similar) are deliberately not included.
 
 ## Contributing
 
-Contributions should preserve the mobile privacy contract and offline behavior. Please include focused tests for new file formats, signatures, dataset import logic, permission flows and evidence handling. Never commit malware binaries, personal files, API keys, signing keys or real private incident evidence. Do not claim “safe” based solely on a clean historical hash lookup.
-
----
-
-**SATARK: independent detection. FIRSTLIGHT: accountable investigation and response. Wazuh: authorized endpoint telemetry.**
+Open an issue or pull request. Run the Python and web tests above first and keep new copy honest: no placeholder text, no claims the code does not back.
 
 ## Licence
 
-SATARK is free software under the [GNU AGPL-3.0](LICENSE). Data and model provenance is in [NOTICE.md](NOTICE.md).
+AGPL-3.0, see [`LICENSE`](LICENSE). Third-party notices and dataset licences are in [`NOTICE.md`](NOTICE.md).

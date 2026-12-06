@@ -407,3 +407,44 @@ html body > .cab-front { position: fixed !important; inset: 0; z-index: 9000 !im
 .sentinel-hero h1 { line-height: .9; }
 .sentinel-hero h1 .dawn-text { display: block; }
 .shiny-pill b { color: #1c0a17; text-shadow: none; }
+
+/* Key/value readouts (File Guard result) */
+.kv { display: grid; grid-template-columns: max-content 1fr; gap: 6px 18px; margin: 16px 0; padding: 14px 16px; border: 2px solid var(--pro-line, #3b2f66); background: rgba(9, 7, 20, .6); }
+.kv > div { display: contents; }
+.kv dt { font-family: var(--pro-pixel); font-size: 10px; letter-spacing: .06em; text-transform: uppercase; color: var(--pro-violet, #b79cff); align-self: center; }
+.kv dd { margin: 0; overflow-wrap: anywhere; font-family: var(--pro-display); font-size: 20px; line-height: 1.15; }
+.kv dd code { font-size: 15px; }
+.panel h2 > svg { width: 1em; height: 1em; margin-right: 8px; vertical-align: -0.12em; }
+[data-risk='high'], [data-risk='critical'] { border-color: var(--pro-pink); box-shadow: 0 0 0 2px rgba(255, 114, 182, .25), 0 0 28px rgba(255, 114, 182, .18); }
+[data-risk='high'] h2, [data-risk='critical'] h2 { color: var(--pro-pink); }
+[data-risk='medium'] { border-color: var(--pro-amber, #ffc857); }
+[data-risk='low'] h2 { color: var(--pro-mint, #6df2b3); }
+@media (max-width: 560px) { .kv { grid-template-columns: 1fr; } }
+
+/* ---------- Arcade type system (authoritative) ----------
+   Pixelify Sans: all body and interface text. VT323: numerals, hashes, code, terminal output.
+   Press Start 2P: only tiny uppercase labels. */
+:root { --font: 'Pixelify Sans', ui-sans-serif, system-ui, sans-serif; --mono: 'VT323', ui-monospace, Menlo, monospace; }
+html body, html body input, html body textarea, html body select, html body button { font-family: var(--font); }
+html body { font-size: 18px; line-height: 1.55; font-weight: 400; letter-spacing: .01em; -webkit-font-smoothing: none; font-smooth: never; }
+html body p, html body li, html body td, html body label, html body .lead, html body .muted { font-size: 1rem; }
+html body .lead { font-size: 1.12rem; }
+html body h2 { font-family: var(--pro-display); font-weight: 400; font-size: clamp(28px, 3vw, 36px); line-height: 1.05; letter-spacing: .01em; }
+html body h3 { font-family: var(--font); font-weight: 700; font-size: 1.05rem; letter-spacing: .02em; }
+html body strong, html body b, html body th { font-weight: 700; }
+html body code, html body pre, html body kbd, html body samp, html body .mono { font-family: var(--mono); font-size: 1.15em; letter-spacing: 0; }
+html body small { font-size: .82rem; }
+html body .btn, html body button, html body .nav a, html body header a { font-family: var(--font); font-weight: 700; letter-spacing: .03em; }
+html body .field-label { font-family: var(--font); font-weight: 500; }
+html body .eyebrow, html body .panel-kicker { font-family: var(--pro-pixel); font-size: 10px; font-weight: 400; letter-spacing: .08em; line-height: 1.6; }
+html body ::placeholder { font-family: var(--font); opacity: .6; }
+
+/* Status card: descriptions wrap instead of being cut off */
+
+html body .ledger-text { white-space: normal; overflow: visible; text-overflow: clip; }
+html body .ledger-hash { display: none; }
+html body .ledger-row { align-items: center; }
+
+/* Sticky header must hide what scrolls beneath it; command blocks use the arcade terminal face */
+html body .topbar { background: rgba(9, 7, 20, .96) !important; -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); }
+html body pre, html body pre code, html body .code-block, html body .code-block code { font-family: var(--mono) !important; font-size: 1.2rem; line-height: 1.35; }

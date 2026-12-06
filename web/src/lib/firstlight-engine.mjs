@@ -1,3 +1,5 @@
+import attackCatalog from './firstlight-attack-techniques.json' with { type: 'json' };
+
 /** FIRSTLIGHT deterministic investigation engine — JavaScript port of firstlight_engine.py + firstlight_rules.py.
  *
  * It lets the browser-only workspace run the same ten rules the hosted worker runs, over the same sealed
@@ -9,6 +11,9 @@
  * cannot tell them apart; integers above 2^53 lose precision; Python `str()` of nested lists/objects is not
  * reproduced exactly. Rules read strings and small integers, so these do not change findings on real telemetry.
  */
+
+const ATTACK_TECHNIQUES = new Map(attackCatalog.techniques.map(item => [item.id, item]));
+const attackContext = ids => (ids || []).map(id => ATTACK_TECHNIQUES.get(id)).filter(Boolean).map(item => structuredClone(item));
 
 export const RULE_VERSION = '1.1.0';
 export const RULE_REVIEW_DATE = '2026-12-03';
@@ -29,8 +34,8 @@ const RULES = {
 
 export function ruleMetadata(title) {
   const entry = RULES[title];
-  if (!entry) return { rule_id: 'FL-UNMAPPED-000', rule_version: RULE_VERSION, rule_source: 'FIRSTLIGHT', rule_author: RULE_AUTHOR, rule_review_date: RULE_REVIEW_DATE, attack_techniques: [], logic_type: 'unmapped', rule_limitations: ['No versioned rule metadata is registered for this finding.'], false_positive_notes: ['Unmapped findings require analyst review; no precision claim is available.'], test_fixture_refs: [] };
-  return { ...structuredClone(entry), rule_version: RULE_VERSION, rule_source: 'FIRSTLIGHT', rule_author: RULE_AUTHOR, rule_review_date: RULE_REVIEW_DATE, rule_limitations: [...entry.limitations], false_positive_notes: [...entry.false_positive_notes], test_fixture_refs: [...entry.test_fixture_refs] };
+  if (!entry) return { rule_id: 'FL-UNMAPPED-000', rule_version: RULE_VERSION, rule_source: 'FIRSTLIGHT', rule_author: RULE_AUTHOR, rule_review_date: RULE_REVIEW_DATE, attack_techniques: [], attack_context: [], logic_type: 'unmapped', rule_limitations: ['No versioned rule metadata is registered for this finding.'], false_positive_notes: ['Unmapped findings require analyst review; no precision claim is available.'], test_fixture_refs: [] };
+  return { ...structuredClone(entry), attack_context: attackContext(entry.attack_techniques), rule_version: RULE_VERSION, rule_source: 'FIRSTLIGHT', rule_author: RULE_AUTHOR, rule_review_date: RULE_REVIEW_DATE, rule_limitations: [...entry.limitations], false_positive_notes: [...entry.false_positive_notes], test_fixture_refs: [...entry.test_fixture_refs] };
 }
 export function ruleTitles() { return Object.keys(RULES); }
 

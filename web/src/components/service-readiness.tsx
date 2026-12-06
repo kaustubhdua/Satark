@@ -60,18 +60,18 @@ export default function ServiceReadiness() {
     (!browserOnly && health.checks.persistentStorage.clientConfigured && health.checks.persistentStorage.serverClientMatch !== true);
   const chips: Array<[string, string]> = [
     ['Analysis', health.checks.analysis.configured ? 'local rules available' : 'needs review'],
-    ['Self-hosted model', health.checks.localModel.configured ? 'configured · unverified' : 'not configured'],
-    ['Storage', browserOnly ? 'this browser' : 'self-hosted API · unverified'],
-    ['Rate limit', health.checks.rateLimit.sharedAcrossInstances ? 'shared · unverified' : health.checks.rateLimit.mode === 'misconfigured' ? 'config ignored' : 'per-instance'],
+    ['Storage', browserOnly ? 'this browser' : 'self-hosted API'],
   ];
+  if (health.checks.localModel.configured) chips.push(['Self-hosted model', 'configured']);
+  if (health.checks.rateLimit.mode === 'misconfigured') chips.push(['Rate limit', 'config ignored']);
 
   return <div className={'readiness-banner ' + (needsAttention ? 'readiness-degraded' : '')} role="status">
     <span className="readiness-dot" aria-hidden="true" />
     <div className="readiness-body">
-      <strong>{needsAttention ? 'Configuration needs attention' : browserOnly ? 'Browser-only mode · everything runs on this device' : 'Configuration snapshot · not live health'}</strong>
+      <strong>{needsAttention ? 'Configuration needs attention' : browserOnly ? 'Browser-only mode · everything runs on this device' : 'Connected to a server'}</strong>
       <div className="readiness-chips">{chips.map(([label, value]) => <span key={label}>{label}: <b>{value}</b></span>)}</div>
       <details className="readiness-details">
-        <summary>What this does and does not check</summary>
+        <summary>What this checks</summary>
         <p>
           {health.checks.analysis.configured
             ? 'Deterministic local checks are the baseline; no third-party AI key is required.'

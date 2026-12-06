@@ -599,7 +599,21 @@
       "test_fixture_refs": [
        "tests/test_firstlight_rules.py"
       ],
-      "title": "Unfamiliar successful login"
+      "title": "Unfamiliar successful login",
+      "attack_context": [
+       {
+        "id": "T1078",
+        "name": "Valid Accounts",
+        "tactics": [
+         "initial-access",
+         "defense-evasion",
+         "persistence",
+         "privilege-escalation"
+        ],
+        "description": "Adversaries may use legitimate account credentials to gain access, maintain access, or elevate privileges. A login event alone does not establish malicious use.",
+        "url": "https://attack.mitre.org/techniques/T1078/"
+       }
+      ]
      },
      {
       "attack_techniques": [
@@ -634,7 +648,21 @@
       "test_fixture_refs": [
        "tests/test_firstlight_rules.py"
       ],
-      "title": "Follow-on identity session"
+      "title": "Follow-on identity session",
+      "attack_context": [
+       {
+        "id": "T1078",
+        "name": "Valid Accounts",
+        "tactics": [
+         "initial-access",
+         "defense-evasion",
+         "persistence",
+         "privilege-escalation"
+        ],
+        "description": "Adversaries may use legitimate account credentials to gain access, maintain access, or elevate privileges. A login event alone does not establish malicious use.",
+        "url": "https://attack.mitre.org/techniques/T1078/"
+       }
+      ]
      },
      {
       "attack_techniques": [
@@ -668,7 +696,18 @@
       "test_fixture_refs": [
        "tests/test_firstlight_rules.py"
       ],
-      "title": "Social-engineering indicators"
+      "title": "Social-engineering indicators",
+      "attack_context": [
+       {
+        "id": "T1566",
+        "name": "Phishing",
+        "tactics": [
+         "initial-access"
+        ],
+        "description": "Adversaries may use deceptive messages or attachments to gain an initial foothold. Message indicators do not prove delivery, user interaction, or compromise.",
+        "url": "https://attack.mitre.org/techniques/T1566/"
+       }
+      ]
      },
      {
       "attack_techniques": [
@@ -702,7 +741,18 @@
       "test_fixture_refs": [
        "tests/test_firstlight_rules.py"
       ],
-      "title": "Mailbox forwarding or rule change"
+      "title": "Mailbox forwarding or rule change",
+      "attack_context": [
+       {
+        "id": "T1114.003",
+        "name": "Email Forwarding Rule",
+        "tactics": [
+         "collection"
+        ],
+        "description": "Adversaries may configure mailbox forwarding rules to collect copies of messages. A forwarding change is an investigative lead, not proof of mailbox compromise; verify authorization and destination.",
+        "url": "https://attack.mitre.org/techniques/T1114/003/"
+       }
+      ]
      },
      {
       "attack_techniques": [
@@ -736,7 +786,19 @@
       "test_fixture_refs": [
        "tests/test_firstlight_rules.py"
       ],
-      "title": "Authentication setting changed"
+      "title": "Authentication setting changed",
+      "attack_context": [
+       {
+        "id": "T1098",
+        "name": "Account Manipulation",
+        "tactics": [
+         "persistence",
+         "privilege-escalation"
+        ],
+        "description": "Adversaries may modify account properties or permissions to retain access or increase privileges. The observed change must be checked against approved administration.",
+        "url": "https://attack.mitre.org/techniques/T1098/"
+       }
+      ]
      },
      {
       "attack_techniques": [
@@ -770,7 +832,18 @@
       "test_fixture_refs": [
        "tests/test_firstlight_rules.py"
       ],
-      "title": "Unusual process ancestry"
+      "title": "Unusual process ancestry",
+      "attack_context": [
+       {
+        "id": "T1059",
+        "name": "Command and Scripting Interpreter",
+        "tactics": [
+         "execution"
+        ],
+        "description": "Adversaries may abuse command or scripting interpreters to execute commands and scripts. Process ancestry and command content require endpoint corroboration.",
+        "url": "https://attack.mitre.org/techniques/T1059/"
+       }
+      ]
      },
      {
       "attack_techniques": [
@@ -804,7 +877,18 @@
       "test_fixture_refs": [
        "tests/test_firstlight_rules.py"
       ],
-      "title": "Potentially suspicious endpoint activity"
+      "title": "Potentially suspicious endpoint activity",
+      "attack_context": [
+       {
+        "id": "T1204.002",
+        "name": "Malicious File",
+        "tactics": [
+         "execution"
+        ],
+        "description": "Adversaries may rely on a user opening a malicious file to execute adversary-controlled code. File names or summaries alone are not proof of execution.",
+        "url": "https://attack.mitre.org/techniques/T1204/002/"
+       }
+      ]
      },
      {
       "attack_techniques": [],
@@ -837,7 +921,8 @@
       "test_fixture_refs": [
        "tests/test_firstlight_rules.py"
       ],
-      "title": "Potentially suspicious network activity"
+      "title": "Potentially suspicious network activity",
+      "attack_context": []
      },
      {
       "attack_techniques": [
@@ -871,7 +956,18 @@
       "test_fixture_refs": [
        "tests/test_firstlight_rules.py"
       ],
-      "title": "Possible data staging"
+      "title": "Possible data staging",
+      "attack_context": [
+       {
+        "id": "T1074",
+        "name": "Data Staged",
+        "tactics": [
+         "collection"
+        ],
+        "description": "Adversaries may stage collected data in a central location before further processing or exfiltration. Archive names and paths are investigative leads, not proof of staging.",
+        "url": "https://attack.mitre.org/techniques/T1074/"
+       }
+      ]
      },
      {
       "attack_techniques": [
@@ -905,7 +1001,18 @@
       "test_fixture_refs": [
        "tests/test_firstlight_rules.py"
       ],
-      "title": "Possible data staging"
+      "title": "Possible data staging",
+      "attack_context": [
+       {
+        "id": "T1074",
+        "name": "Data Staged",
+        "tactics": [
+         "collection"
+        ],
+        "description": "Adversaries may stage collected data in a central location before further processing or exfiltration. Archive names and paths are investigative leads, not proof of staging.",
+        "url": "https://attack.mitre.org/techniques/T1074/"
+       }
+      ]
      },
      {
       "attack_techniques": [
@@ -939,7 +1046,18 @@
       "test_fixture_refs": [
        "tests/test_firstlight_rules.py"
       ],
-      "title": "Unusual process ancestry"
+      "title": "Unusual process ancestry",
+      "attack_context": [
+       {
+        "id": "T1059",
+        "name": "Command and Scripting Interpreter",
+        "tactics": [
+         "execution"
+        ],
+        "description": "Adversaries may abuse command or scripting interpreters to execute commands and scripts. Process ancestry and command content require endpoint corroboration.",
+        "url": "https://attack.mitre.org/techniques/T1059/"
+       }
+      ]
      },
      {
       "attack_techniques": [],
@@ -972,7 +1090,8 @@
       "test_fixture_refs": [
        "tests/test_firstlight_rules.py"
       ],
-      "title": "Potentially suspicious network activity"
+      "title": "Potentially suspicious network activity",
+      "attack_context": []
      }
     ],
     "gaps": [
@@ -2048,7 +2167,19 @@
       "test_fixture_refs": [
        "tests/test_firstlight_rules.py"
       ],
-      "title": "Authentication setting changed"
+      "title": "Authentication setting changed",
+      "attack_context": [
+       {
+        "id": "T1098",
+        "name": "Account Manipulation",
+        "tactics": [
+         "persistence",
+         "privilege-escalation"
+        ],
+        "description": "Adversaries may modify account properties or permissions to retain access or increase privileges. The observed change must be checked against approved administration.",
+        "url": "https://attack.mitre.org/techniques/T1098/"
+       }
+      ]
      },
      {
       "attack_techniques": [],
@@ -2082,7 +2213,8 @@
       "test_fixture_refs": [
        "tests/test_firstlight_rules.py"
       ],
-      "title": "Wazuh source detection alert"
+      "title": "Wazuh source detection alert",
+      "attack_context": []
      },
      {
       "attack_techniques": [
@@ -2116,7 +2248,19 @@
       "test_fixture_refs": [
        "tests/test_firstlight_rules.py"
       ],
-      "title": "Authentication setting changed"
+      "title": "Authentication setting changed",
+      "attack_context": [
+       {
+        "id": "T1098",
+        "name": "Account Manipulation",
+        "tactics": [
+         "persistence",
+         "privilege-escalation"
+        ],
+        "description": "Adversaries may modify account properties or permissions to retain access or increase privileges. The observed change must be checked against approved administration.",
+        "url": "https://attack.mitre.org/techniques/T1098/"
+       }
+      ]
      },
      {
       "attack_techniques": [],
@@ -2150,7 +2294,8 @@
       "test_fixture_refs": [
        "tests/test_firstlight_rules.py"
       ],
-      "title": "Wazuh source detection alert"
+      "title": "Wazuh source detection alert",
+      "attack_context": []
      },
      {
       "attack_techniques": [
@@ -2184,7 +2329,19 @@
       "test_fixture_refs": [
        "tests/test_firstlight_rules.py"
       ],
-      "title": "Authentication setting changed"
+      "title": "Authentication setting changed",
+      "attack_context": [
+       {
+        "id": "T1098",
+        "name": "Account Manipulation",
+        "tactics": [
+         "persistence",
+         "privilege-escalation"
+        ],
+        "description": "Adversaries may modify account properties or permissions to retain access or increase privileges. The observed change must be checked against approved administration.",
+        "url": "https://attack.mitre.org/techniques/T1098/"
+       }
+      ]
      },
      {
       "attack_techniques": [],
@@ -2218,7 +2375,8 @@
       "test_fixture_refs": [
        "tests/test_firstlight_rules.py"
       ],
-      "title": "Wazuh source detection alert"
+      "title": "Wazuh source detection alert",
+      "attack_context": []
      },
      {
       "attack_techniques": [
@@ -2252,7 +2410,19 @@
       "test_fixture_refs": [
        "tests/test_firstlight_rules.py"
       ],
-      "title": "Authentication setting changed"
+      "title": "Authentication setting changed",
+      "attack_context": [
+       {
+        "id": "T1098",
+        "name": "Account Manipulation",
+        "tactics": [
+         "persistence",
+         "privilege-escalation"
+        ],
+        "description": "Adversaries may modify account properties or permissions to retain access or increase privileges. The observed change must be checked against approved administration.",
+        "url": "https://attack.mitre.org/techniques/T1098/"
+       }
+      ]
      },
      {
       "attack_techniques": [],
@@ -2286,7 +2456,8 @@
       "test_fixture_refs": [
        "tests/test_firstlight_rules.py"
       ],
-      "title": "Wazuh source detection alert"
+      "title": "Wazuh source detection alert",
+      "attack_context": []
      },
      {
       "attack_techniques": [
@@ -2320,7 +2491,19 @@
       "test_fixture_refs": [
        "tests/test_firstlight_rules.py"
       ],
-      "title": "Authentication setting changed"
+      "title": "Authentication setting changed",
+      "attack_context": [
+       {
+        "id": "T1098",
+        "name": "Account Manipulation",
+        "tactics": [
+         "persistence",
+         "privilege-escalation"
+        ],
+        "description": "Adversaries may modify account properties or permissions to retain access or increase privileges. The observed change must be checked against approved administration.",
+        "url": "https://attack.mitre.org/techniques/T1098/"
+       }
+      ]
      },
      {
       "attack_techniques": [],
@@ -2354,7 +2537,8 @@
       "test_fixture_refs": [
        "tests/test_firstlight_rules.py"
       ],
-      "title": "Wazuh source detection alert"
+      "title": "Wazuh source detection alert",
+      "attack_context": []
      },
      {
       "attack_techniques": [
@@ -2388,7 +2572,19 @@
       "test_fixture_refs": [
        "tests/test_firstlight_rules.py"
       ],
-      "title": "Authentication setting changed"
+      "title": "Authentication setting changed",
+      "attack_context": [
+       {
+        "id": "T1098",
+        "name": "Account Manipulation",
+        "tactics": [
+         "persistence",
+         "privilege-escalation"
+        ],
+        "description": "Adversaries may modify account properties or permissions to retain access or increase privileges. The observed change must be checked against approved administration.",
+        "url": "https://attack.mitre.org/techniques/T1098/"
+       }
+      ]
      },
      {
       "attack_techniques": [],
@@ -2422,7 +2618,8 @@
       "test_fixture_refs": [
        "tests/test_firstlight_rules.py"
       ],
-      "title": "Wazuh source detection alert"
+      "title": "Wazuh source detection alert",
+      "attack_context": []
      },
      {
       "attack_techniques": [
@@ -2456,7 +2653,19 @@
       "test_fixture_refs": [
        "tests/test_firstlight_rules.py"
       ],
-      "title": "Authentication setting changed"
+      "title": "Authentication setting changed",
+      "attack_context": [
+       {
+        "id": "T1098",
+        "name": "Account Manipulation",
+        "tactics": [
+         "persistence",
+         "privilege-escalation"
+        ],
+        "description": "Adversaries may modify account properties or permissions to retain access or increase privileges. The observed change must be checked against approved administration.",
+        "url": "https://attack.mitre.org/techniques/T1098/"
+       }
+      ]
      },
      {
       "attack_techniques": [
@@ -2490,7 +2699,19 @@
       "test_fixture_refs": [
        "tests/test_firstlight_rules.py"
       ],
-      "title": "Authentication setting changed"
+      "title": "Authentication setting changed",
+      "attack_context": [
+       {
+        "id": "T1098",
+        "name": "Account Manipulation",
+        "tactics": [
+         "persistence",
+         "privilege-escalation"
+        ],
+        "description": "Adversaries may modify account properties or permissions to retain access or increase privileges. The observed change must be checked against approved administration.",
+        "url": "https://attack.mitre.org/techniques/T1098/"
+       }
+      ]
      },
      {
       "attack_techniques": [],
@@ -2524,7 +2745,8 @@
       "test_fixture_refs": [
        "tests/test_firstlight_rules.py"
       ],
-      "title": "Wazuh source detection alert"
+      "title": "Wazuh source detection alert",
+      "attack_context": []
      },
      {
       "attack_techniques": [
@@ -2558,7 +2780,19 @@
       "test_fixture_refs": [
        "tests/test_firstlight_rules.py"
       ],
-      "title": "Authentication setting changed"
+      "title": "Authentication setting changed",
+      "attack_context": [
+       {
+        "id": "T1098",
+        "name": "Account Manipulation",
+        "tactics": [
+         "persistence",
+         "privilege-escalation"
+        ],
+        "description": "Adversaries may modify account properties or permissions to retain access or increase privileges. The observed change must be checked against approved administration.",
+        "url": "https://attack.mitre.org/techniques/T1098/"
+       }
+      ]
      },
      {
       "attack_techniques": [],
@@ -2592,7 +2826,8 @@
       "test_fixture_refs": [
        "tests/test_firstlight_rules.py"
       ],
-      "title": "Wazuh source detection alert"
+      "title": "Wazuh source detection alert",
+      "attack_context": []
      },
      {
       "attack_techniques": [
@@ -2626,7 +2861,19 @@
       "test_fixture_refs": [
        "tests/test_firstlight_rules.py"
       ],
-      "title": "Authentication setting changed"
+      "title": "Authentication setting changed",
+      "attack_context": [
+       {
+        "id": "T1098",
+        "name": "Account Manipulation",
+        "tactics": [
+         "persistence",
+         "privilege-escalation"
+        ],
+        "description": "Adversaries may modify account properties or permissions to retain access or increase privileges. The observed change must be checked against approved administration.",
+        "url": "https://attack.mitre.org/techniques/T1098/"
+       }
+      ]
      },
      {
       "attack_techniques": [
@@ -2660,7 +2907,19 @@
       "test_fixture_refs": [
        "tests/test_firstlight_rules.py"
       ],
-      "title": "Authentication setting changed"
+      "title": "Authentication setting changed",
+      "attack_context": [
+       {
+        "id": "T1098",
+        "name": "Account Manipulation",
+        "tactics": [
+         "persistence",
+         "privilege-escalation"
+        ],
+        "description": "Adversaries may modify account properties or permissions to retain access or increase privileges. The observed change must be checked against approved administration.",
+        "url": "https://attack.mitre.org/techniques/T1098/"
+       }
+      ]
      },
      {
       "attack_techniques": [
@@ -2694,7 +2953,19 @@
       "test_fixture_refs": [
        "tests/test_firstlight_rules.py"
       ],
-      "title": "Authentication setting changed"
+      "title": "Authentication setting changed",
+      "attack_context": [
+       {
+        "id": "T1098",
+        "name": "Account Manipulation",
+        "tactics": [
+         "persistence",
+         "privilege-escalation"
+        ],
+        "description": "Adversaries may modify account properties or permissions to retain access or increase privileges. The observed change must be checked against approved administration.",
+        "url": "https://attack.mitre.org/techniques/T1098/"
+       }
+      ]
      },
      {
       "attack_techniques": [
@@ -2728,7 +2999,19 @@
       "test_fixture_refs": [
        "tests/test_firstlight_rules.py"
       ],
-      "title": "Authentication setting changed"
+      "title": "Authentication setting changed",
+      "attack_context": [
+       {
+        "id": "T1098",
+        "name": "Account Manipulation",
+        "tactics": [
+         "persistence",
+         "privilege-escalation"
+        ],
+        "description": "Adversaries may modify account properties or permissions to retain access or increase privileges. The observed change must be checked against approved administration.",
+        "url": "https://attack.mitre.org/techniques/T1098/"
+       }
+      ]
      },
      {
       "attack_techniques": [
@@ -2762,7 +3045,19 @@
       "test_fixture_refs": [
        "tests/test_firstlight_rules.py"
       ],
-      "title": "Authentication setting changed"
+      "title": "Authentication setting changed",
+      "attack_context": [
+       {
+        "id": "T1098",
+        "name": "Account Manipulation",
+        "tactics": [
+         "persistence",
+         "privilege-escalation"
+        ],
+        "description": "Adversaries may modify account properties or permissions to retain access or increase privileges. The observed change must be checked against approved administration.",
+        "url": "https://attack.mitre.org/techniques/T1098/"
+       }
+      ]
      },
      {
       "attack_techniques": [
@@ -2796,7 +3091,19 @@
       "test_fixture_refs": [
        "tests/test_firstlight_rules.py"
       ],
-      "title": "Authentication setting changed"
+      "title": "Authentication setting changed",
+      "attack_context": [
+       {
+        "id": "T1098",
+        "name": "Account Manipulation",
+        "tactics": [
+         "persistence",
+         "privilege-escalation"
+        ],
+        "description": "Adversaries may modify account properties or permissions to retain access or increase privileges. The observed change must be checked against approved administration.",
+        "url": "https://attack.mitre.org/techniques/T1098/"
+       }
+      ]
      }
     ],
     "gaps": [
@@ -3608,7 +3915,21 @@
       "test_fixture_refs": [
        "tests/test_firstlight_rules.py"
       ],
-      "title": "Unfamiliar successful login"
+      "title": "Unfamiliar successful login",
+      "attack_context": [
+       {
+        "id": "T1078",
+        "name": "Valid Accounts",
+        "tactics": [
+         "initial-access",
+         "defense-evasion",
+         "persistence",
+         "privilege-escalation"
+        ],
+        "description": "Adversaries may use legitimate account credentials to gain access, maintain access, or elevate privileges. A login event alone does not establish malicious use.",
+        "url": "https://attack.mitre.org/techniques/T1078/"
+       }
+      ]
      },
      {
       "attack_techniques": [
@@ -3643,7 +3964,21 @@
       "test_fixture_refs": [
        "tests/test_firstlight_rules.py"
       ],
-      "title": "Follow-on identity session"
+      "title": "Follow-on identity session",
+      "attack_context": [
+       {
+        "id": "T1078",
+        "name": "Valid Accounts",
+        "tactics": [
+         "initial-access",
+         "defense-evasion",
+         "persistence",
+         "privilege-escalation"
+        ],
+        "description": "Adversaries may use legitimate account credentials to gain access, maintain access, or elevate privileges. A login event alone does not establish malicious use.",
+        "url": "https://attack.mitre.org/techniques/T1078/"
+       }
+      ]
      },
      {
       "attack_techniques": [
@@ -3677,7 +4012,21 @@
       "test_fixture_refs": [
        "tests/test_firstlight_rules.py"
       ],
-      "title": "Unfamiliar successful login"
+      "title": "Unfamiliar successful login",
+      "attack_context": [
+       {
+        "id": "T1078",
+        "name": "Valid Accounts",
+        "tactics": [
+         "initial-access",
+         "defense-evasion",
+         "persistence",
+         "privilege-escalation"
+        ],
+        "description": "Adversaries may use legitimate account credentials to gain access, maintain access, or elevate privileges. A login event alone does not establish malicious use.",
+        "url": "https://attack.mitre.org/techniques/T1078/"
+       }
+      ]
      },
      {
       "attack_techniques": [
@@ -3712,7 +4061,21 @@
       "test_fixture_refs": [
        "tests/test_firstlight_rules.py"
       ],
-      "title": "Follow-on identity session"
+      "title": "Follow-on identity session",
+      "attack_context": [
+       {
+        "id": "T1078",
+        "name": "Valid Accounts",
+        "tactics": [
+         "initial-access",
+         "defense-evasion",
+         "persistence",
+         "privilege-escalation"
+        ],
+        "description": "Adversaries may use legitimate account credentials to gain access, maintain access, or elevate privileges. A login event alone does not establish malicious use.",
+        "url": "https://attack.mitre.org/techniques/T1078/"
+       }
+      ]
      },
      {
       "attack_techniques": [],
@@ -3745,7 +4108,8 @@
       "test_fixture_refs": [
        "tests/test_firstlight_rules.py"
       ],
-      "title": "Potentially suspicious network activity"
+      "title": "Potentially suspicious network activity",
+      "attack_context": []
      },
      {
       "attack_techniques": [],
@@ -3777,7 +4141,8 @@
       "test_fixture_refs": [
        "tests/test_firstlight_rules.py"
       ],
-      "title": "Potentially suspicious network activity"
+      "title": "Potentially suspicious network activity",
+      "attack_context": []
      },
      {
       "attack_techniques": [
@@ -3812,7 +4177,21 @@
       "test_fixture_refs": [
        "tests/test_firstlight_rules.py"
       ],
-      "title": "Follow-on identity session"
+      "title": "Follow-on identity session",
+      "attack_context": [
+       {
+        "id": "T1078",
+        "name": "Valid Accounts",
+        "tactics": [
+         "initial-access",
+         "defense-evasion",
+         "persistence",
+         "privilege-escalation"
+        ],
+        "description": "Adversaries may use legitimate account credentials to gain access, maintain access, or elevate privileges. A login event alone does not establish malicious use.",
+        "url": "https://attack.mitre.org/techniques/T1078/"
+       }
+      ]
      }
     ],
     "gaps": [
@@ -4242,7 +4621,18 @@
       "test_fixture_refs": [
        "tests/test_firstlight_rules.py"
       ],
-      "title": "Social-engineering indicators"
+      "title": "Social-engineering indicators",
+      "attack_context": [
+       {
+        "id": "T1566",
+        "name": "Phishing",
+        "tactics": [
+         "initial-access"
+        ],
+        "description": "Adversaries may use deceptive messages or attachments to gain an initial foothold. Message indicators do not prove delivery, user interaction, or compromise.",
+        "url": "https://attack.mitre.org/techniques/T1566/"
+       }
+      ]
      },
      {
       "attack_techniques": [
@@ -4276,7 +4666,18 @@
       "test_fixture_refs": [
        "tests/test_firstlight_rules.py"
       ],
-      "title": "Possible data staging"
+      "title": "Possible data staging",
+      "attack_context": [
+       {
+        "id": "T1074",
+        "name": "Data Staged",
+        "tactics": [
+         "collection"
+        ],
+        "description": "Adversaries may stage collected data in a central location before further processing or exfiltration. Archive names and paths are investigative leads, not proof of staging.",
+        "url": "https://attack.mitre.org/techniques/T1074/"
+       }
+      ]
      }
     ],
     "gaps": [
@@ -4796,7 +5197,18 @@
       "test_fixture_refs": [
        "tests/test_firstlight_rules.py"
       ],
-      "title": "Mailbox forwarding or rule change"
+      "title": "Mailbox forwarding or rule change",
+      "attack_context": [
+       {
+        "id": "T1114.003",
+        "name": "Email Forwarding Rule",
+        "tactics": [
+         "collection"
+        ],
+        "description": "Adversaries may configure mailbox forwarding rules to collect copies of messages. A forwarding change is an investigative lead, not proof of mailbox compromise; verify authorization and destination.",
+        "url": "https://attack.mitre.org/techniques/T1114/003/"
+       }
+      ]
      }
     ],
     "gaps": [
@@ -5576,6 +5988,18 @@
    "severity": "medium",
    "test_fixture_refs": [
     "tests/test_firstlight_rules.py"
+   ],
+   "attack_context": [
+    {
+     "id": "T1098",
+     "name": "Account Manipulation",
+     "tactics": [
+      "persistence",
+      "privilege-escalation"
+     ],
+     "description": "Adversaries may modify account properties or permissions to retain access or increase privileges. The observed change must be checked against approved administration.",
+     "url": "https://attack.mitre.org/techniques/T1098/"
+    }
    ]
   },
   "Follow-on identity session": {
@@ -5601,6 +6025,20 @@
    "severity": "info",
    "test_fixture_refs": [
     "tests/test_firstlight_rules.py"
+   ],
+   "attack_context": [
+    {
+     "id": "T1078",
+     "name": "Valid Accounts",
+     "tactics": [
+      "initial-access",
+      "defense-evasion",
+      "persistence",
+      "privilege-escalation"
+     ],
+     "description": "Adversaries may use legitimate account credentials to gain access, maintain access, or elevate privileges. A login event alone does not establish malicious use.",
+     "url": "https://attack.mitre.org/techniques/T1078/"
+    }
    ]
   },
   "Mailbox forwarding or rule change": {
@@ -5626,6 +6064,17 @@
    "severity": "high",
    "test_fixture_refs": [
     "tests/test_firstlight_rules.py"
+   ],
+   "attack_context": [
+    {
+     "id": "T1114.003",
+     "name": "Email Forwarding Rule",
+     "tactics": [
+      "collection"
+     ],
+     "description": "Adversaries may configure mailbox forwarding rules to collect copies of messages. A forwarding change is an investigative lead, not proof of mailbox compromise; verify authorization and destination.",
+     "url": "https://attack.mitre.org/techniques/T1114/003/"
+    }
    ]
   },
   "Possible data staging": {
@@ -5651,6 +6100,17 @@
    "severity": "high",
    "test_fixture_refs": [
     "tests/test_firstlight_rules.py"
+   ],
+   "attack_context": [
+    {
+     "id": "T1074",
+     "name": "Data Staged",
+     "tactics": [
+      "collection"
+     ],
+     "description": "Adversaries may stage collected data in a central location before further processing or exfiltration. Archive names and paths are investigative leads, not proof of staging.",
+     "url": "https://attack.mitre.org/techniques/T1074/"
+    }
    ]
   },
   "Potentially suspicious endpoint activity": {
@@ -5676,6 +6136,17 @@
    "severity": "medium",
    "test_fixture_refs": [
     "tests/test_firstlight_rules.py"
+   ],
+   "attack_context": [
+    {
+     "id": "T1204.002",
+     "name": "Malicious File",
+     "tactics": [
+      "execution"
+     ],
+     "description": "Adversaries may rely on a user opening a malicious file to execute adversary-controlled code. File names or summaries alone are not proof of execution.",
+     "url": "https://attack.mitre.org/techniques/T1204/002/"
+    }
    ]
   },
   "Potentially suspicious network activity": {
@@ -5699,7 +6170,8 @@
    "severity": "medium",
    "test_fixture_refs": [
     "tests/test_firstlight_rules.py"
-   ]
+   ],
+   "attack_context": []
   },
   "Social-engineering indicators": {
    "attack_techniques": [
@@ -5724,6 +6196,17 @@
    "severity": "medium",
    "test_fixture_refs": [
     "tests/test_firstlight_rules.py"
+   ],
+   "attack_context": [
+    {
+     "id": "T1566",
+     "name": "Phishing",
+     "tactics": [
+      "initial-access"
+     ],
+     "description": "Adversaries may use deceptive messages or attachments to gain an initial foothold. Message indicators do not prove delivery, user interaction, or compromise.",
+     "url": "https://attack.mitre.org/techniques/T1566/"
+    }
    ]
   },
   "Unfamiliar successful login": {
@@ -5749,6 +6232,20 @@
    "severity": "medium",
    "test_fixture_refs": [
     "tests/test_firstlight_rules.py"
+   ],
+   "attack_context": [
+    {
+     "id": "T1078",
+     "name": "Valid Accounts",
+     "tactics": [
+      "initial-access",
+      "defense-evasion",
+      "persistence",
+      "privilege-escalation"
+     ],
+     "description": "Adversaries may use legitimate account credentials to gain access, maintain access, or elevate privileges. A login event alone does not establish malicious use.",
+     "url": "https://attack.mitre.org/techniques/T1078/"
+    }
    ]
   },
   "Unusual process ancestry": {
@@ -5774,6 +6271,17 @@
    "severity": "high",
    "test_fixture_refs": [
     "tests/test_firstlight_rules.py"
+   ],
+   "attack_context": [
+    {
+     "id": "T1059",
+     "name": "Command and Scripting Interpreter",
+     "tactics": [
+      "execution"
+     ],
+     "description": "Adversaries may abuse command or scripting interpreters to execute commands and scripts. Process ancestry and command content require endpoint corroboration.",
+     "url": "https://attack.mitre.org/techniques/T1059/"
+    }
    ]
   },
   "Wazuh source detection alert": {
@@ -5797,7 +6305,8 @@
    "severity": "info",
    "test_fixture_refs": [
     "tests/test_firstlight_rules.py"
-   ]
+   ],
+   "attack_context": []
   },
   "__unmapped__": {
    "attack_techniques": [],
@@ -5813,7 +6322,8 @@
    "rule_review_date": "2026-12-03",
    "rule_source": "FIRSTLIGHT",
    "rule_version": "1.1.0",
-   "test_fixture_refs": []
+   "test_fixture_refs": [],
+   "attack_context": []
   }
  }
 }

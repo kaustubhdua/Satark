@@ -11,7 +11,7 @@ Split by registered domain so no domain appears in both train and test.
 Run:  python ml/train_url_model.py --phish PATH --benign PATH [--out ml/models/url-host-v1.json]
 """
 from __future__ import annotations
-import argparse, hashlib, json, math, random, re
+import argparse, hashlib, json, random, re
 from urllib.parse import urlsplit
 if __package__:
     from .training_validation import validate_binary_splits

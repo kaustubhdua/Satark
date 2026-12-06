@@ -64,7 +64,7 @@ body {
   background-image:
     radial-gradient(ellipse 64rem 32rem at 50% -24rem, rgba(83,109,254,.10), transparent 72%),
     radial-gradient(ellipse 36rem 24rem at 100% 12%, rgba(22,166,160,.045), transparent 72%);
-  font-family: var(--font-geist-sans), Inter, ui-sans-serif, system-ui, sans-serif;
+  font-family: 'Pixelify Sans', ui-sans-serif, system-ui, sans-serif;
   letter-spacing: -.006em;
 }
 ::selection { background: #dce3ff; color: #172033; }
@@ -543,14 +543,14 @@ body {
     linear-gradient(rgba(125,231,255,.025) 1px, transparent 1px),
     linear-gradient(90deg, rgba(125,231,255,.025) 1px, transparent 1px);
   background-size: auto, auto, 48px 48px, 48px 48px;
-  font-family: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
+  font-family: 'Pixelify Sans', ui-sans-serif, system-ui, sans-serif;
 }
 .arcade-atmosphere {
   position: fixed; inset: 0; z-index: 0; width: 100%; height: 100%;
   pointer-events: none; opacity: .8; mix-blend-mode: screen;
 }
 h1,h2,h3,h4 { color: #fff7ff; }
-h1,.brand,.sentinel-hero h1,.subpage > h1 { font-family: 'VT323', var(--font-geist-sans), sans-serif; font-weight: 400; letter-spacing: .005em; }
+h1,.brand,.sentinel-hero h1,.subpage > h1 { font-family: 'VT323', 'Pixelify Sans', sans-serif; font-weight: 400; letter-spacing: .005em; }
 p,.lead,.subpage > .lead { color: var(--text-2); }
 code,pre,.mono { color: #d9c1ff; }
 pre { background: rgba(8,6,19,.86); border: 1px solid var(--border); }

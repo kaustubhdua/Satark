@@ -1,5 +1,2 @@
-streamlit==1.67.0
-pypdf==6.21.4
+# Used by ml/ training and evaluation scripts.
 Pillow==13.0.0
-reportlab==5.0.1
-opencv-python-headless==5.0.0.93

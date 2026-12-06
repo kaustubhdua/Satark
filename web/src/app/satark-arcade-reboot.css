@@ -1,0 +1,196 @@
+/* SATARK arcade reboot: the final theme layer (imported last).
+   Language: a coin-op cabinet. Hard pixel borders, zero rounded corners, offset block shadows,
+   saturated neon on near-black, chunky buttons that physically press down, and motion that moves in
+   visible steps like sprite frames. Everything is CSS-only and respects prefers-reduced-motion. */
+
+:root {
+  --ax-bg: #06050f;
+  --ax-bg-2: #0d0a22;
+  --ax-panel: #14103a;
+  --ax-panel-2: #1c1650;
+  --ax-line: #4a3fb8;
+  --ax-ink: #f7f4ff;
+  --ax-ink-2: #cdc6f5;
+  --ax-ink-3: #aaa2e0;
+  --ax-pink: #ff3d9a;
+  --ax-cyan: #19e6ff;
+  --ax-yellow: #ffd23f;
+  --ax-green: #3dff8a;
+  --ax-orange: #ff8a2b;
+  --ax-red: #ff4d5e;
+  --ax-violet: #8b5cff;
+  --ax-black: #000;
+  --pro-bg: var(--ax-bg); --pro-ink: var(--ax-ink); --pro-ink-2: var(--ax-ink-2); --pro-ink-3: var(--ax-ink-3);
+  --pro-pink: var(--ax-pink); --pro-cyan: var(--ax-cyan); --pro-mint: var(--ax-green); --pro-amber: var(--ax-yellow);
+  --ax-px: 'Press Start 2P', 'VT323', monospace;
+  --ax-term: 'VT323', ui-monospace, monospace;
+  --ax-body: 'Pixelify Sans', ui-sans-serif, system-ui, sans-serif;
+}
+
+/* ---------- Base: square everything, pixel crisp ---------- */
+html body *, html body *::before, html body *::after { border-radius: 0 !important; }
+html body { background-color: var(--ax-bg); color: var(--ax-ink); image-rendering: pixelated; }
+html body {
+  background-image:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='256' height='256' shape-rendering='crispEdges'%3E%3Cg fill='%23ffffff'%3E%3Crect x='20' y='36' width='2' height='2' opacity='.7'/%3E%3Crect x='98' y='12' width='2' height='2' opacity='.5'/%3E%3Crect x='176' y='60' width='3' height='3' opacity='.8'/%3E%3Crect x='232' y='28' width='2' height='2' opacity='.5'/%3E%3Crect x='60' y='120' width='2' height='2' opacity='.6'/%3E%3Crect x='140' y='150' width='2' height='2' opacity='.8'/%3E%3Crect x='212' y='110' width='2' height='2' opacity='.5'/%3E%3Crect x='30' y='200' width='3' height='3' opacity='.7'/%3E%3Crect x='120' y='226' width='2' height='2' opacity='.6'/%3E%3Crect x='196' y='190' width='2' height='2' opacity='.8'/%3E%3C/g%3E%3Cg fill='%2319e6ff'%3E%3Crect x='76' y='76' width='2' height='2' opacity='.7'/%3E%3Crect x='244' y='170' width='2' height='2' opacity='.6'/%3E%3C/g%3E%3Cg fill='%23ff3d9a'%3E%3Crect x='156' y='96' width='2' height='2' opacity='.7'/%3E%3Crect x='12' y='150' width='2' height='2' opacity='.6'/%3E%3C/g%3E%3C/svg%3E"),
+    radial-gradient(ellipse 70rem 34rem at 50% -14rem, rgba(139, 92, 255, .28), transparent 70%),
+    linear-gradient(180deg, var(--ax-bg), #0a0720 60%, var(--ax-bg));
+  background-attachment: fixed, scroll, fixed;
+}
+html body ::selection { background: var(--ax-yellow); color: #000; }
+html body :focus-visible { outline: 3px solid var(--ax-yellow) !important; outline-offset: 3px; }
+
+/* ---------- Header: marquee bar ---------- */
+html body .topbar {
+  background: #0a0726 !important;
+  border: 0 !important;
+  border-bottom: 4px solid var(--ax-pink) !important;
+  box-shadow: 0 4px 0 #000, 0 8px 0 var(--ax-violet) !important;
+}
+html body .brand { font-family: var(--ax-px) !important; font-size: 14px !important; color: var(--ax-yellow) !important; letter-spacing: .06em; text-shadow: 3px 3px 0 var(--ax-pink); }
+html body .brand-mark { background: var(--ax-pink) !important; color: #000 !important; border: 3px solid #000 !important; box-shadow: 3px 3px 0 var(--ax-cyan) !important; font-family: var(--ax-px) !important; }
+html body .brand-period { color: var(--ax-cyan) !important; }
+html body .nav-links a {
+  font-family: var(--ax-px) !important; font-size: 10px !important; text-transform: uppercase; letter-spacing: .04em;
+  color: var(--ax-ink) !important; background: transparent !important; border: 3px solid transparent !important; padding: 10px 12px !important; box-shadow: none !important;
+}
+html body .nav-links a:hover { color: var(--ax-cyan) !important; border-color: var(--ax-cyan) !important; }
+html body .nav-links a.active, html body .nav-links a[aria-current='page'] {
+  background: var(--ax-yellow) !important; color: #000 !important; border-color: #000 !important; box-shadow: 3px 3px 0 var(--ax-pink) !important; text-shadow: none !important;
+}
+html body .nav-links a.active::after, html body .nav-links a[aria-current='page']::after { display: none !important; }
+
+/* ---------- Titles ---------- */
+html body .subpage > h1, html body .sentinel-hero h1 {
+  font-family: var(--ax-px) !important; font-weight: 400 !important; color: var(--ax-yellow) !important;
+  font-size: clamp(22px, 3.6vw, 42px) !important; line-height: 1.35 !important; letter-spacing: 0 !important;
+  text-shadow: 4px 4px 0 var(--ax-pink), 8px 8px 0 #000 !important; text-transform: uppercase;
+}
+html body .sentinel-hero h1 .dawn-text { display: block; color: var(--ax-cyan) !important; background: none !important; -webkit-text-fill-color: var(--ax-cyan) !important; text-shadow: 4px 4px 0 var(--ax-violet), 8px 8px 0 #000 !important; }
+html body h2 { font-family: var(--ax-term) !important; color: var(--ax-cyan) !important; font-size: clamp(30px, 3.2vw, 42px) !important; text-transform: uppercase; letter-spacing: .02em; text-shadow: 2px 2px 0 #000; }
+html body h3 { font-family: var(--ax-body) !important; color: var(--ax-yellow) !important; }
+html body .lead, html body .subpage > .lead, html body p { color: var(--ax-ink-2); }
+html body strong, html body b { color: var(--ax-ink); }
+html body a { color: var(--ax-cyan); }
+html body a:hover { color: var(--ax-yellow); }
+
+/* ---------- Panels: cabinet plates ---------- */
+html body .panel, html body .form-panel, html body .info-panel, html body .notice-panel, html body .workspace-card,
+html body .auth-card, html body .auth-aside, html body .gap-card, html body .finding-card, html body .fl-insight,
+html body .tool-card, html body .principle-row, html body .fl-capability, html body .empty-state, html body .case-note,
+html body .getting-started-step, html body .local-review-stat, html body .analysis-result, html body .sentinel-boundary,
+html body .sentinel-learning-strip, html body .ledger, html body .readiness-banner {
+  background: linear-gradient(180deg, var(--ax-panel-2), var(--ax-panel)) !important;
+  border: 4px solid var(--ax-line) !important;
+  box-shadow: 8px 8px 0 #000, inset 0 0 0 2px #000 !important;
+  backdrop-filter: none !important; -webkit-backdrop-filter: none !important;
+  color: var(--ax-ink);
+}
+html body .form-panel { border-color: var(--ax-cyan) !important; }
+html body .panel[data-risk='high'], html body .panel[data-risk='critical'] { border-color: var(--ax-red) !important; }
+html body .panel[data-risk='medium'] { border-color: var(--ax-orange) !important; }
+html body .panel[data-risk='low'] { border-color: var(--ax-green) !important; }
+html body .eyebrow, html body .panel-kicker, html body .sentinel-overline {
+  display: inline-block; background: var(--ax-pink) !important; color: #000 !important; border: 3px solid #000 !important;
+  font-family: var(--ax-px) !important; font-size: 10px !important; letter-spacing: .06em; padding: 6px 10px !important; margin-bottom: 14px; text-transform: uppercase; box-shadow: 3px 3px 0 #000;
+}
+html body .panel-kicker { background: var(--ax-cyan) !important; }
+
+/* ---------- Buttons: chunky, pressable ---------- */
+html body .btn, html body .sentinel-primary, html body .sentinel-secondary, html body .mini-btn, html body .text-button, html body .btn-ghost {
+  font-family: var(--ax-px) !important; font-size: 11px !important; font-weight: 400 !important; letter-spacing: .03em; text-transform: uppercase; line-height: 1.4;
+  border: 4px solid #000 !important; padding: 13px 18px !important; cursor: pointer; text-decoration: none;
+  transition: none !important; position: relative; top: 0;
+}
+html body .btn-primary, html body .sentinel-primary {
+  background: var(--ax-yellow) !important; color: #000 !important;
+  box-shadow: inset -4px -4px 0 #c79a00, inset 4px 4px 0 #fff3a8, 0 6px 0 #000 !important;
+}
+html body .btn-secondary, html body .sentinel-secondary {
+  background: var(--ax-bg-2) !important; color: var(--ax-cyan) !important; border-color: var(--ax-cyan) !important;
+  box-shadow: 0 6px 0 #000 !important;
+}
+html body .btn-ghost, html body .mini-btn, html body .text-button { background: transparent !important; color: var(--ax-ink) !important; border-color: var(--ax-line) !important; box-shadow: 0 4px 0 #000 !important; }
+html body .btn:hover, html body .sentinel-primary:hover, html body .sentinel-secondary:hover, html body .mini-btn:hover { top: -2px; filter: brightness(1.12); }
+html body .btn-secondary:hover, html body .sentinel-secondary:hover { background: var(--ax-cyan) !important; color: #000 !important; }
+html body .btn:active, html body .sentinel-primary:active, html body .sentinel-secondary:active, html body .mini-btn:active {
+  top: 4px; box-shadow: 0 2px 0 #000 !important; filter: none;
+}
+html body .btn:disabled, html body .btn[aria-disabled='true'] { background: #2a2552 !important; color: #8e86c9 !important; border-color: #000 !important; box-shadow: 0 4px 0 #000 !important; cursor: not-allowed; }
+html body .shiny-pill { background: var(--ax-bg-2) !important; border: 3px solid var(--ax-pink) !important; box-shadow: 4px 4px 0 #000 !important; }
+html body .shiny-pill b { background: var(--ax-pink) !important; color: #000 !important; font-family: var(--ax-px) !important; font-size: 9px !important; }
+html body .shiny-text { color: var(--ax-ink) !important; -webkit-text-fill-color: var(--ax-ink) !important; background: none !important; animation: none !important; }
+
+/* ---------- Forms ---------- */
+html body input, html body textarea, html body select {
+  background: #04030c !important; color: var(--ax-ink) !important; border: 3px solid var(--ax-cyan) !important;
+  box-shadow: inset 3px 3px 0 #000 !important; font-family: var(--ax-body) !important; font-size: 17px !important;
+}
+html body input[type='file'] { border-style: dashed !important; }
+html body input[type='file']::file-selector-button {
+  font-family: var(--ax-px); font-size: 10px; text-transform: uppercase; background: var(--ax-yellow); color: #000; border: 3px solid #000; padding: 8px 12px; margin-right: 12px; cursor: pointer; box-shadow: 0 3px 0 #000;
+}
+html body input:focus, html body textarea:focus, html body select:focus { border-color: var(--ax-yellow) !important; outline: 3px solid var(--ax-pink) !important; outline-offset: 2px; }
+html body ::placeholder { color: #8e86c9 !important; opacity: 1 !important; }
+html body .field-label { font-family: var(--ax-body) !important; color: var(--ax-yellow) !important; font-size: 15px !important; text-transform: uppercase; letter-spacing: .04em; }
+html body .hint, html body .muted, html body .field-note { color: var(--ax-ink-3) !important; }
+html body .error-message { background: #2a0814 !important; color: #ffb3bc !important; border: 3px solid var(--ax-red) !important; box-shadow: 4px 4px 0 #000; padding: 10px 12px; }
+html body .success-message { background: #04210f !important; color: #a8ffcb !important; border: 3px solid var(--ax-green) !important; box-shadow: 4px 4px 0 #000; padding: 10px 12px; }
+
+/* ---------- Tables, code, chips ---------- */
+html body .table-wrap { border: 4px solid var(--ax-line) !important; box-shadow: 6px 6px 0 #000; background: #05040f; }
+html body table th { background: var(--ax-violet) !important; color: #000 !important; font-family: var(--ax-px) !important; font-size: 9px !important; text-transform: uppercase; }
+html body table td { border-color: #2a2370 !important; }
+html body pre, html body code { background: #04030c !important; border: 2px solid #2a2370; color: var(--ax-green) !important; }
+html body pre { border-width: 3px; box-shadow: 4px 4px 0 #000; }
+html body :not(pre) > code { padding: 1px 6px; }
+html body .pill, html body .safe-chip, html body .risk-chip, html body .review-chip, html body .status-chip {
+  font-family: var(--ax-px) !important; font-size: 9px !important; text-transform: uppercase; border: 3px solid #000 !important; padding: 5px 8px !important; box-shadow: 3px 3px 0 #000;
+}
+html body .safe-chip { background: var(--ax-green) !important; color: #000 !important; }
+html body .risk-chip { background: var(--ax-red) !important; color: #000 !important; }
+html body .review-chip { background: var(--ax-yellow) !important; color: #000 !important; }
+html body .readiness-dot { background: var(--ax-green) !important; box-shadow: 0 0 0 3px #000; animation: ax-blink 1s steps(2) infinite; }
+
+/* ---------- Home hero + mission select ---------- */
+html body .sentinel-hero { background: transparent !important; border: 0 !important; box-shadow: none !important; }
+html body .sentinel-hero::before, html body .sentinel-hero::after { display: none !important; }
+html body .sentinel-lede { font-size: 1.15rem !important; color: var(--ax-ink-2) !important; }
+html body .ledger { border-color: var(--ax-green) !important; }
+html body .ledger-head strong { font-family: var(--ax-px) !important; font-size: 12px !important; color: var(--ax-yellow) !important; }
+html body .ledger-id { color: var(--ax-pink) !important; font-family: var(--ax-px) !important; font-size: 9px !important; }
+html body .mission-hud, html body .world { border-color: var(--ax-line) !important; }
+html body .cart { background: linear-gradient(180deg, #221a63, #140f3d) !important; border: 4px solid var(--ax-violet) !important; box-shadow: 6px 6px 0 #000 !important; }
+html body .cart:hover, html body .cart:focus-visible { border-color: var(--ax-yellow) !important; transform: translate(-2px, -2px); box-shadow: 10px 10px 0 #000, 0 0 0 4px var(--ax-pink) !important; }
+html body .cart-row { gap: 20px; }
+
+/* ---------- Footer ---------- */
+html body footer, html body .site-footer { background: #0a0726 !important; border-top: 4px solid var(--ax-violet) !important; box-shadow: 0 -4px 0 #000; }
+html body footer a { color: var(--ax-cyan); }
+
+/* ---------- Cabinet overlay: CRT + bezel in saturated colours ---------- */
+html body > .cab-front .cab-bezel { box-shadow: inset 0 0 0 6px #000, inset 0 0 0 10px var(--ax-violet), inset 0 0 120px rgba(0, 0, 0, .6) !important; }
+
+/* ---------- Motion: stepped sprite frames ---------- */
+@keyframes ax-pop { 0% { opacity: 0; transform: translateY(14px); } 100% { opacity: 1; transform: none; } }
+@keyframes ax-blink { 0%, 49% { opacity: 1; } 50%, 100% { opacity: .25; } }
+@keyframes ax-title-flash { 0% { text-shadow: 4px 4px 0 var(--ax-pink), 8px 8px 0 #000; } 50% { text-shadow: 4px 4px 0 var(--ax-cyan), 8px 8px 0 #000; } 100% { text-shadow: 4px 4px 0 var(--ax-pink), 8px 8px 0 #000; } }
+@media (prefers-reduced-motion: no-preference) {
+  html body .subpage > .panel, html body .subpage > .form-panel, html body .subpage > section { animation: ax-pop .4s steps(6) both; }
+  html body .subpage > section:nth-of-type(2) { animation-delay: .08s; }
+  html body .subpage > section:nth-of-type(3) { animation-delay: .16s; }
+  html body .subpage > h1, html body .sentinel-hero h1 { animation: ax-title-flash 2.4s steps(1) infinite; }
+  html body .eyebrow { animation: ax-blink 1.6s steps(2) infinite; }
+  html body .btn-primary, html body .sentinel-primary { animation: ax-blink 1.2s steps(2) 3 .6s both; animation-name: none; }
+}
+@media (max-width: 720px) {
+  html body .panel, html body .form-panel, html body .info-panel, html body .ledger { box-shadow: 5px 5px 0 #000, inset 0 0 0 2px #000 !important; }
+  html body .nav-links a { font-size: 11px !important; }
+}
+
+/* Header call-to-action and hero button row */
+html body .nav-links a.nav-cta { background: var(--ax-green) !important; color: #000 !important; border: 3px solid #000 !important; box-shadow: 3px 3px 0 var(--ax-pink) !important; }
+html body .nav-links a.nav-cta:hover { background: var(--ax-yellow) !important; color: #000 !important; }
+html body .sentinel-hero-actions, html body .actions { display: flex; flex-wrap: wrap; gap: 16px 18px; align-items: center; }
+html body .ledger-state .review-chip { background: var(--ax-green) !important; }
+html body .ledger-state .risk-chip { background: var(--ax-red) !important; }

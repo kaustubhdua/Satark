@@ -214,8 +214,7 @@ export default function QrPage() {
           <h2>Local-only guarantees and limits</h2>
           <ul>
             <li>The image is decoded in your browser using the native decoder when available and a bundled pure-JavaScript fallback otherwise; the image is not uploaded by this page.</li>
-            <li>URL inspection calls SATARK's own local analysis route; no third-party reputation or AI API is required.</li>
-            <li>Optional local-model enhancement works only if a local Ollama service is installed and configured.</li>
+            <li>URL inspection runs in SATARK's own engine. No outside reputation or AI service is called.</li>
             <li>This page does not fetch or execute the decoded destination and cannot guarantee detection across all browsers.</li>
           </ul>
         </section>

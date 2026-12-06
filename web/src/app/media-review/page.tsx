@@ -435,7 +435,7 @@ export default function MediaReviewPage() {
         <section className="sentinel-boundary" aria-label="Video review limitations">
           <div className="boundary-icon"><AlertTriangle size={19} /></div>
           <div><strong>Sampling is not authenticity verification.</strong><p>The page inspects selected still frames and browser-reported duration/dimensions. It does not verify signatures, detect all edits, analyze every frame, inspect audio or certify provenance. Mean luminance is a descriptive measurement only; no match or unusual metric is not evidence of maliciousness.</p></div>
-          <a href="/tools#video">Capability status <span aria-hidden="true">↗</span></a>
+          <a href="/tools">See what every tool checks <span aria-hidden="true">→</span></a>
         </section>
       </div>
     </main>

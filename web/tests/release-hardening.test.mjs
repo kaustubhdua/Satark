@@ -26,7 +26,6 @@ const analyze = readFileSync(new URL('../src/app/api/analyze/route.ts', import.m
 const rateLimit = readFileSync(new URL('../src/lib/rate-limit.mjs', import.meta.url), 'utf8');
 const reports = readFileSync(new URL('../src/app/reports/page.tsx', import.meta.url), 'utf8');
 const firstlight = readFileSync(new URL('../src/app/firstlight/page.tsx', import.meta.url), 'utf8');
-const securityFollowup = readFileSync(new URL('../docs/SECURITY_AND_UX_FOLLOWUP.md', import.meta.url), 'utf8');
 const versionRoute = readFileSync(new URL('../src/app/api/version/route.ts', import.meta.url), 'utf8');
 const homePage = readFileSync(new URL('../src/app/page.tsx', import.meta.url), 'utf8');
 const investigatePage = readFileSync(new URL('../src/app/investigate/page.tsx', import.meta.url), 'utf8');
@@ -166,14 +165,6 @@ test('analysis route validates bounded local input and never calls a provider', 
 test('default analysis API contains no external provider response parsing', () => {
   assert.doesNotMatch(analyze, /MAX_THREAT_INTEL_RESPONSE_BYTES|readJsonWithinLimit/);
   assert.doesNotMatch(analyze, /await response\.json\(\)|fetch\(['"]https?:/);
-});
-
-
-test('local deployment guide documents no third-party analysis API dependency', () => {
-  const localGuide = readFileSync(new URL('../../docs/LOCAL_ONLY_DEPLOYMENT.md', import.meta.url), 'utf8');
-  assert.match(localGuide, /does not call Groq, URLhaus, AbuseIPDB/);
-  assert.match(localGuide, /no API key is required/i);
-  assert.match(localGuide, /not an antivirus/i);
 });
 
 

@@ -1,0 +1,55 @@
+name: Live production browser acceptance
+
+on:
+  workflow_dispatch:
+    inputs:
+      base_url:
+        description: "Deployed SATARK URL to test"
+        required: false
+        default: "https://satark-rose.vercel.app"
+        type: string
+  schedule:
+    - cron: "0 5 * * *"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: satark-live-browser-${{ github.workflow }}
+  cancel-in-progress: true
+
+jobs:
+  browser-acceptance:
+    name: Live Vercel route and interaction acceptance
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: Install web dependencies
+        run: npm ci
+        working-directory: web
+      - name: Install Chromium and FFmpeg
+        run: |
+          npx playwright install --with-deps chromium
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg
+        working-directory: web
+      - name: Run live production browser interactions
+        run: npm run test:browser:live
+        working-directory: web
+        env:
+          SATARK_WEB_URL: ${{ inputs.base_url || 'https://satark-rose.vercel.app' }}
+          SATARK_LIVE_SMOKE: "1"
+      - name: Upload screenshots and browser evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: satark-live-production-browser-evidence
+          path: web/artifacts/web/
+          if-no-files-found: warn
+          retention-days: 14

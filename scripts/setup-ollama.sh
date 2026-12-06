@@ -49,5 +49,5 @@ curl --fail --silent --show-error --max-time 2 http://127.0.0.1:11434/api/tags >
 say "Downloading model $MODEL (this may require several GB of disk space and an internet connection)..."
 ollama pull "$MODEL" || fail "Model download failed. Check disk space/network and rerun: ollama pull $MODEL"
 say "Ready. For the Next.js app, set SATARK_OLLAMA_BASE_URL=http://127.0.0.1:11434 and SATARK_OLLAMA_MODEL=$MODEL."
-say "For Streamlit, configure OLLAMA_BASE_URL and the model setting described in ai_provider.py."
+say "Set SATARK_OLLAMA_BASE_URL and SATARK_OLLAMA_MODEL for the SATARK web service."
 say "If Ollama is unavailable, SATARK's deterministic fallback still works. Hosted Vercel cannot access Ollama on your personal computer."

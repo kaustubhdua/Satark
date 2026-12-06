@@ -57,7 +57,7 @@ class LocalOllamaClient:
             method="GET" if data is None else "POST",
         )
         try:
-            with urlopen(request, timeout=timeout or self.timeout) as response:
+            with urlopen(request, timeout=timeout or self.timeout) as response:  # nosec B310 - scheme and host validated in __init__
                 raw = response.read(8 * 1024 * 1024 + 1)
                 if len(raw) > 8 * 1024 * 1024:
                     raise RuntimeError("Local Ollama response exceeded the allowed size.")

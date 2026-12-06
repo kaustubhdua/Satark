@@ -28,12 +28,12 @@ const priority = [
 ];
 
 function label(status: string, fallback?: 'local' | 'optional') {
-  if (status === 'disabled' && fallback === 'local') return 'Active · built-in mode';
-  if (status === 'disabled' && fallback === 'optional') return 'Optional · not connected';
-  if (status === 'configured') return 'Configured · unverified';
-  if (status === 'unverified') return 'Implemented · unverified';
-  if (status === 'degraded') return 'Configuration mismatch';
-  return 'Not configured / disabled';
+  if (status === 'disabled' && fallback === 'local') return 'On · built in';
+  if (status === 'disabled' && fallback === 'optional') return 'Not connected';
+  if (status === 'configured') return 'Configured';
+  if (status === 'unverified') return 'Available';
+  if (status === 'degraded') return 'Needs attention';
+  return 'Off';
 }
 
 export default function FirstlightReadiness() {
@@ -59,22 +59,21 @@ export default function FirstlightReadiness() {
   }, []);
 
   const capabilities = snapshot?.capabilities ?? [];
-  const healthProbeLabel = snapshot?.healthProbesRun ? 'Probe reported' : 'No live probe';
   const ordered = priority.map(id => capabilities.find(item => item.id === id)).filter((item): item is Capability => Boolean(item));
 
   return (
     <section className="fl-readiness" aria-labelledby="fl-readiness-title">
       <div className="fl-readiness-heading">
         <div>
-          <div className="panel-kicker">Integration readiness snapshot</div>
-          <h2 id="fl-readiness-title">Configuration is not proof of operation.</h2>
+          <div className="panel-kicker">Service status</div>
+          <h2 id="fl-readiness-title">What this workspace can use right now.</h2>
         </div>
-        <span className="fl-readiness-state">{unavailable ? 'STATUS UNAVAILABLE' : !snapshot ? 'CHECKING…' : snapshot.healthProbesRun ? 'PROBE REPORTED · VERIFY RESULT' : 'CONFIGURATION ONLY'}</span>
+        <span className="fl-readiness-state">{unavailable ? 'STATUS UNAVAILABLE' : !snapshot ? 'CHECKING…' : snapshot.healthProbesRun ? 'HEALTH CHECKED' : 'FROM SETTINGS'}</span>
       </div>
       {unavailable ? (
-        <p className="fl-readiness-note" role="status">The capability endpoint could not be verified. Do not assume telemetry, storage, or response services are available.</p>
+        <p className="fl-readiness-note" role="status">Status could not be loaded. Do not assume telemetry, storage or response services are available.</p>
       ) : !snapshot ? (
-        <p className="fl-readiness-note" role="status">Reading the server-side configuration snapshot. No credentials or secret values are displayed.</p>
+        <p className="fl-readiness-note" role="status">Reading this deployment's settings. No secrets are shown.</p>
       ) : (
         <>
           <div className="fl-capability-grid">
@@ -89,11 +88,9 @@ export default function FirstlightReadiness() {
             ))}
           </div>
           <p className="fl-readiness-note">
-            Snapshot {new Date(snapshot.generatedAt).toLocaleString('en-IN')}. {healthProbeLabel}. {snapshot.healthProbesRun
-              ? 'A health probe was reported by the server; provider-side action is still not implied.'
-              : 'No live health probes were run.'} {snapshot.productionReady
-              ? 'The server reports production readiness; verify the linked acceptance evidence before release.'
-              : 'This deployment is not marked production-ready.'}
+            Read {new Date(snapshot.generatedAt).toLocaleString('en-IN')}. {snapshot.healthProbesRun
+              ? 'The server ran a health check.'
+              : 'Statuses come from settings, not live probes.'} A connected service is confirmed only when you use it.
           </p>
         </>
       )}

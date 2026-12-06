@@ -21,18 +21,18 @@ type Snapshot = {
 
 const featured = [
   'storage.self_hosted',
-  'rate_limit.shared',
+  'detection.rules',
   'firstlight.investigation',
   'telemetry.wazuh',
 ];
 
 function statusLabel(item: Capability) {
-  if (item.status === 'degraded') return 'Configuration mismatch';
-  if (item.healthVerified) return 'Health verified';
-  if (item.configured) return 'Configured · unverified';
-  if (item.fallback === 'local') return 'Active · built-in mode';
-  if (item.fallback === 'optional') return 'Optional · not connected';
-  return 'Not configured';
+  if (item.status === 'degraded') return 'Needs attention';
+  if (item.healthVerified) return 'Healthy';
+  if (item.configured) return 'Configured';
+  if (item.fallback === 'local') return 'On · built in';
+  if (item.fallback === 'optional') return 'Not connected';
+  return 'Off';
 }
 
 /** Homepage status panel backed by the server's capability registry, never sample evidence. */
@@ -59,6 +59,8 @@ export default function IntegrityLedger() {
     return () => { window.clearTimeout(timeout); controller.abort(); };
   }, []);
 
+  const storage = snapshot?.capabilities.find(item => item.id === 'storage.self_hosted');
+  const browserMode = Boolean(storage && !storage.configured && storage.fallback === 'local');
   const items = snapshot
     ? featured.map(id => snapshot.capabilities.find(item => item.id === id)).filter((item): item is Capability => Boolean(item))
     : [];
@@ -67,19 +69,19 @@ export default function IntegrityLedger() {
     <section className="ledger border-beam" aria-labelledby="ledger-title">
       <div className="ledger-head">
         <div>
-          <strong id="ledger-title">Integration readiness</strong>
-          <small>Server-reported configuration · not a live health check</small>
+          <strong id="ledger-title">What is running</strong>
+          <small>Read from this deployment's settings</small>
         </div>
-        <span className={unavailable || !snapshot?.productionReady ? 'risk-chip' : 'review-chip'}>
-          {unavailable ? 'Status unavailable' : !snapshot ? 'Checking…' : snapshot.productionReady ? 'Ready reported' : 'Not release-verified'}
+        <span className={unavailable || (!browserMode && !snapshot?.productionReady) ? 'risk-chip' : 'review-chip'}>
+          {unavailable ? 'Status unavailable' : !snapshot ? 'Checking…' : browserMode ? 'Runs in your browser' : snapshot.productionReady ? 'Server ready' : 'Setup incomplete'}
         </span>
       </div>
       {unavailable ? (
         <div className="ledger-foot" role="status">
-          <p><b className="bad">Could not load capability status.</b> No integration is assumed healthy.</p>
+          <p><b className="bad">Status could not be loaded.</b> Nothing is assumed to be working.</p>
         </div>
       ) : !snapshot ? (
-        <div className="ledger-foot" role="status"><p>Reading the server configuration snapshot…</p></div>
+        <div className="ledger-foot" role="status"><p>Reading this deployment's settings…</p></div>
       ) : (
         <>
           <ul className="ledger-rows">
@@ -87,7 +89,7 @@ export default function IntegrityLedger() {
               <li key={item.id} className="ledger-row">
                 <span className="ledger-id">{String(index + 1).padStart(2, '0')}</span>
                 <span className="ledger-text">{item.name}</span>
-                <span className="ledger-hash">{item.details}</span>
+                <span className="ledger-hash" title={item.details}>{item.details}</span>
                 <span className="ledger-state">
                   <span className={item.status === 'degraded' || (!item.configured && !item.fallback) ? 'risk-chip' : 'review-chip'}>
                     {statusLabel(item)}
@@ -97,7 +99,11 @@ export default function IntegrityLedger() {
             ))}
           </ul>
           <div className="ledger-foot">
-            <p aria-live="polite"><b className="bad">Production readiness is not verified.</b> {snapshot.healthProbesRun ? 'A health probe was reported; provider actions remain unproven.' : 'No live health probes, tenant tests, or provider actions were run.'}</p>
+            <p aria-live="polite">{browserMode
+              ? <><b>Your cases and evidence stay on this device.</b> Connect a server to share cases with a team.</>
+              : snapshot.healthProbesRun
+                ? <><b>A health check ran.</b> Connected services are still confirmed one by one when used.</>
+                : <><b className="bad">Configured, not health-checked.</b> Connected services are confirmed when first used.</>}</p>
           </div>
         </>
       )}

@@ -8,8 +8,6 @@ venv/
 .env.*
 !.env.example
 
-# Streamlit
-.streamlit/secrets.toml
 
 # Test and tooling
 artifacts/

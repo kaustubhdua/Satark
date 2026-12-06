@@ -45,3 +45,9 @@ test('timestamps: naive values are UTC, offsets honoured, impossible dates rejec
   assert.equal(timestampMs('2024-02-29T00:00:00Z') < Infinity, true);
   assert.equal(timestampMs(null), Infinity);
 });
+
+test('browser ATT&CK snapshot stays aligned with the Python source catalog', async () => {
+  const browserCatalog = JSON.parse(await readFile(new URL('../src/lib/firstlight-attack-techniques.json', import.meta.url), 'utf8'));
+  const canonicalCatalog = JSON.parse(await readFile(new URL('../../data/firstlight/attack-techniques.json', import.meta.url), 'utf8'));
+  assert.deepEqual(browserCatalog, canonicalCatalog);
+});

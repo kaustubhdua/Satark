@@ -11,6 +11,8 @@ from datetime import date
 import re
 from typing import Any
 
+from firstlight_attack_catalog import get_technique_context, validate_attack_catalog
+
 RULE_VERSION = "1.1.0"
 RULE_REVIEW_DATE = "2026-12-03"
 RULE_AUTHOR = "SATARK maintainers"
@@ -133,6 +135,7 @@ def rule_metadata(title: str) -> dict[str, Any]:
             "rule_author": RULE_AUTHOR,
             "rule_review_date": RULE_REVIEW_DATE,
             "attack_techniques": [],
+            "attack_context": [],
             "logic_type": "unmapped",
             "rule_limitations": ["No versioned rule metadata is registered for this finding."],
             "false_positive_notes": ["Unmapped findings require analyst review; no precision claim is available."],
@@ -140,6 +143,7 @@ def rule_metadata(title: str) -> dict[str, Any]:
         }
     return {
         **deepcopy(entry),
+        "attack_context": get_technique_context(entry["attack_techniques"]),
         "rule_version": RULE_VERSION,
         "rule_source": "FIRSTLIGHT",
         "rule_author": RULE_AUTHOR,
@@ -157,6 +161,7 @@ def validate_rule_registry() -> None:
     if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", RULE_REVIEW_DATE):
         raise ValueError("Rule review date must be ISO-8601")
     date.fromisoformat(RULE_REVIEW_DATE)
+    validate_attack_catalog()
     allowed_severities = {"info", "low", "medium", "high", "critical"}
     required_fields = {"description", "severity", "logic_type", "limitations", "false_positive_notes", "test_fixture_refs"}
     for title, entry in _RULES.items():
@@ -171,3 +176,5 @@ def validate_rule_registry() -> None:
         for technique in entry["attack_techniques"]:
             if not re.fullmatch(r"T\d{4}(?:\.\d{3})?", technique):
                 raise ValueError(f"Invalid ATT&CK technique ID: {technique}")
+            if not get_technique_context([technique]):
+                raise ValueError(f"ATT&CK technique is missing from the local catalog: {technique}")

@@ -44,13 +44,25 @@ The following data files are included for reproducible candidate training. They 
 
 The dataset catalogue and `ml/datasets/raw/README.md` record source URLs, label semantics, acquisition notes and additional caveats. Candidate training is opt-in and writes candidate artifacts; it does not overwrite production model files.
 
+## Security reference data
+
+The curated `data/firstlight/attack-techniques.json` snapshot contains nine selected MITRE ATT&CK® Enterprise v20.1 technique references used by FIRSTLIGHT rule metadata. Source: [MITRE ATT&CK STIX data, v20.1](https://github.com/mitre-attack/attack-stix-data/releases/tag/v20.1). The short explanatory summaries are SATARK-authored; the file is not the complete ATT&CK knowledge base or a live intelligence feed.
+
+MITRE's [Terms of Use](https://attack.mitre.org/resources/terms-of-use/) grant a non-exclusive, royalty-free licence for research, development and commercial purposes, provided the copyright designation and licence are reproduced with copies. Required notice:
+
+> © 2026 The MITRE Corporation. This work is reproduced and distributed with the permission of The MITRE Corporation.
+
+MITRE ATT&CK® is a registered trademark of The MITRE Corporation. Its inclusion does not imply MITRE endorsement or support for SATARK. ATT&CK mappings are investigative context, not proof of compromise or guaranteed defensive coverage.
+
 ## Third-party software
 
-Runtime dependencies keep their own licences (React, Next.js, jsQR, pdf.js, Geist, Fontsource fonts, FastAPI,
+Runtime dependencies keep their own licences (React, Next.js, jsQR, pdf.js, Fontsource fonts (Press Start 2P, VT323, Pixelify Sans; SIL OFL), FastAPI,
 SQLAlchemy and others), all permissive or compatible with AGPL-3.0. The report PDF bundle includes pdfmake under
 MIT and the Roboto font under SIL OFL 1.1; the Roboto notice and full font licence are in
 `web/public/licenses/OFL-Roboto.txt`. SATARK's icons are drawn in-house
 (`web/src/components/icons.tsx`).
+
+The Android app bundles Press Start 2P and VT323 (TTF, SIL OFL 1.1) in `android/app/src/main/res/font/`; the font authors are credited in the font files.
 
 PDF OCR uses Tesseract.js and its WebAssembly core (Apache-2.0) with English trained data from
 `tesseract-ocr/tessdata_fast` (Apache-2.0). OCR is an optional, browser-local aid; the recognition can be wrong and
