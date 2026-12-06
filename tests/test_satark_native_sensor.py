@@ -12,7 +12,9 @@ from satark_native_sensor import (
     main,
     MAX_STATE_BYTES,
     parse_auth_log,
+    process_events,
     scan_files,
+    scan_processes,
     verify_hash_chain,
     write_json_atomic,
 )
@@ -46,6 +48,25 @@ class NativeSensorTests(unittest.TestCase):
             self._symlink_or_skip(link, log)
             with self.assertRaises(ValueError):
                 parse_auth_log(link)
+
+    def test_process_snapshot_emits_distinct_start_and_exit_events(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            proc = root / "proc"
+            item = proc / "101"
+            item.mkdir(parents=True)
+            stat_fields = ["S", "1"] + ["0"] * 17 + ["12345"]
+            (item / "stat").write_text("101 (bash) " + " ".join(stat_fields), encoding="utf-8")
+            (item / "status").write_text("Name:\\tbash\\nUid:\\t1000\\t1000\\t1000\\t1000\\n", encoding="utf-8")
+            (item / "exe").symlink_to("/usr/bin/bash")
+            current = scan_processes(proc)
+            self.assertIn("101:12345", current)
+            self.assertEqual(process_events({}, current), [])
+            previous = {"99:999": {"pid": 99, "ppid": 1, "process_name": "old", "executable": "/usr/bin/old", "uid": 1000}}
+            events = process_events(previous, current, observed_at=100)
+            self.assertEqual([event["event_type"] for event in events], ["process_start", "process_end"])
+            self.assertNotEqual(events[0]["event_id"], events[1]["event_id"])
+            self.assertEqual(events[0]["details"]["process"], "bash")
 
     def test_file_integrity_detects_add_modify_and_missing(self):
         with tempfile.TemporaryDirectory() as td:
