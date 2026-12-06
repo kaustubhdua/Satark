@@ -28,30 +28,27 @@ Some distributions use `/var/log/secure`. The collector skips symlinks and non-r
 
 ## Enroll a sensor
 
-Generate an individual random key on a trusted operator workstation:
+FIRSTLIGHT now stores sensor identities in its tenant-scoped database registry. Sensor secrets are encrypted at rest using a dedicated Fernet key. Configure `FIRSTLIGHT_SENSOR_ENCRYPTION_KEY` on every API replica with the same value; generate it once using:
 
 ```bash
-openssl rand -hex 32
+python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
 ```
 
-Keep the key private and install it on the endpoint in a file readable only by the sensor service account (POSIX mode `0600`). Never commit it or pass it in a command-line argument.
+Store it in your deployment secret manager. Losing or changing this key makes existing encrypted sensor credentials unreadable. Restore the original key before rotating sensors. Never commit it.
 
-On the FIRSTLIGHT API host, configure `FIRSTLIGHT_NATIVE_SENSOR_KEYS` as a private JSON object. Each key maps one sensor ID to exactly one tenant, case, actor, and hex-encoded key:
+An authenticated workspace owner or analyst enrolls a sensor against a case:
 
-```json
-{
-  "linux-prod-01": {
-    "key": "64_HEX_CHARACTERS_FROM_OPENSSL",
-    "tenant_id": "TENANT_UUID",
-    "case_id": "CASE_UUID",
-    "actor_id": "USER_UUID"
-  }
-}
+```bash
+curl --fail-with-body --request POST \
+  --header "Authorization: Bearer $SATARK_SESSION_TOKEN" \
+  --header "Content-Type: application/json" \
+  --data '{"tenant_id":"TENANT_UUID","case_id":"CASE_UUID","name":"Linux production host 01"}' \
+  https://YOUR_FIRSTLIGHT_HOST/api/firstlight/native-sensors/enrollments
 ```
 
-The configured actor must remain an active owner, responder, or analyst in the workspace, and the case must remain in that tenant. Provision one unique key per endpoint. Rotate by replacing the key through the private deployment secret process. Do not use one shared key across customer tenants.
+The response contains a UUID sensor ID and a 256-bit hex key exactly once. Store both in the endpoint's protected secret directory; do not put the key in command-line arguments, shell history, logs, tickets or source control. The key is not retrievable from FIRSTLIGHT after enrollment. The API stores only an encrypted copy and a SHA-256 fingerprint.
 
-Restart the API after changing the registry. The registry is intentionally an environment-backed first milestone; it is not yet a self-service enrollment UI or a dedicated sensor identity database. Restrict API access at the reverse proxy and apply per-sensor request rate limits there.
+List enrolled sensors with `GET /api/firstlight/native-sensors/enrollments?tenant_id=TENANT_UUID`. Rotate a key with `POST /api/firstlight/native-sensors/enrollments/SENSOR_UUID/rotate`; the returned key is shown once and the previous key becomes invalid immediately. Revoke a sensor with `POST /api/firstlight/native-sensors/enrollments/SENSOR_UUID/revoke`. These actions are workspace-authenticated and audited. Sensor identities, nonces and events are tenant-scoped by PostgreSQL row-level security.
 
 ## Upload and durable checkpoint
 
