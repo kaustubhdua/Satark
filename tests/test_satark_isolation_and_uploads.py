@@ -163,6 +163,58 @@ def test_member_removed_loses_access_immediately(make_client):
     assert member.get("/api/cases", params={"tenant_id": tenant}).status_code == 403
 
 
+def test_investigation_jobs_are_tenant_scoped_idempotent_and_role_checked(make_client):
+    a, b, viewer = make_client("jobs-a@example.test"), make_client("jobs-b@example.test"), make_client("jobs-v@example.test")
+    tenant_a, case_a = new_tenant_with_case(a, "JobsA")
+    tenant_b, case_b = new_tenant_with_case(b, "JobsB")
+    assert a.post("/api/workspaces/members", json={"tenant_id": tenant_a, "email": "jobs-v@example.test",
+                                                    "role": "viewer"}, headers=origin()).status_code == 201
+    key = "isolation-job-0001"
+    first = a.post("/api/firstlight/jobs", json={"tenant_id": tenant_a, "case_id": case_a, "idempotency_key": key}, headers=origin())
+    assert first.status_code == 202, first.text
+    job_id = first.json()["job"]["id"]
+    # Same key from the same tenant and case returns the same job, not a duplicate.
+    again = a.post("/api/firstlight/jobs", json={"tenant_id": tenant_a, "case_id": case_a, "idempotency_key": key}, headers=origin())
+    assert again.json()["job"]["id"] == job_id
+    listed = a.get("/api/firstlight/jobs", params={"tenant_id": tenant_a, "case_id": case_a}).json()["jobs"]
+    assert [j["id"] for j in listed] == [job_id]
+
+    # Tenant B is not a member of tenant A: list, read-by-id and enqueue are all refused.
+    assert b.get("/api/firstlight/jobs", params={"tenant_id": tenant_a, "case_id": case_a}).status_code == 403
+    assert b.get("/api/firstlight/jobs", params={"tenant_id": tenant_a, "job_id": job_id}).status_code == 403
+    assert b.post("/api/firstlight/jobs", json={"tenant_id": tenant_a, "case_id": case_a,
+                                                "idempotency_key": "attacker-job-0001"}, headers=origin()).status_code == 403
+    # Using B's own tenant with A's job or case id must not reveal or accept them.
+    assert b.get("/api/firstlight/jobs", params={"tenant_id": tenant_b, "job_id": job_id}).status_code == 404
+    assert b.get("/api/firstlight/jobs", params={"tenant_id": tenant_b, "case_id": case_a}).json()["jobs"] == []
+    assert b.post("/api/firstlight/jobs", json={"tenant_id": tenant_b, "case_id": case_a,
+                                                "idempotency_key": "attacker-job-0002"}, headers=origin()).status_code == 404
+    assert b.get("/api/firstlight/jobs", params={"tenant_id": tenant_b, "case_id": case_b}).json()["jobs"] == []
+
+    # A read-only member can read the job but cannot queue another.
+    assert viewer.get("/api/firstlight/jobs", params={"tenant_id": tenant_a, "job_id": job_id}).status_code == 200
+    assert viewer.post("/api/firstlight/jobs", json={"tenant_id": tenant_a, "case_id": case_a,
+                                                     "idempotency_key": "viewer-job-0001"}, headers=origin()).status_code == 403
+
+
+def test_preserved_wazuh_source_objects_are_tenant_and_case_bound(make_client):
+    a, b = make_client("src-a@example.test"), make_client("src-b@example.test")
+    tenant_a, case_a = new_tenant_with_case(a, "SrcA")
+    tenant_b, case_b = new_tenant_with_case(b, "SrcB")
+    digest = "0" * 64
+    path_a = f"{tenant_a}/{case_a}/wazuh/{digest}.json"
+    # Non-members are refused before any lookup.
+    assert b.get("/api/firstlight/evidence/source", params={"tenant_id": tenant_a, "case_id": case_a, "path": path_a}).status_code == 403
+    # A member of tenant B cannot smuggle tenant A's path through B's own tenant/case.
+    assert b.get("/api/firstlight/evidence/source", params={"tenant_id": tenant_b, "case_id": case_b, "path": path_a}).status_code == 400
+    # Traversal and malformed digests are rejected as invalid paths, not looked up.
+    for bad in (f"{tenant_a}/{case_a}/wazuh/../{digest}.json", f"{tenant_a}/{case_a}/wazuh/{'G' * 64}.json",
+                f"{tenant_a}/{case_a}/wazuh/short.json", f"{tenant_a}/{case_a}/other/{digest}.json"):
+        assert a.get("/api/firstlight/evidence/source", params={"tenant_id": tenant_a, "case_id": case_a, "path": bad}).status_code == 400, bad
+    # A well-formed path for an object that was never preserved is a clean 404.
+    assert a.get("/api/firstlight/evidence/source", params={"tenant_id": tenant_a, "case_id": case_a, "path": path_a}).status_code == 404
+
+
 # ---- Hostile / malformed uploads --------------------------------------------
 
 def test_empty_and_oversized_uploads_are_rejected_with_413(make_client):
