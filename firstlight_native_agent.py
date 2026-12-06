@@ -7,17 +7,21 @@ the upload cursor advances only after the server acknowledges a durable batch.
 from __future__ import annotations
 
 import argparse
+import ipaddress
 import json
 import os
 import stat
+import subprocess
 import sys
+import secrets
+import time
 from pathlib import Path
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlsplit
 from urllib.request import HTTPRedirectHandler, HTTPSHandler, Request, build_opener
 import ssl
 
-from firstlight_native_protocol import MAX_BATCH_EVENTS, MAX_BODY_BYTES, PROTOCOL_VERSION, canonical_json, create_signed_batch
+from firstlight_native_protocol import MAX_BATCH_EVENTS, MAX_BODY_BYTES, PROTOCOL_VERSION, canonical_json, create_signed_batch, sign_request, verify_request
 from satark_native_sensor import _open_regular_nofollow, load_json, verify_hash_chain, write_json_atomic
 
 
@@ -115,6 +119,180 @@ def upload(url: str, agent_id: str, key: bytes, events: list[dict], timeout: int
     if not isinstance(result, dict) or result.get("status") != "accepted" or result.get("received") != len(events):
         raise ValueError("server acknowledgement did not match the submitted batch")
     return result
+
+
+def _response_endpoint(events_url: str) -> tuple[str, str]:
+    parsed = urlsplit(events_url)
+    expected_path = "/api/firstlight/native-sensors/events"
+    if parsed.scheme != "https" or not parsed.hostname or parsed.username is not None or parsed.password is not None:
+        raise ValueError("native response requires the configured HTTPS FIRSTLIGHT endpoint")
+    if parsed.query or parsed.fragment or parsed.path.rstrip("/") != expected_path:
+        raise ValueError("endpoint must be the HTTPS FIRSTLIGHT native sensor events URL")
+    base = f"https://{parsed.netloc}"
+    return (
+        base + "/api/firstlight/native-sensors/commands/next",
+        base + "/api/firstlight/native-sensors/commands/",
+    )
+
+
+def _signed_headers(agent_id: str, key: bytes, path_material: bytes, body: bytes) -> dict[str, str]:
+    timestamp = f"{int(time.time()):010d}"
+    nonce = secrets.token_hex(16)
+    signature = sign_request(key, timestamp, nonce, path_material + body)
+    return {
+        "X-FIRSTLIGHT-Agent": agent_id,
+        "X-FIRSTLIGHT-Timestamp": timestamp,
+        "X-FIRSTLIGHT-Nonce": nonce,
+        "X-FIRSTLIGHT-Signature": signature,
+        "Content-Type": "application/json",
+        "Accept": "application/json",
+    }
+
+
+def _read_signed_response(response, key: bytes, max_bytes: int = 64 * 1024) -> dict:
+    raw = response.read(max_bytes + 1)
+    if len(raw) > max_bytes:
+        raise ValueError("FIRSTLIGHT signed response exceeded its size limit")
+    try:
+        verify_request(
+            key,
+            response.headers.get("X-FIRSTLIGHT-Response-Timestamp", ""),
+            response.headers.get("X-FIRSTLIGHT-Response-Nonce", ""),
+            raw,
+            response.headers.get("X-FIRSTLIGHT-Response-Signature", ""),
+        )
+        payload = json.loads(raw.decode("utf-8"))
+    except (ValueError, UnicodeDecodeError, json.JSONDecodeError):
+        raise ValueError("FIRSTLIGHT response signature or JSON payload is invalid") from None
+    if not isinstance(payload, dict):
+        raise ValueError("FIRSTLIGHT response must be a JSON object")
+    return payload
+
+
+def _post_command_result(result_url: str, agent_id: str, key: bytes,
+                         command_id: str, result: dict) -> dict:
+    body = canonical_json(result)
+    path = f"POST\\n/api/firstlight/native-sensors/commands/{command_id}/result\\n".encode()
+    headers = _signed_headers(agent_id, key, path, body)
+    request = Request(result_url, data=body, headers=headers, method="POST")
+    opener = build_opener(NoRedirect(), HTTPSHandler(context=ssl.create_default_context()))
+    try:
+        with opener.open(request, timeout=20) as response:
+            if response.status != 200:
+                raise ValueError("FIRSTLIGHT did not acknowledge the native response result")
+            payload = _read_signed_response(response, key)
+    except HTTPError as exc:
+        raise ValueError(f"FIRSTLIGHT rejected the native response result (HTTP {exc.code})") from None
+    except (URLError, TimeoutError, OSError) as exc:
+        raise ValueError(f"FIRSTLIGHT result endpoint is unreachable ({type(exc).__name__})") from None
+    if payload.get("status") != "recorded" or payload.get("command_id") != command_id:
+        raise ValueError("FIRSTLIGHT result acknowledgement does not match the command")
+    return payload
+
+
+def _execute_native_command(command: dict, agent_id: str) -> dict:
+    if set(command) != {"command_id", "approval_id", "sensor_id", "action", "target", "payload", "expires_at"}:
+        return {"status": "failed", "detail": "Command schema is invalid; no action was executed."}
+    if command.get("sensor_id") != agent_id or command.get("target") != agent_id:
+        return {"status": "failed", "detail": "Command target does not match this enrolled sensor."}
+    if command.get("action") != "native.block_ip":
+        return {"status": "failed", "detail": "Command action is not supported by this native agent."}
+    payload = command.get("payload")
+    if not isinstance(payload, dict) or set(payload) != {"sensor_id", "ip_address"} or payload.get("sensor_id") != agent_id:
+        return {"status": "failed", "detail": "Command payload is invalid; no action was executed."}
+    try:
+        address = ipaddress.ip_address(payload.get("ip_address", ""))
+    except ValueError:
+        return {"status": "failed", "detail": "Command IP address is invalid; no action was executed."}
+    if not address.is_global:
+        return {"status": "failed", "detail": "Only globally routable addresses are supported."}
+    try:
+        expiry = __import__("datetime").datetime.fromisoformat(command["expires_at"].replace("Z", "+00:00"))
+        if expiry.tzinfo is None or expiry.timestamp() <= time.time():
+            return {"status": "failed", "detail": "Command expired before execution; no action was executed."}
+    except (KeyError, TypeError, ValueError):
+        return {"status": "failed", "detail": "Command expiry is invalid; no action was executed."}
+    try:
+        completed = subprocess.run(
+            ["sudo", "-n", "/usr/local/sbin/satark-firstlight-response",
+             "block-ip", "--address", str(address)],
+            capture_output=True, text=True, timeout=30, check=False,
+        )
+    except (OSError, subprocess.SubprocessError) as exc:
+        return {"status": "unknown", "detail": f"Fixed response helper could not be confirmed ({type(exc).__name__})."}
+    if completed.returncode != 0:
+        return {"status": "unknown", "detail": "Response helper failed or timed out; inspect endpoint firewall state before retrying."}
+    try:
+        result = json.loads(completed.stdout)
+    except json.JSONDecodeError:
+        return {"status": "unknown", "detail": "Response helper returned invalid output; inspect endpoint firewall state."}
+    if not isinstance(result, dict) or result.get("status") != "applied" or result.get("address") != str(address):
+        return {"status": "unknown", "detail": "Response helper result did not match the approved target."}
+    return {"status": "applied", "detail": f"Temporary nftables block applied to {address} for {result.get('ttl_seconds')} seconds."}
+
+
+def respond_once(url: str, agent_id: str, key: bytes, receipt_file: Path) -> dict:
+    """Retry unacknowledged receipts, then claim and execute at most one command."""
+    commands_url, command_base = _response_endpoint(url)
+    state = load_json(receipt_file)
+    receipts = state.get("receipts", {})
+    if not isinstance(receipts, dict):
+        raise ValueError("native response receipt state is malformed")
+    opener = build_opener(NoRedirect(), HTTPSHandler(context=ssl.create_default_context()))
+
+    for command_id, receipt in list(receipts.items()):
+        if not isinstance(receipt, dict):
+            continue
+        if receipt.get("acknowledged") is True:
+            continue
+        result = receipt.get("result")
+        if receipt.get("status") == "started":
+            result = {"status": "unknown", "detail": "Previous response attempt was interrupted; automatic re-execution is forbidden."}
+            receipts[command_id] = {"status": "unknown", "result": result, "acknowledged": False}
+            write_json_atomic(receipt_file, {"receipts": receipts})
+        if isinstance(result, dict):
+            _post_command_result(command_base + command_id + "/result", agent_id, key, command_id, result)
+            receipts[command_id]["acknowledged"] = True
+            write_json_atomic(receipt_file, {"receipts": receipts})
+
+    path = b"GET\\n/api/firstlight/native-sensors/commands/next"
+    headers = _signed_headers(agent_id, key, path, b"")
+    request = Request(commands_url, headers=headers, method="GET")
+    try:
+        with opener.open(request, timeout=20) as response:
+            if response.status != 200:
+                raise ValueError("FIRSTLIGHT command endpoint returned an unexpected status")
+            payload = _read_signed_response(response, key)
+    except HTTPError as exc:
+        raise ValueError(f"FIRSTLIGHT command endpoint rejected the sensor (HTTP {exc.code})") from None
+    except (URLError, TimeoutError, OSError) as exc:
+        raise ValueError(f"FIRSTLIGHT command endpoint is unreachable ({type(exc).__name__})") from None
+    if payload.get("status") != "ok":
+        raise ValueError("FIRSTLIGHT command response is invalid")
+    command = payload.get("command")
+    if command is None:
+        return {"status": "idle", "pending_receipts": len([x for x in receipts.values() if isinstance(x, dict) and not x.get("acknowledged")])}
+    if not isinstance(command, dict):
+        raise ValueError("FIRSTLIGHT command payload is invalid")
+    command_id = command.get("command_id")
+    if not isinstance(command_id, str) or not re.fullmatch(r"[0-9a-f-]{36}", command_id, re.I):
+        raise ValueError("FIRSTLIGHT command ID is invalid")
+    if command_id in receipts:
+        # The server should never redeliver a claimed command; never execute twice.
+        return {"status": "duplicate_delivery_ignored", "command_id": command_id}
+    receipts[command_id] = {"status": "started", "acknowledged": False}
+    write_json_atomic(receipt_file, {"receipts": receipts})
+    result = _execute_native_command(command, agent_id)
+    receipts[command_id] = {"status": result["status"], "result": result, "acknowledged": False}
+    if len(receipts) > 5000:
+        acknowledged = [key for key, value in receipts.items() if isinstance(value, dict) and value.get("acknowledged")]
+        for old_id in acknowledged[:len(receipts) - 5000]:
+            receipts.pop(old_id, None)
+    write_json_atomic(receipt_file, {"receipts": receipts})
+    _post_command_result(command_base + command_id + "/result", agent_id, key, command_id, result)
+    receipts[command_id]["acknowledged"] = True
+    write_json_atomic(receipt_file, {"receipts": receipts})
+    return {"status": result["status"], "command_id": command_id, "detail": result["detail"]}
 
 
 def main(argv: list[str] | None = None) -> int:
