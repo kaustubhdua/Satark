@@ -45,3 +45,30 @@ The legacy response-action test suite now validates the Wazuh guardrails, the re
 - The production backup profile uses the open-source Restic client and refuses to report success unless the encrypted archive is uploaded to a separately configured repository and the repository check completes.
 - The remote repository password must be held outside the host and outside Git; the backup container receives it as a read-only secret.
 - A successful CI pg_dump/pg_restore test is not proof that the production S3-compatible repository or independent recovery host is configured. Record a real restore drill before production acceptance.
+
+
+## Separate product acceptance records
+
+File Guard and FIRSTLIGHT are separate products with separate release decisions. A green Android build must never be used as evidence that FIRSTLIGHT hosted persistence, tenant isolation, endpoint ingestion or response works. Likewise, a successful FIRSTLIGHT API test does not prove Android file scanning accuracy or physical-device behavior.
+
+### SATARK File Guard acceptance
+
+Record against the exact APK/source SHA:
+- Android unit tests, offline engine tests, APK build and emulator launch/accessibility result.
+- Physical-device matrix: supported Android versions/OEMs, Share-to-SATARK, picker/SAF permission grant and revocation, reboot/Doze behavior, large-file limits and scan history.
+- Independently labelled benign/malicious file evaluation, false-positive/false-negative rates, supported formats, dataset license/provenance and limitations.
+- Verify the Android app has no network permission or background upload path; confirm temporary file cleanup and local evidence integrity.
+- APK signing identity, release artifact SHA-256 and upgrade/install test.
+
+Current boundary: CI/emulator evidence is not physical-device acceptance or commercial malware-detection assurance.
+
+### FIRSTLIGHT acceptance
+
+Record separately against the exact API/web/worker/container SHA:
+- Hosted backend: provisioned PostgreSQL, migrations, real auth/MFA/email, tenant isolation, persistent evidence storage, worker lease/retry/recovery, backup and isolated restore.
+- Native sensor: disposable Linux endpoint, signed HTTPS batch, tenant/case/actor binding, event persistence, deduplication, retry/checkpoint recovery, cross-tenant rejection and investigation output.
+- Legacy Wazuh adapter: if enabled for an existing deployment, separately prove real Indexer alert ingestion and any response action against a disposable authorized Wazuh lab. A mock, read-only preview, CI fixture or successful HTTP health response is not live acceptance.
+- Response: no native response is currently implemented by the first-party sensor path. Keep Wazuh response disabled unless its separate provider-side acceptance evidence is recorded. Never describe HMAC-authenticated telemetry as proof of endpoint integrity.
+- Record deployment topology, external service dependencies, exact test identities (redacted), evidence IDs/digests, logs, failure/recovery results and operator sign-off.
+
+Current boundary: the native Linux path is an early telemetry collector for configured authentication logs and file-integrity paths. It is not kernel-level EDR, not Windows/macOS coverage, and not a native remote-response platform. The hosted backend and live native sensor path remain unaccepted until the external tests above pass. If the legacy Wazuh service is not provisioned and independently tested, disclose that dependency as unavailable rather than claiming it is ready.
