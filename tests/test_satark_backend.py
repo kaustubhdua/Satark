@@ -976,10 +976,6 @@ def test_postgres_runtime_role_readiness_rejects_rls_bypass_roles():
                 return Result((False,) * 16 + (True,) * 7 + (False,))
             if "satark_worker" in statement_text and "pg_roles" in statement_text:
                 return Result((True, False, False, False, False, False, False))
-            if "satark_ingest" in statement_text and "has_table_privilege" in statement_text:
-                return Result((False,) * 13 + (True,) * 9 + (False,))
-            if "satark_ingest" in statement_text and "pg_roles" in statement_text:
-                return Result((True, False, False, False, False, False, False))
             if "pg_auth_members" in statement_text and "current_user" in statement_text:
                 return Result(False)
             if "relrowsecurity" in statement_text:
