@@ -80,7 +80,7 @@ class NativeAgentTests(unittest.TestCase):
 
     def test_signed_response_command_request_binds_method_path_and_body(self):
         key = b"k" * 32
-        path = b"GET\\n/api/firstlight/native-sensors/commands/next"
+        path = b"GET\n/api/firstlight/native-sensors/commands/next"
         body = b""
         headers = _signed_headers("sensor-01", key, path, body)
         verify_request(
