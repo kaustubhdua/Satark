@@ -154,50 +154,75 @@ def parse_auth_log_incremental(
 
 
 def scan_files(paths: list[Path], max_files: int = MAX_FILES) -> dict[str, dict[str, Any]]:
-    """Build a bounded manifest of regular files, without following symlinks."""
+    """Build a bounded manifest of regular files, without following symlinks.
+
+    The completeness marker prevents permission errors, transient mounts or a
+    file-count cap from being misreported as mass file deletion.
+    """
     manifest: dict[str, dict[str, Any]] = {}
+    complete = True
     for root in paths:
         if len(manifest) >= max_files:
+            complete = False
             break
         try:
             root_info = root.lstat()
         except OSError:
+            complete = False
             continue
         if stat.S_ISREG(root_info.st_mode):
             candidates = (root,)
         elif stat.S_ISDIR(root_info.st_mode) and not stat.S_ISLNK(root_info.st_mode):
             candidates = root.rglob("*")
         else:
-            candidates = ()
-        for path in candidates:
-            if len(manifest) >= max_files:
-                break
-            try:
-                info = path.lstat()
-                if stat.S_ISLNK(info.st_mode) or not stat.S_ISREG(info.st_mode) or info.st_size > MAX_FILE_BYTES:
-                    continue
-                fd = _open_regular_nofollow(path)
-                with os.fdopen(fd, "rb") as handle:
-                    opened_info = os.fstat(handle.fileno())
-                    if opened_info.st_size > MAX_FILE_BYTES:
+            complete = False
+            continue
+        try:
+            for path in candidates:
+                if len(manifest) >= max_files:
+                    complete = False
+                    break
+                try:
+                    info = path.lstat()
+                    if stat.S_ISLNK(info.st_mode):
+                        complete = False
                         continue
-                    content = handle.read(MAX_FILE_BYTES + 1)
-                if len(content) > MAX_FILE_BYTES:
+                    if not stat.S_ISREG(info.st_mode):
+                        continue
+                    if info.st_size > MAX_FILE_BYTES:
+                        complete = False
+                        continue
+                    fd = _open_regular_nofollow(path)
+                    with os.fdopen(fd, "rb") as handle:
+                        opened_info = os.fstat(handle.fileno())
+                        if opened_info.st_size > MAX_FILE_BYTES:
+                            complete = False
+                            continue
+                        content = handle.read(MAX_FILE_BYTES + 1)
+                    if len(content) > MAX_FILE_BYTES:
+                        complete = False
+                        continue
+                    manifest[str(path)] = {
+                        "size": len(content),
+                        "mtime_ns": info.st_mtime_ns,
+                        "sha256": sha256(content),
+                    }
+                except OSError:
+                    complete = False
                     continue
-                manifest[str(path)] = {
-                    "size": len(content),
-                    "mtime_ns": info.st_mtime_ns,
-                    "sha256": sha256(content),
-                }
-            except OSError:
-                continue
+        except OSError:
+            complete = False
+    manifest["_scan_complete"] = {"complete": complete}
     return manifest
 
-
 def integrity_events(previous: dict[str, Any], current: dict[str, Any], observed_at: int | None = None) -> list[dict[str, Any]]:
+    previous_complete = isinstance(previous.get("_scan_complete"), dict) and previous["_scan_complete"].get("complete") is True
+    current_complete = isinstance(current.get("_scan_complete"), dict) and current["_scan_complete"].get("complete") is True
+    previous_records = {key: value for key, value in previous.items() if key != "_scan_complete"}
+    current_records = {key: value for key, value in current.items() if key != "_scan_complete"}
     events = []
-    for path in sorted(current):
-        old, new = previous.get(path), current[path]
+    for path in sorted(current_records):
+        old, new = previous_records.get(path), current_records[path]
         if old is None:
             event_type = "file_added"
         elif old.get("sha256") != new.get("sha256"):
@@ -211,74 +236,16 @@ def integrity_events(previous: dict[str, Any], current: dict[str, Any], observed
         record["previous_sha256"] = old.get("sha256") if old else None
         record["current_sha256"] = new["sha256"]
         events.append(record)
-    for path in sorted(set(previous) - set(current)):
-        raw = json.dumps({"path": path, "old": previous[path], "new": None}, sort_keys=True).encode()
-        record = event_record("file_integrity:" + path, "file_missing", raw, observed_at)
-        record["severity"] = "medium"
-        record["path"] = path
-        record["previous_sha256"] = previous[path].get("sha256")
-        record["current_sha256"] = None
-        events.append(record)
+    if previous_complete and current_complete:
+        for path in sorted(set(previous_records) - set(current_records)):
+            raw = json.dumps({"path": path, "old": previous_records[path], "new": None}, sort_keys=True).encode()
+            record = event_record("file_integrity:" + path, "file_missing", raw, observed_at)
+            record["severity"] = "medium"
+            record["path"] = path
+            record["previous_sha256"] = previous_records[path].get("sha256")
+            record["current_sha256"] = None
+            events.append(record)
     return events
-
-
-def scan_processes(proc_root: Path = Path("/proc"), max_processes: int = 4096) -> dict[str, dict[str, Any]]:
-    """Take a bounded Linux /proc process snapshot without reading command lines."""
-    if not 1 <= max_processes <= 16384:
-        raise ValueError("max_processes must be between 1 and 16384")
-    snapshot: dict[str, dict[str, Any]] = {}
-    complete = True
-    try:
-        entries = proc_root.iterdir()
-    except OSError as exc:
-        raise ValueError("process telemetry is unavailable") from exc
-    for entry in entries:
-        if len(snapshot) >= max_processes:
-            complete = False
-            break
-        if not entry.name.isdecimal():
-            continue
-        try:
-            raw_stat = (entry / "stat").read_text(encoding="utf-8", errors="replace")[:8192]
-            closing = raw_stat.rfind(")")
-            if closing < 0:
-                complete = False
-                continue
-            fields = raw_stat[closing + 2:].split()
-            if len(fields) < 20:
-                complete = False
-                continue
-            pid = int(entry.name)
-            ppid = int(fields[1])
-            start_ticks = int(fields[19])
-            comm = raw_stat[raw_stat.find("(") + 1:closing][:256]
-            uid = None
-            for line in (entry / "status").read_text(encoding="utf-8", errors="replace")[:8192].splitlines():
-                if line.startswith("Uid:"):
-                    uid = int(line.split()[1])
-                    break
-            try:
-                executable = str((entry / "exe").readlink())[:512]
-            except OSError:
-                executable = ""
-            identity = f"{pid}:{start_ticks}"
-            snapshot[identity] = {
-                "pid": pid, "ppid": ppid, "start_ticks": start_ticks,
-                "process_name": comm, "executable": executable, "uid": uid,
-            }
-        except FileNotFoundError:
-            # A process may exit while /proc is being sampled.
-            continue
-        except (PermissionError, OSError, ValueError, IndexError):
-            complete = False
-            continue
-    by_pid = {item["pid"]: item for item in snapshot.values()}
-    for item in snapshot.values():
-        parent = by_pid.get(item["ppid"])
-        item["parent_name"] = parent["process_name"] if parent else ""
-    snapshot["_scan_complete"] = {"complete": complete}
-    return snapshot
-
 
 def _decode_proc_address(value: str, ipv6: bool) -> tuple[str, int]:
     address_hex, port_hex = value.split(":", 1)
@@ -576,7 +543,7 @@ def main(argv: list[str] | None = None) -> int:
             count = append_hash_chain(args.journal, events)
             args.state.parent.mkdir(parents=True, exist_ok=True)
             write_json_atomic(args.state, current)
-            print(json.dumps({"status": "ok", "mode": "local_file_integrity", "files_observed": len(current), "events_appended": count, "journal": str(args.journal)}))
+            print(json.dumps({"status": "ok", "mode": "local_file_integrity", "files_observed": len([key for key in current if key != "_scan_complete"]), "events_appended": count, "journal": str(args.journal)}))
         elif args.command == "process-scan":
             previous = load_json(args.state)
             current = scan_processes(args.proc_root)
@@ -606,7 +573,7 @@ def main(argv: list[str] | None = None) -> int:
                 "status": "ok", "mode": "firstlight_native_linux_cycle",
                 "auth_events": len(auth_events), "file_events": len(file_changes),
                 "process_events": len(process_changes), "network_events": len(network_changes), "events_appended": count,
-                "files_observed": len(current_files),
+                "files_observed": len([key for key in current_files if key != "_scan_complete"]),
                 "processes_observed": len([key for key in current_processes if key != "_scan_complete"]),
                 "connections_observed": len([key for key in current_network if key != "_scan_complete"]),
                 "journal": str(args.journal),
