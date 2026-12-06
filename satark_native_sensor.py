@@ -44,15 +44,28 @@ def classify_auth_line(line: str) -> str | None:
 
 
 def event_record(source: str, event_type: str, raw: bytes, observed_at: int | None = None) -> dict[str, Any]:
+    excerpt = raw[:MAX_LINE_BYTES].decode("utf-8", "replace").strip()
+    details: dict[str, Any] = {}
+    source_ip = re.search(r"\bfrom\s+((?:[0-9]{1,3}\.){3}[0-9]{1,3}|[0-9a-f:]{3,39})\b", excerpt, re.I)
+    account = (
+        re.search(r"(?:Failed password|Accepted [^ ]+) for (?:invalid user )?([^ ]+)", excerpt, re.I)
+        or re.search(r"Invalid user ([^ ]+)", excerpt, re.I)
+        or re.search(r"sudo:\s*([^ :]+)", excerpt, re.I)
+    )
+    if source_ip:
+        details["source_ip"] = source_ip.group(1)[:64]
+    if account:
+        details["account"] = account.group(1)[:128]
     return {
         "schema": "satark.native-event.v1",
-        "event_id": sha256(source.encode() + b"\0" + raw),
+        "event_id": sha256(source.encode() + b"\\0" + raw),
         "observed_at_unix": int(time.time()) if observed_at is None else int(observed_at),
         "source": source,
         "event_type": event_type,
         "severity": {"auth_failed": "medium", "auth_success": "low", "privilege_use": "medium", "session_change": "low"}.get(event_type, "info"),
         "raw_sha256": sha256(raw),
-        "raw_excerpt": raw[:MAX_LINE_BYTES].decode("utf-8", "replace").strip(),
+        "raw_excerpt": excerpt,
+        "details": details,
         "collector": "satark-native-linux",
         "evidence_class": "observed_local_source",
     }
