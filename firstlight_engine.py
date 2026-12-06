@@ -359,6 +359,13 @@ def investigate_case(case: dict[str, Any], evidence: list[dict[str, Any]]) -> di
         process = str(details.get("process", "")).lower()
         unusual_parent = any(term in parent for term in ("outlook", "winword", "excel", "browser", "email"))
         script_process = any(term in process for term in ("powershell", "wscript", "cscript", "cmd.exe", "bash", "python"))
+        executable = str(details.get("executable", "")).lower()
+        if kind == "process_start" and script_process and executable.startswith(("/tmp/", "/var/tmp/", "/dev/shm/")):
+            add_rule_finding(
+                "Script-capable process launched from a temporary directory",
+                "The native Linux sensor observed a script-capable executable running from a temporary or shared-memory directory. This location is unusual but not proof of malicious execution; validate package provenance, owner and process ancestry.",
+                "high", [evidence_id], "medium",
+            )
         if kind == "process" and (details.get("rule") == "unusual_parent_child" or (unusual_parent and script_process)):
             add_rule_finding(
                 "Unusual process ancestry",
