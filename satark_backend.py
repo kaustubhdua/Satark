@@ -1109,7 +1109,7 @@ def _assert_postgres_runtime_role_is_safe(connection) -> None:
             or bool(ingest_privileges[22])):
         raise HTTPException(
             503,
-            "PostgreSQL Wazuh ingestion role is missing or has unsafe privileges.",
+            "PostgreSQL ingestion role is missing or has unsafe privileges.",
         )
 
 
