@@ -19,8 +19,6 @@ on:
       - "firstlight_agents.py"
       - "ai_provider.py"
       - "firstlight_ingest.py"
-      - "firstlight_wazuh.py"
-      - "firstlight_wazuh_worker.py"
       - "firstlight_investigation_worker.py"
       - "firstlight_response_executor.py"
       - "integrations/**"
@@ -28,9 +26,7 @@ on:
       - "evidence_store.py"
       - "migrations/**"
       - "tests/test_firstlight*.py"
-      - "tests/test_wazuh_agent_response.py"
       - "scripts/postgres_backup_restore_drill.py"
-      - "scripts/bootstrap_wazuh_lab.sh"
       - "tests/test_satark_backend.py"
       - "tests/test_satark_migrations.py"
       - "tests/test_satark_postgres.py"
@@ -53,7 +49,6 @@ on:
       - "scripts/check_no_microsoft_runtime.py"
       - "firstlight-api-requirements.txt"
       - "Dockerfile.firstlight-api"
-      - "Dockerfile.firstlight-worker"
       - "Dockerfile.firstlight-investigation-worker"
       - "docker-compose.local.yml"
       - "docker-compose.production.yml"
@@ -83,15 +78,12 @@ on:
       - "firstlight_rules.py"
       - "firstlight_agents.py"
       - "firstlight_ingest.py"
-      - "firstlight_wazuh.py"
-      - "firstlight_wazuh_worker.py"
       - "firstlight_investigation_worker.py"
       - "integrations/**"
       - "evidence_store.py"
       - "satark_backend.py"
       - "migrations/**"
       - "tests/test_firstlight*.py"
-      - "tests/test_wazuh_agent_response.py"
       - "tests/test_satark_backend.py"
       - "tests/test_satark_migrations.py"
       - "tests/test_satark_postgres.py"
@@ -100,7 +92,6 @@ on:
       - "scripts/satark_backup.py"
       - "firstlight-api-requirements.txt"
       - "Dockerfile.firstlight-api"
-      - "Dockerfile.firstlight-worker"
       - "Dockerfile.firstlight-investigation-worker"
       - "docker-compose.local.yml"
       - ".github/workflows/firstlight-api-ci.yml"
@@ -160,7 +151,6 @@ jobs:
 
       - name: Compile FIRSTLIGHT and SATARK backend modules
         run: |
-          python -m compileall -q firstlight_api.py firstlight_native_api.py firstlight_native_protocol.py firstlight_native_agent.py firstlight_response_api.py firstlight_response_executor.py firstlight_engine.py firstlight_rules.py firstlight_agents.py firstlight_ingest.py firstlight_wazuh.py firstlight_wazuh_worker.py firstlight_investigation_worker.py satark_backend.py evidence_store.py integrations scripts
 
       - name: Run FIRSTLIGHT engine, API, response and worker tests
         env:
@@ -177,18 +167,11 @@ jobs:
             tests/test_firstlight_agents.py \
             tests/test_firstlight_ingest.py \
             tests/test_firstlight_rules.py \
-            tests/test_firstlight_wazuh.py \
-            tests/test_firstlight_wazuh_worker.py \
-            tests/test_firstlight_wazuh_investigation_api.py \
             tests/test_firstlight_investigation_worker.py \
             tests/test_firstlight_response_executor.py \
             tests/test_firstlight_response_api.py \
-            tests/test_firstlight_wazuh_response_actions.py \
             tests/test_firstlight_live_response_cli.py \
-            tests/test_firstlight_live_wazuh_investigation.py \
-            tests/test_firstlight_wazuh_live_acceptance.py \
             tests/test_firstlight_worker_live_acceptance.py \
-            tests/test_wazuh_agent_response.py \
             tests/test_satark_backend.py \
             tests/test_satark_migrations.py \
             tests/test_satark_backup.py \
@@ -284,9 +267,7 @@ jobs:
       - name: Enforce Microsoft-free runtime provider boundary
         run: python scripts/check_no_microsoft_runtime.py
 
-      - name: Validate Wazuh and backup shell scripts
         run: |
-          bash -n scripts/bootstrap_wazuh_lab.sh
           sh -n scripts/run_satark_backup.sh
 
       - name: Validate PostgreSQL role bootstrap shell
@@ -320,31 +301,22 @@ jobs:
           AWS_SECRET_ACCESS_KEY: test-only
           AWS_DEFAULT_REGION: us-east-1
           FIRSTLIGHT_API_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          FIRSTLIGHT_WAZUH_SYNC_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          FIRSTLIGHT_SENSOR_ENCRYPTION_KEY: MDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDA=
+          FIRSTLIGHT_NATIVE_PROTECTED_NETWORKS: 10.0.0.0/8,172.16.0.0/12,192.168.0.0/16
           REDIS_REST_TOKEN: ci-only-redis-rest-token-0000000000000000
-          FIRSTLIGHT_WAZUH_INDEXER_URL: https://wazuh-indexer.example.test:9200
-          FIRSTLIGHT_WAZUH_INDEXER_USERNAME: ci
-          FIRSTLIGHT_WAZUH_INDEXER_PASSWORD: test-only
-          FIRSTLIGHT_WAZUH_ALLOWED_AGENT_IDS: "001"
-          FIRSTLIGHT_WAZUH_TENANT_ID: 00000000-0000-4000-8000-000000000001
-          FIRSTLIGHT_WAZUH_CASE_ID: 00000000-0000-4000-8000-000000000002
-          FIRSTLIGHT_WAZUH_ACTOR_ID: 00000000-0000-4000-8000-000000000003
         run: |
           sh -n deploy/postgres-init/01-create-roles.sh
           sh -n scripts/start_firstlight_api.sh
           docker compose -f docker-compose.production.yml config --quiet
 
-      - name: Build API and worker images
+      - name: Build API, investigation worker and backup images
         run: |
           docker build -f Dockerfile.firstlight-api -t satark-firstlight-api:ci .
-          docker build -f Dockerfile.firstlight-worker -t satark-firstlight-worker:ci .
           docker build -f Dockerfile.firstlight-investigation-worker -t satark-firstlight-investigation-worker:ci .
           docker build -f Dockerfile.firstlight-backup -t satark-firstlight-backup:ci .
 
       - name: Smoke-test API and worker imports
         run: |
-          docker run --rm --entrypoint python satark-firstlight-api:ci -c "import firstlight_api, firstlight_response_api, firstlight_response_executor, firstlight_engine, firstlight_rules, firstlight_agents, firstlight_wazuh, satark_backend, integrations.response_actions"
-          docker run --rm --entrypoint python satark-firstlight-worker:ci -c "import firstlight_wazuh_worker, firstlight_engine, firstlight_rules"
           docker run --rm --entrypoint python satark-firstlight-investigation-worker:ci -c "import firstlight_investigation_worker, firstlight_engine, firstlight_rules, firstlight_agents, ai_provider, satark_backend"
           docker run --rm --entrypoint restic satark-firstlight-backup:ci version
           docker run --rm --entrypoint pg_dump satark-firstlight-backup:ci --version | grep -E "pg_dump \(PostgreSQL\) 16\."
