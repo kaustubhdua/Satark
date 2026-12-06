@@ -17,7 +17,7 @@ from urllib.parse import urlsplit
 from urllib.request import HTTPRedirectHandler, HTTPSHandler, Request, build_opener
 import ssl
 
-from firstlight_native_protocol import MAX_BATCH_EVENTS, create_signed_batch
+from firstlight_native_protocol import MAX_BATCH_EVENTS, MAX_BODY_BYTES, PROTOCOL_VERSION, canonical_json, create_signed_batch
 from satark_native_sensor import _open_regular_nofollow, load_json, verify_hash_chain, write_json_atomic
 
 
@@ -47,7 +47,7 @@ def read_sensor_key(path: Path) -> bytes:
     return key
 
 
-def pending_events(journal: Path, checkpoint: Path, limit: int = MAX_BATCH_EVENTS):
+def pending_events(journal: Path, checkpoint: Path, limit: int = MAX_BATCH_EVENTS, agent_id: str = "sensor"):
     valid, count = verify_hash_chain(journal)
     if not valid:
         raise ValueError("sensor journal hash chain is invalid")
@@ -73,6 +73,12 @@ def pending_events(journal: Path, checkpoint: Path, limit: int = MAX_BATCH_EVENT
             if chain_hash == cursor:
                 continue
             if len(events) >= limit:
+                break
+            candidate = events + [item]
+            encoded = canonical_json({"protocol": PROTOCOL_VERSION, "agent_id": agent_id, "events": candidate})
+            if len(encoded) > MAX_BODY_BYTES:
+                if not events:
+                    raise ValueError("one journal event exceeds the native sensor request size limit")
                 break
             events.append(item)
             last_hash = chain_hash
@@ -124,7 +130,7 @@ def main(argv: list[str] | None = None) -> int:
         parser.error(f"--limit must be between 1 and {MAX_BATCH_EVENTS}")
     try:
         key = read_sensor_key(args.key_file)
-        events, last_hash, journal_count = pending_events(args.journal, args.checkpoint, args.limit)
+        events, last_hash, journal_count = pending_events(args.journal, args.checkpoint, args.limit, args.agent_id)
         if not events:
             print(json.dumps({"status": "idle", "pending": 0, "journal_records": journal_count}))
             return 0
