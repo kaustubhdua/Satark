@@ -1,6 +1,6 @@
 # SATARK / FIRSTLIGHT isolated lab validation
 
-**Current architecture:** self-hosted FastAPI + PostgreSQL + private evidence storage, Next.js UI, persistent workers and optional Wazuh 4.14.x integration. The Android File Guard remains offline. This runbook supersedes older Supabase-specific lab instructions in this file's history; do not provision or modify an unrelated Supabase project for SATARK.
+**Current architecture:** self-hosted FastAPI + PostgreSQL + private evidence storage, Next.js UI, persistent investigation workers and first-party Linux sensors. The Android File Guard remains offline. This runbook supersedes older Supabase-specific lab instructions in this file's history; do not provision or modify an unrelated Supabase project for SATARK.
 
 This runbook does not claim that a live lab or provider integration has passed. Run only in dedicated non-production environments.
 
@@ -24,14 +24,15 @@ Record repository, exact candidate SHA, UTC timestamps, environment, workflow UR
 
 Mocks and local PostgreSQL tests do not replace this live test. A missing provider or test account is BLOCKED, not PASS.
 
-## P2 — Wazuh telemetry round trip
+## P2 — Native Linux sensor round trip
 
-1. Bootstrap a private Wazuh 4.14.x lab using `scripts/bootstrap_wazuh_lab.sh`.
-2. Enroll authorized disposable Linux and Windows endpoints where supported. Record agent IDs privately.
-3. Generate harmless synthetic test events; verify actual Indexer arrival, timestamps, source provenance and normalized evidence.
-4. Replay overlapping batches and delayed events; restart the worker and verify checkpoint continuity, duplicate suppression and bounded retry.
-5. Run `scripts/accept_firstlight_wazuh_live.py` for read-only live investigation evidence and `scripts/accept_firstlight_worker_live.py` only with its explicit test-case write authorization.
-6. Verify cross-tenant reads fail and telemetry staleness is reported as unknown/unhealthy, not zero alerts.
+1. Enroll a disposable Linux endpoint in a test tenant/case and install the first-party sensor using docs/NATIVE_ENDPOINT_SENSOR.md.
+2. Verify incremental auth-log collection, process snapshots, active outbound TCP/UDP metadata and file-integrity events.
+3. Verify the hash-chained local journal, signed HTTPS upload, persistent nonce replay rejection, deduplication and checkpoint behavior across restarts.
+4. Rotate and revoke the sensor key. Confirm the old key fails and revoked sensors cannot upload or poll for commands.
+5. Use two tenants to prove sensor/case binding and RLS isolation.
+6. Only after telemetry passes, enable the response preview in an isolated lab and test the fixed nftables block, protected-network rejection, five-minute expiry, lost-ack behavior and independent verification.
+
 
 ## P3 — guarded endpoint response
 
