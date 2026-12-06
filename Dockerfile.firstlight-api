@@ -17,6 +17,8 @@ COPY firstlight_response_api.py ./firstlight_response_api.py
 COPY integrations ./integrations
 COPY ai_provider.py ./ai_provider.py
 COPY firstlight_api.py ./firstlight_api.py
+COPY firstlight_native_api.py ./firstlight_native_api.py
+COPY firstlight_native_protocol.py ./firstlight_native_protocol.py
 COPY satark_backend.py ./satark_backend.py
 COPY evidence_store.py ./evidence_store.py
 COPY alembic.ini ./alembic.ini
