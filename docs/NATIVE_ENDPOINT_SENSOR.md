@@ -87,7 +87,7 @@ https://YOUR_FIRSTLIGHT_HOST/api/firstlight/native-sensors/events
 Upload the journal:
 
 ```bash
-python firstlight_native_agent.py \
+python firstlight_native_agent.py upload \
   --url https://YOUR_FIRSTLIGHT_HOST/api/firstlight/native-sensors/events \
   --agent-id linux-prod-01 \
   --key-file ./secrets/sensor.key \
