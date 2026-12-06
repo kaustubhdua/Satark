@@ -12,6 +12,7 @@ from satark_native_sensor import (
     main,
     MAX_STATE_BYTES,
     parse_auth_log,
+    parse_auth_log_incremental,
     process_events,
     scan_files,
     scan_processes,
@@ -76,6 +77,31 @@ class NativeSensorTests(unittest.TestCase):
                 event["event_type"] == "process_end"
                 for event in process_events(current, incomplete)
             ))
+
+    def test_incremental_auth_log_cursor_avoids_duplicate_reads_and_keeps_partial_lines(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            log = root / "auth.log"
+            state = root / "auth-state.json"
+            log.write_text(
+                "Failed password for alice from 192.0.2.10 port 22 ssh2\\n"
+                "Accepted publickey for bob from 192.0.2.11 port 22 ssh2\\n"
+                "Failed password for partial",
+                encoding="utf-8",
+            )
+            first, cursor = parse_auth_log_incremental(log, state)
+            self.assertEqual([item["event_type"] for item in first], ["auth_failed", "auth_success"])
+            self.assertEqual(cursor["offset"], log.stat().st_size - len("Failed password for partial"))
+            write_json_atomic(state, cursor)
+            second, unchanged = parse_auth_log_incremental(log, state)
+            self.assertEqual(second, [])
+            self.assertEqual(unchanged, cursor)
+            with log.open("a", encoding="utf-8") as handle:
+                handle.write(" from 192.0.2.12 port 22 ssh2\\n")
+            third, next_cursor = parse_auth_log_incremental(log, state)
+            self.assertEqual(len(third), 1)
+            self.assertEqual(third[0]["event_type"], "auth_failed")
+            self.assertGreater(next_cursor["offset"], cursor["offset"])
 
     def test_file_integrity_detects_add_modify_and_missing(self):
         with tempfile.TemporaryDirectory() as td:
