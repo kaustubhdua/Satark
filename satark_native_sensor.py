@@ -174,6 +174,87 @@ def integrity_events(previous: dict[str, Any], current: dict[str, Any], observed
     return events
 
 
+def scan_processes(proc_root: Path = Path("/proc"), max_processes: int = 4096) -> dict[str, dict[str, Any]]:
+    """Take a bounded Linux /proc process snapshot without reading command lines."""
+    if not 1 <= max_processes <= 16384:
+        raise ValueError("max_processes must be between 1 and 16384")
+    snapshot: dict[str, dict[str, Any]] = {}
+    try:
+        entries = proc_root.iterdir()
+    except OSError as exc:
+        raise ValueError("process telemetry is unavailable") from exc
+    for entry in entries:
+        if len(snapshot) >= max_processes:
+            break
+        if not entry.name.isdecimal():
+            continue
+        try:
+            raw_stat = (entry / "stat").read_text(encoding="utf-8", errors="replace")[:8192]
+            closing = raw_stat.rfind(")")
+            if closing < 0:
+                continue
+            fields = raw_stat[closing + 2:].split()
+            if len(fields) < 20:
+                continue
+            pid = int(entry.name)
+            ppid = int(fields[1])
+            start_ticks = int(fields[19])
+            comm = raw_stat[raw_stat.find("(") + 1:closing][:256]
+            uid = None
+            for line in (entry / "status").read_text(encoding="utf-8", errors="replace")[:8192].splitlines():
+                if line.startswith("Uid:"):
+                    uid = int(line.split()[1])
+                    break
+            try:
+                executable = str((entry / "exe").readlink())[:512]
+            except OSError:
+                executable = ""
+            identity = f"{pid}:{start_ticks}"
+            snapshot[identity] = {
+                "pid": pid, "ppid": ppid, "start_ticks": start_ticks,
+                "process_name": comm, "executable": executable, "uid": uid,
+            }
+        except (OSError, ValueError, IndexError):
+            # Processes can exit or change while /proc is being sampled.
+            continue
+    by_pid = {item["pid"]: item for item in snapshot.values()}
+    for item in snapshot.values():
+        parent = by_pid.get(item["ppid"])
+        item["parent_name"] = parent["process_name"] if parent else ""
+    return snapshot
+
+
+def process_events(previous: dict[str, Any], current: dict[str, Any],
+                   observed_at: int | None = None) -> list[dict[str, Any]]:
+    """Emit process start/end observations; the first scan establishes a baseline."""
+    if not previous:
+        return []
+    events: list[dict[str, Any]] = []
+    for identity in sorted(set(current) - set(previous)):
+        item = current[identity]
+        raw = json.dumps(item, sort_keys=True, separators=(",", ":")).encode()
+        event = event_record("process:" + identity, "process_start", raw, observed_at)
+        event["details"] = {
+            "pid": item["pid"], "ppid": item["ppid"], "process": item["process_name"],
+            "parent": item["parent_name"], "executable": item["executable"], "uid": item["uid"],
+        }
+        executable = item["executable"].lower()
+        event["severity"] = "medium" if executable.startswith(("/tmp/", "/var/tmp/", "/dev/shm/")) else "low"
+        events.append(event)
+    for identity in sorted(set(previous) - set(current)):
+        item = previous[identity]
+        raw = json.dumps(item, sort_keys=True, separators=(",", ":")).encode()
+        event = event_record("process:" + identity, "process_end", raw, observed_at)
+        event["details"] = {
+            "pid": item.get("pid"), "ppid": item.get("ppid"),
+            "process": item.get("process_name", ""), "executable": item.get("executable", ""),
+            "uid": item.get("uid"),
+        }
+        event["severity"] = "info"
+        events.append(event)
+    return events
+
+
 def append_hash_chain(journal: Path, events: list[dict[str, Any]]) -> int:
     """Append JSONL events with a verifiable previous-hash chain and fsync."""
     journal.parent.mkdir(parents=True, exist_ok=True)
@@ -312,6 +393,10 @@ def main(argv: list[str] | None = None) -> int:
     fim.add_argument("--paths", nargs="+", type=Path, required=True)
     fim.add_argument("--state", type=Path, required=True)
     fim.add_argument("--journal", type=Path, required=True)
+    proc = sub.add_parser("process-scan", help="snapshot Linux process starts and exits without command lines")
+    proc.add_argument("--proc-root", type=Path, default=Path("/proc"))
+    proc.add_argument("--state", type=Path, required=True)
+    proc.add_argument("--journal", type=Path, required=True)
     verify = sub.add_parser("verify-journal", help="verify the local hash chain")
     verify.add_argument("--journal", type=Path, required=True)
     args = parser.parse_args(argv)
@@ -328,6 +413,14 @@ def main(argv: list[str] | None = None) -> int:
             args.state.parent.mkdir(parents=True, exist_ok=True)
             write_json_atomic(args.state, current)
             print(json.dumps({"status": "ok", "mode": "local_file_integrity", "files_observed": len(current), "events_appended": count, "journal": str(args.journal)}))
+        elif args.command == "process-scan":
+            previous = load_json(args.state)
+            current = scan_processes(args.proc_root)
+            events = process_events(previous, current)
+            count = append_hash_chain(args.journal, events)
+            args.state.parent.mkdir(parents=True, exist_ok=True)
+            write_json_atomic(args.state, current)
+            print(json.dumps({"status": "ok", "mode": "linux_process_snapshot", "processes_observed": len(current), "events_appended": count, "journal": str(args.journal)}))
         else:
             ok, count = verify_hash_chain(args.journal)
             print(json.dumps({"status": "ok" if ok else "failed", "records_verified": count}))
