@@ -8,7 +8,6 @@ services:
       SATARK_RUNTIME_DB_PASSWORD: ${SATARK_RUNTIME_DB_PASSWORD:?Set a strong runtime DB password}
       SATARK_BACKUP_DB_PASSWORD: ${SATARK_BACKUP_DB_PASSWORD:?Set a separate backup DB password}
       SATARK_WORKER_DB_PASSWORD: ${SATARK_WORKER_DB_PASSWORD:?Set a separate worker DB password}
-      SATARK_INGEST_DB_PASSWORD: ${SATARK_INGEST_DB_PASSWORD:?Set a separate ingestion-worker DB password}
     volumes:
       - postgres_data:/var/lib/postgresql/data
       - ./deploy/postgres-init:/docker-entrypoint-initdb.d:ro
@@ -33,7 +32,6 @@ services:
       SATARK_DATABASE_URL: ${SATARK_DATABASE_URL:?Set a URL using postgresql+psycopg and the private runtime DB password}
       SATARK_MIGRATION_DATABASE_URL: ${SATARK_MIGRATION_DATABASE_URL:?Set the privileged startup migration URL}
       SATARK_WORKER_DB_PASSWORD: ${SATARK_WORKER_DB_PASSWORD:?Set a separate investigation worker DB password}
-      SATARK_INGEST_DB_PASSWORD: ${SATARK_INGEST_DB_PASSWORD:?Set a separate ingestion-worker DB password}
       SATARK_EVIDENCE_DIR: /data/evidence
       SATARK_EVIDENCE_BACKEND: ${SATARK_EVIDENCE_BACKEND:-filesystem}
       SATARK_S3_BUCKET: ${SATARK_S3_BUCKET:-}
