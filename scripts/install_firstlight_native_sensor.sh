@@ -29,9 +29,7 @@ install -o root -g root -m 0755 "$SOURCE_DIR/satark_native_sensor.py" /opt/satar
 install -o root -g root -m 0755 "$SOURCE_DIR/firstlight_native_agent.py" /opt/satark-firstlight/
 install -o root -g root -m 0644 "$SOURCE_DIR/firstlight_native_protocol.py" /opt/satark-firstlight/
 install -o root -g root -m 0755 "$SOURCE_DIR/scripts/satark_firstlight_response.py" /usr/local/sbin/satark-firstlight-response
-printf '%s\n' 'satark-sensor ALL=(root) NOPASSWD: /usr/local/sbin/satark-firstlight-response' > /etc/sudoers.d/satark-firstlight-response
-chmod 0440 /etc/sudoers.d/satark-firstlight-response
-if command -v visudo >/dev/null 2>&1; then visudo -cf /etc/sudoers.d/satark-firstlight-response >/dev/null; fi
+rm -f /etc/sudoers.d/satark-firstlight-response
 python3 -m venv /opt/satark-firstlight/venv
 
 for unit in satark-firstlight-collect.service satark-firstlight-collect.timer satark-firstlight-upload.service satark-firstlight-upload.timer satark-firstlight-response.service satark-firstlight-response.timer; do
