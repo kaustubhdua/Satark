@@ -61,6 +61,7 @@ class NativeSensorTests(unittest.TestCase):
             (item / "exe").symlink_to("/usr/bin/bash")
             current = scan_processes(proc)
             self.assertIn("101:12345", current)
+            self.assertEqual(current["101:12345"]["uid"], 1000)
             self.assertEqual(process_events({}, current), [])
             previous = {
                 "99:999": {"pid": 99, "ppid": 1, "process_name": "old", "executable": "/usr/bin/old", "uid": 1000},
@@ -70,6 +71,11 @@ class NativeSensorTests(unittest.TestCase):
             self.assertEqual([event["event_type"] for event in events], ["process_start", "process_end"])
             self.assertNotEqual(events[0]["event_id"], events[1]["event_id"])
             self.assertEqual(events[0]["details"]["process"], "bash")
+            incomplete = {"_scan_complete": {"complete": False}}
+            self.assertFalse(any(
+                event["event_type"] == "process_end"
+                for event in process_events(current, incomplete)
+            ))
 
     def test_file_integrity_detects_add_modify_and_missing(self):
         with tempfile.TemporaryDirectory() as td:
