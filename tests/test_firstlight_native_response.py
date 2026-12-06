@@ -2,7 +2,10 @@ from __future__ import annotations
 
 import ipaddress
 import os
+import stat
 import tempfile
+from types import SimpleNamespace
+from unittest.mock import patch
 import unittest
 from pathlib import Path
 
@@ -37,16 +40,20 @@ class NativeResponseSafetyTests(unittest.TestCase):
                 load_protected_networks(str(path))
             path.write_text("# no networks configured\\n", encoding="utf-8")
             os.chmod(path, 0o600)
-            with self.assertRaisesRegex(RuntimeError, "at least one"):
-                load_protected_networks(str(path))
+            fake_stat = SimpleNamespace(st_mode=stat.S_IFREG | 0o600, st_uid=0, st_size=path.stat().st_size)
+            with patch("scripts.satark_firstlight_response.os.fstat", return_value=fake_stat):
+                with self.assertRaisesRegex(RuntimeError, "at least one"):
+                    load_protected_networks(str(path))
 
     def test_invalid_protected_network_entry_fails_closed(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "protected-networks.txt"
             path.write_text("not-a-cidr\\n", encoding="utf-8")
             os.chmod(path, 0o600)
-            with self.assertRaisesRegex(RuntimeError, "invalid CIDR"):
-                load_protected_networks(str(path))
+            fake_stat = SimpleNamespace(st_mode=stat.S_IFREG | 0o600, st_uid=0, st_size=path.stat().st_size)
+            with patch("scripts.satark_firstlight_response.os.fstat", return_value=fake_stat):
+                with self.assertRaisesRegex(RuntimeError, "invalid CIDR"):
+                    load_protected_networks(str(path))
 
 
 if __name__ == "__main__":
