@@ -122,6 +122,29 @@ class FirstlightEngineTests(unittest.TestCase):
         )
         self.assertEqual(finding["evidence_ids"], ["NATIVE-PROC-001"])
 
+    def test_native_sensor_flags_public_connection_to_common_remote_control_port(self):
+        event = {
+            "event_id": "NATIVE-NET-001",
+            "timestamp": "2026-10-10T09:15:00Z",
+            "source": "FIRSTLIGHT Native Sensor",
+            "kind": "network_connection",
+            "summary": "Outbound socket observed",
+            "details": {
+                "provider": "firstlight-native-sensor",
+                "details": {
+                    "protocol": "tcp", "remote_ip": "8.8.8.8",
+                    "remote_port": 4444, "state": "ESTABLISHED",
+                },
+            },
+        }
+        result = investigate_case(self.case, [seal_evidence(event)])
+        finding = next(
+            item for item in result["findings"]
+            if item["title"] == "Outbound connection to a commonly abused service port"
+        )
+        self.assertEqual(finding["severity"], "medium")
+        self.assertEqual(finding["evidence_ids"], ["NATIVE-NET-001"])
+
     def test_timeline_sorts_by_instant_across_timezones(self):
         events = [dict(event) for event in self.events]
         events[0]["timestamp"] = "2026-10-10T09:00:00+02:00"
