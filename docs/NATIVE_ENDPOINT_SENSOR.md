@@ -110,7 +110,25 @@ The server response reports received, persisted and duplicate counts. A duplicat
 - HMAC proves possession of the enrolled key, not endpoint integrity. A compromised host or stolen key can emit fabricated events.
 - The local hash chain detects ordinary modification, but a privileged attacker who can rewrite the entire journal can recompute it. External anchoring is needed for stronger tamper evidence.
 - Process telemetry is a periodic `/proc` snapshot. It can miss short-lived processes between scans and is not an audit stream. Process-exit events are emitted only when both the previous and current snapshots were complete; permission-limited or truncated scans suppress exit inference. It records PID, parent PID, process name, executable path, UID and start ticks; it deliberately does not collect command-line arguments or environment variables. Network collection records active TCP/UDP local and remote address/port, socket state and UID from `/proc/net`; it does not capture packets, DNS queries, payloads or complete network flows.\n- The current collector is pull-based and Linux-focused. It does not provide kernel audit/eBPF, Windows Sysmon, macOS Endpoint Security, complete process/network telemetry, remote configuration management, sensor self-protection, or automated response.
-- No response action is triggered by sensor events. Findings are triage leads and require analyst validation.
+- No response action is triggered by telemetry or detection output. A separately approved operator workflow can queue one fixed temporary public-IP block to an enrolled Linux sensor; the endpoint agent never accepts arbitrary commands or shell text. The action is disabled by default, expires after five minutes, and requires distinct requester, approver and executor identities plus independent operator verification.
+
+## Guarded native response (limited preview)
+
+The first-party response path currently supports only one operation: temporarily block a globally routable IPv4 or IPv6 address on an enrolled Linux endpoint using a dedicated nftables table. The block expires automatically after five minutes. There is no arbitrary command execution, account disabling, process killing, host isolation, Windows response or macOS response.
+
+Before enabling it, configure `FIRSTLIGHT_NATIVE_PROTECTED_NETWORKS` with every management, API, VPN and protected infrastructure CIDR. Keep `SATARK_ENABLE_LIVE_RESPONSE=false` until this configuration and the lab acceptance are complete. The API refuses targets inside those protected networks and refuses non-global addresses.
+
+The installer adds a root-owned fixed helper and a sudoers rule allowing the unprivileged `satark-sensor` account to invoke only that helper. The helper accepts only `block-ip --address`, validates the address again, and uses fixed nftables operations with a hard-coded five-minute timeout. It does not invoke a shell or accept user-supplied nftables expressions.
+
+Response workflow:
+1. An analyst requests `native.block_ip` against an exact enrolled sensor and address.
+2. A different workspace owner/responder approves it.
+3. A third operator executes it with exact confirmation: `CONFIRM BLOCK_IP SENSOR_UUID IP_ADDRESS`.
+4. The command is queued for that sensor and delivered once over the mutually authenticated signed channel.
+5. The endpoint records an at-most-once receipt before running the fixed helper and returns a signed result.
+6. A separate operator independently inspects endpoint firewall state and records verification. A sensor acknowledgement alone is not independent proof.
+
+Enable the response timer only after the enrollment, HTTPS upload, sensor-key protection, nftables behavior and protected-network exclusions have been tested on a disposable Linux endpoint. The response poll timer runs every 30 seconds. A command delivered but not acknowledged is never automatically replayed; inspect endpoint state and reconcile the approval manually.
 
 ## Acceptance evidence
 
