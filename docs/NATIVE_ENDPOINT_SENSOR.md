@@ -50,6 +50,32 @@ The response contains a UUID sensor ID and a 256-bit hex key exactly once. Store
 
 List enrolled sensors with `GET /api/firstlight/native-sensors/enrollments?tenant_id=TENANT_UUID`. Rotate a key with `POST /api/firstlight/native-sensors/enrollments/SENSOR_UUID/rotate`; the returned key is shown once and the previous key becomes invalid immediately. Revoke a sensor with `POST /api/firstlight/native-sensors/enrollments/SENSOR_UUID/revoke`. These actions are workspace-authenticated and audited. Sensor identities, nonces and events are tenant-scoped by PostgreSQL row-level security.
 
+## Automated Linux deployment
+
+The repository includes a systemd-based deployment for scheduled collection and upload. On a supported Linux host, copy/clone the repository to the endpoint and run the installer as root:
+
+```bash
+sudo scripts/install_firstlight_native_sensor.sh "$PWD"
+```
+
+The installer creates a dedicated unprivileged `satark-sensor` account, private state directory, Python virtual environment, and hardened systemd units. It does not enroll the endpoint or install credentials. Configure:
+
+- `/etc/satark-firstlight/agent.env`: HTTPS API URL and the UUID returned by enrollment
+- `/etc/satark-firstlight/sensor.key`: the one-time 64-character hex key, owned by root and mode `0600`
+
+The uploader service reads the key using systemd's credential mechanism. Enable the timers after configuration:
+
+```bash
+sudo systemctl daemon-reload
+sudo systemctl enable --now satark-firstlight-collect.timer satark-firstlight-upload.timer
+systemctl list-timers 'satark-firstlight-*'
+journalctl -u satark-firstlight-collect.service -u satark-firstlight-upload.service
+```
+
+The collection timer runs every 60 seconds; the uploader independently retries every 60 seconds. The collector uses an incremental auth-log cursor and handles inode changes/truncation. If it falls more than the bounded 2 MiB backlog behind, it emits a `sensor_health` coverage-gap event. Edit the collection unit's auth-log path for distributions that use `/var/log/secure`. The unit's `SupplementaryGroups=adm` may need to be changed to the local log-reader group (commonly `systemd-journal` or `adm`).
+
+Do not run both manual collection and the timer against the same state/journal directory concurrently. The local journal is a single-writer append log; a future multi-process collector lock is required before parallel collectors are supported.
+
 ## Upload and durable checkpoint
 
 The endpoint URL must be the HTTPS API route:
@@ -88,7 +114,7 @@ The server response reports received, persisted and duplicate counts. A duplicat
 
 ## Acceptance evidence
 
-The CI suite covers protocol validation, signature tampering, key separation, timestamp expiry, malformed batches, local journal integrity and bounded collection. These are software tests, not proof of real endpoint deployment.
+The CI suite covers protocol validation, signature tampering, key separation, timestamp expiry, malformed batches, local journal integrity, incremental authentication-log cursor behavior, process snapshots, and bounded file collection. These are software tests, not proof of real endpoint deployment.
 
 A separate live acceptance run must use an authorized disposable Linux endpoint and a non-production FIRSTLIGHT case. Record the exact API commit, sensor version, OS/kernel, enrolled sensor ID (not its key), TLS verification, generated event types, persisted evidence IDs and digests, duplicate replay result, journal restart/retry behavior, cross-tenant rejection, and case investigation result. Redact all secrets and personal data.
 
