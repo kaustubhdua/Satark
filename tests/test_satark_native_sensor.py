@@ -141,6 +141,19 @@ class NativeSensorTests(unittest.TestCase):
             self.assertTrue(events)
             self.assertTrue(all(e["event_type"] == "file_missing" for e in events))
 
+    def test_incomplete_file_scan_never_infers_mass_deletion(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            tracked = root / "config"
+            tracked.mkdir()
+            item = tracked / "service.conf"
+            item.write_text("present", encoding="utf-8")
+            previous = scan_files([tracked])
+            incomplete = scan_files([root / "missing-mount"])
+            self.assertFalse(incomplete["_scan_complete"]["complete"])
+            events = integrity_events(previous, incomplete, observed_at=101)
+            self.assertFalse(any(event["event_type"] == "file_missing" for event in events))
+
     def test_hash_chain_detects_tampering(self):
         with tempfile.TemporaryDirectory() as td:
             journal = Path(td) / "events.jsonl"
