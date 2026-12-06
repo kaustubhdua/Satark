@@ -62,7 +62,10 @@ class NativeSensorTests(unittest.TestCase):
             current = scan_processes(proc)
             self.assertIn("101:12345", current)
             self.assertEqual(process_events({}, current), [])
-            previous = {"99:999": {"pid": 99, "ppid": 1, "process_name": "old", "executable": "/usr/bin/old", "uid": 1000}}
+            previous = {
+                "99:999": {"pid": 99, "ppid": 1, "process_name": "old", "executable": "/usr/bin/old", "uid": 1000},
+                "_scan_complete": {"complete": True},
+            }
             events = process_events(previous, current, observed_at=100)
             self.assertEqual([event["event_type"] for event in events], ["process_start", "process_end"])
             self.assertNotEqual(events[0]["event_id"], events[1]["event_id"])
