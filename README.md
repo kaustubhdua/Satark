@@ -6,7 +6,7 @@
 
 **Detect, investigate and respond with open-source tooling and self-hosted infrastructure.**
 
-SATARK is an independent cybersecurity project with two complementary products: an Android-first, offline static file-inspection application and FIRSTLIGHT, a self-hosted incident investigation and response workspace. Its Python detection and investigation modules are designed to work without paid hosted AI or Microsoft Defender. FIRSTLIGHT now includes an early first-party Linux sensor and signed ingestion path. A legacy Wazuh adapter remains in this candidate for compatibility; it is not the native platform and is not required by Android File Guard.
+SATARK is an independent cybersecurity project with two complementary products: an Android-first, offline static file-inspection application and FIRSTLIGHT, a self-hosted incident investigation and response workspace. Its Python detection and investigation modules are designed to work without paid hosted AI or Microsoft Defender. FIRSTLIGHT now includes an early first-party Linux authentication, process-snapshot and file-integrity sensor with signed ingestion path. A legacy Wazuh adapter remains in this candidate for compatibility; it is not the native platform and is not required by Android File Guard.
 
 **No Microsoft Defender dependency. No mandatory hosted AI API keys. Android file scanning remains offline and private. FIRSTLIGHT can run self-hosted with PostgreSQL or local SQLite.**
 
@@ -49,7 +49,7 @@ a port of the Python one and is checked against it with a shared golden fixture.
 ### Architecture and operational boundaries
 
 - **No Microsoft Defender integration is required.** FIRSTLIGHT's first-party native sensor path is being built independently. The Wazuh connector and response adapter are retained temporarily and must not be described as native SATARK functionality.
-- **Native telemetry is an early, limited capability.** The Linux sensor reads configured auth logs and file-integrity paths, signs batches with per-sensor HMAC keys, and persists events to a mapped case. It is not kernel-level EDR and has no native remote-response capability. See [Native Sensor](docs/NATIVE_ENDPOINT_SENSOR.md) for setup and acceptance limits.
+- **Native telemetry is an early, limited capability.** The Linux sensor reads configured auth logs, bounded /proc process snapshots and file-integrity paths, signs batches with per-sensor HMAC keys, and persists events to a mapped case. It is not kernel-level EDR and has no native remote-response capability. See [Native Sensor](docs/NATIVE_ENDPOINT_SENSOR.md) for setup and acceptance limits.
 - **FIRSTLIGHT response is disabled by default.** Live response requires an explicitly configured private Wazuh Manager API, approved fixed actions, agent allowlists, distinct approver/executor identities, exact target confirmation and an independently recorded verification step. AI cannot trigger response actions.
 - **The mobile scanner is deliberately offline.** It scans files explicitly shared, selected or made available through Android's Storage Access Framework. It does not silently read WhatsApp/Telegram private databases or chat messages.
 - **Self-hosting is the production path for the API and evidence store.** The production Compose stack expects real secrets, a persistent data volume, TLS, SMTP, external backup retention and a verified restore drill.
