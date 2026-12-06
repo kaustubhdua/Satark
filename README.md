@@ -57,12 +57,9 @@ a port of the Python one and is checked against it with a shared golden fixture.
 
 ### FIRSTLIGHT documentation
 
-- [FIRSTLIGHT overview and local setup](docs/FIRSTLIGHT.md)
-- [First-party native sensor and signed ingestion](docs/NATIVE_ENDPOINT_SENSOR.md)\n- [Legacy Wazuh integration and ingestion (migration-only)](docs/FIRSTLIGHT_WAZUH_INTEGRATION.md)
-- [Wazuh API acceptance](docs/FIRSTLIGHT_WAZUH_API.md)
-- [Live response safety controls](docs/FIRSTLIGHT_LIVE_RESPONSE.md)
-- [Response approval executor design](docs/FIRSTLIGHT_RESPONSE_EXECUTOR.md)
-- [Project completion plan and acceptance gates](docs/PROJECT_COMPLETION_PLAN.md)
+- [FIRSTLIGHT overview and product limitations](docs/FIRSTLIGHT.md)
+- [First-party native Linux sensor, enrollment, signed ingestion and response](docs/NATIVE_ENDPOINT_SENSOR.md)
+- [FIRSTLIGHT implementation and acceptance status](docs/FIRSTLIGHT_IMPLEMENTATION_STATUS.md)
 - [Exact-commit release gate](release-gate/EXACT_SHA.md)
 
 ### Self-hosted deployment
