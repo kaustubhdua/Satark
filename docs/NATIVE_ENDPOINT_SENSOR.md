@@ -1,69 +1,64 @@
-# FIRSTLIGHT Native Sensor — first-party telemetry path
+# FIRSTLIGHT native Linux sensor
 
-FIRSTLIGHT now has an independently authored native sensor protocol and ingestion API. This path does not embed, link, or copy Wazuh code. It uses standard Python libraries, HTTPS, per-sensor HMAC authentication, the existing SATARK private evidence store, tenant membership checks, and the FIRSTLIGHT investigation engine.
+FIRSTLIGHT now uses a SATARK-owned Linux sensor, enrollment registry, signed ingestion API and narrowly scoped response agent. The endpoint path is independently implemented and has no external endpoint-platform runtime dependency.
 
-This is an initial Linux-focused telemetry path, not a feature-equivalent replacement for a full EDR/SIEM. Do not market it as kernel-level monitoring, universal endpoint visibility, or automated response.
+**Product boundary:** FIRSTLIGHT is an evidence-first investigation workspace with limited Linux telemetry. It is not a full EDR/SIEM replacement and must not be marketed as kernel-level monitoring or universal endpoint visibility.
 
 ## Architecture
 
-1. **Collection:** `satark_native_sensor.py` reads explicitly selected Linux authentication logs, snapshots bounded `/proc` process metadata, records active outbound TCP/UDP socket metadata from `/proc/net`, and scans explicitly selected file paths. File-integrity collection records metadata and SHA-256 hashes; it does not upload file contents. Process snapshots do not read command lines.
-2. **Local journal:** events are written to a private JSONL journal with a SHA-256 hash chain. The journal is the offline buffer.
-3. **Authentication:** `firstlight_native_agent.py` signs each exact canonical JSON batch with an individual per-sensor HMAC-SHA256 key. The request includes a timestamp and random nonce and is sent only over HTTPS.
-4. **Server authorization:** the API resolves the sensor ID through the private `FIRSTLIGHT_NATIVE_SENSOR_KEYS` registry. The sensor cannot choose its tenant, case, or actor in the request body.
-5. **Persistence:** the API validates event schema, timestamps, size and HMAC, checks the configured actor's workspace membership and case, stores each canonical event as a private evidence object, deduplicates by SHA-256, and appends a tenant audit event.
-6. **Investigation:** the existing FIRSTLIGHT case investigation worker analyzes persisted events using deterministic rules. Sensor events are evidence, not a verdict.
-
-## Local collection
-
-Use Python 3.12+ on an authorized Linux endpoint. Choose paths appropriate to the distribution and the monitoring policy.
-
-```bash
-python satark_native_sensor.py auth-log --path /var/log/auth.log --journal ./state/native-events.jsonl
-python satark_native_sensor.py file-scan --paths /etc/ssh /etc/sudoers.d --state ./state/file-manifest.json --journal ./state/native-events.jsonl
-python satark_native_sensor.py verify-journal --journal ./state/native-events.jsonl
-python -m unittest -v tests.test_satark_native_sensor
-```
-
-Some distributions use `/var/log/secure`. The collector skips symlinks and non-regular files, caps log input at 2 MiB, caps individual file reads at 16 MiB, and limits a scan to 5,000 files. Run with least privilege and only against paths the operator is authorized to inspect.
+1. **Collection:** `satark_native_sensor.py` reads a configured Linux authentication log, captures bounded `/proc` process snapshots, records active TCP/UDP socket metadata from `/proc/net`, and scans explicitly selected file paths. File-integrity collection stores metadata and SHA-256 hashes, not file contents.
+2. **Local journal:** observations are appended to a private JSONL journal with a SHA-256 hash chain. The journal buffers events while offline.
+3. **Enrollment and keys:** an authenticated workspace owner or analyst enrolls a sensor against one tenant and case. FIRSTLIGHT generates a UUID and a random 256-bit key, returns the key once, and stores only a Fernet-encrypted key plus its fingerprint. `FIRSTLIGHT_SENSOR_ENCRYPTION_KEY` must be a stable Fernet key shared by all API replicas.
+4. **Authentication:** `firstlight_native_agent.py` signs exact request bytes with HMAC-SHA256, a timestamp and a random nonce. The API rejects HTTP, redirects, stale timestamps, reused nonces, malformed batches and oversized bodies.
+5. **Authorization and persistence:** the API maps the sensor ID to its server-side tenant, case and actor. Clients cannot choose their persistence scope. Membership and case access are rechecked; source events are stored as private evidence objects and audited.
+6. **Investigation:** FIRSTLIGHT's deterministic investigation engine evaluates persisted events. Sensor observations are evidence, not an automatic verdict.
+7. **Response:** a separately approved operator may queue one fixed five-minute nftables IP block for a specific enrolled Linux sensor. The endpoint validates the signed command, records an at-most-once receipt, checks its own root-owned protected-network exclusion file, and invokes a fixed helper. No arbitrary command or shell text is accepted.
 
 ## Enroll a sensor
 
-FIRSTLIGHT now stores sensor identities in its tenant-scoped database registry. Sensor secrets are encrypted at rest using a dedicated Fernet key. Configure `FIRSTLIGHT_SENSOR_ENCRYPTION_KEY` on every API replica with the same value; generate it once using:
+Set `FIRSTLIGHT_SENSOR_ENCRYPTION_KEY` on every API instance. Generate it once:
 
 ```bash
-python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
+python -c 'from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())'
 ```
 
-Store it in your deployment secret manager. Losing or changing this key makes existing encrypted sensor credentials unreadable. Restore the original key before rotating sensors. Never commit it.
+Keep the key in a secret manager and preserve it separately from database backups. Losing it makes existing enrolled sensor keys unreadable.
 
-An authenticated workspace owner or analyst enrolls a sensor against a case:
+An authenticated owner or analyst enrolls the endpoint against a case:
 
 ```bash
 curl --fail-with-body --request POST \
   --header "Authorization: Bearer $SATARK_SESSION_TOKEN" \
   --header "Content-Type: application/json" \
-  --data '{"tenant_id":"TENANT_UUID","case_id":"CASE_UUID","name":"Linux production host 01"}' \
+  --data '{"tenant_id":"TENANT_UUID","case_id":"CASE_UUID","name":"Linux lab endpoint"}' \
   https://YOUR_FIRSTLIGHT_HOST/api/firstlight/native-sensors/enrollments
 ```
 
-The response contains a UUID sensor ID and a 256-bit hex key exactly once. Store both in the endpoint's protected secret directory; do not put the key in command-line arguments, shell history, logs, tickets or source control. The key is not retrievable from FIRSTLIGHT after enrollment. The API stores only an encrypted copy and a SHA-256 fingerprint.
+The API returns a sensor UUID and a 64-character hex key once. Store the key in `/etc/satark-firstlight/sensor.key` with owner `root:root` and mode `0600`. Never place it in shell history, logs, tickets or source control. List, rotate and revoke sensors through the authenticated `/api/firstlight/native-sensors/enrollments` endpoints.
 
-List enrolled sensors with `GET /api/firstlight/native-sensors/enrollments?tenant_id=TENANT_UUID`. Rotate a key with `POST /api/firstlight/native-sensors/enrollments/SENSOR_UUID/rotate`; the returned key is shown once and the previous key becomes invalid immediately. Revoke a sensor with `POST /api/firstlight/native-sensors/enrollments/SENSOR_UUID/revoke`. These actions are workspace-authenticated and audited. Sensor identities, nonces and events are tenant-scoped by PostgreSQL row-level security.
+## Install on Linux
 
-## Automated Linux deployment
-
-The repository includes a systemd-based deployment for scheduled collection and upload. On a supported Linux host, copy/clone the repository to the endpoint and run the installer as root:
+Use an authorized disposable Linux host first. From a checked-out release commit:
 
 ```bash
 sudo scripts/install_firstlight_native_sensor.sh "$PWD"
 ```
 
-The installer creates a dedicated unprivileged `satark-sensor` account, private state directory, Python virtual environment, and hardened systemd units. It does not enroll the endpoint or install credentials. Configure:
+The installer creates the unprivileged `satark-sensor` account, private state directory, systemd collection/upload/response units, a Python virtual environment, a root-owned response helper and a narrow sudoers entry.
 
-- `/etc/satark-firstlight/agent.env`: HTTPS API URL and the UUID returned by enrollment
-- `/etc/satark-firstlight/sensor.key`: the one-time 64-character hex key, owned by root and mode `0600`
+Configure `/etc/satark-firstlight/agent.env` with the HTTPS events URL and enrolled sensor UUID. Install the one-time key at `/etc/satark-firstlight/sensor.key` (root-owned, mode `0600`).
 
-The uploader service reads the key using systemd's credential mechanism. Enable the timers after configuration:
+Configure endpoint-side exclusions in `/etc/satark-firstlight/protected-networks.txt`. It must be a root-owned regular file with mode `0600`, containing every management, API, VPN, bastion and critical infrastructure CIDR, one per line. Empty, missing, invalid, symlinked or broadly readable files make the response helper fail closed. The endpoint exclusions must be at least as broad as `FIRSTLIGHT_NATIVE_PROTECTED_NETWORKS` on the API.
+
+```text
+10.20.0.0/16
+198.51.100.16/28
+2001:db8:1234::/48
+```
+
+Replace the documentation-only example ranges above with the actual protected ranges for the environment. Do not enable response until the exclusions have been reviewed.
+
+After configuration:
 
 ```bash
 sudo systemctl daemon-reload
@@ -72,70 +67,37 @@ systemctl list-timers 'satark-firstlight-*'
 journalctl -u satark-firstlight-collect.service -u satark-firstlight-upload.service
 ```
 
-The collection timer runs every 60 seconds; the uploader independently retries every 60 seconds. The collector uses an incremental auth-log cursor and handles inode changes/truncation. If it falls more than the bounded 2 MiB backlog behind, it emits a `sensor_health` coverage-gap event. Edit the collection unit's auth-log path for distributions that use `/var/log/secure`. The unit's `SupplementaryGroups=adm` may need to be changed to the local log-reader group (commonly `systemd-journal` or `adm`).
+Enable `satark-firstlight-response.timer` only after the disposable endpoint response acceptance run passes. It polls every 30 seconds.
 
-Do not run both manual collection and the timer against the same state/journal directory concurrently. The local journal is a single-writer append log; a future multi-process collector lock is required before parallel collectors are supported.
+## Collection scope and limitations
 
-## Upload and durable checkpoint
+- Authentication: incremental reads from one explicitly configured auth log. Some distributions use `/var/log/secure` rather than `/var/log/auth.log`.
+- Processes: periodic `/proc` snapshots containing PID, PPID, process name, executable path, UID and start ticks. Short-lived processes between polls can be missed. Command-line arguments and environment variables are deliberately not collected.
+- Network: active TCP/UDP socket metadata from `/proc/net`, not packet capture, DNS monitoring, payload inspection or complete network-flow telemetry.
+- File integrity: metadata and hashes for explicitly selected paths. It does not upload file contents. Incomplete scans suppress deletion inference.
+- Platform: Linux only. No Windows/macOS agent, kernel/eBPF telemetry, kernel audit stream, tamper-resistant self-protection, remote configuration management or vulnerability management.
 
-The endpoint URL must be the HTTPS API route:
+## Response scope and safety
 
-```text
-https://YOUR_FIRSTLIGHT_HOST/api/firstlight/native-sensors/events
-```
+The only supported native response action is a five-minute nftables block for a globally routable IPv4/IPv6 address. Account disabling, process termination, host isolation and arbitrary command execution are not supported.
 
-Upload the journal:
+Response is disabled by default. To make the action available, an administrator must explicitly set `SATARK_ENABLE_LIVE_RESPONSE=true`, configure `FIRSTLIGHT_NATIVE_PROTECTED_NETWORKS` on the API, and provision the root-owned endpoint exclusions file. The API and endpoint independently reject protected or non-global targets. The action also requires a different requester, approver and executor, exact confirmation, signed delivery and a separate human verifier.
 
-```bash
-python firstlight_native_agent.py upload \
-  --url https://YOUR_FIRSTLIGHT_HOST/api/firstlight/native-sensors/events \
-  --agent-id linux-prod-01 \
-  --key-file ./secrets/sensor.key \
-  --journal ./state/native-events.jsonl \
-  --checkpoint ./state/firstlight-upload.json
-```
+A sensor acknowledgement is not proof that the firewall rule is active. The verifier must inspect endpoint state independently. If a command is delivered but the endpoint does not acknowledge it, the agent records an unknown result and never automatically executes it again.
 
-The uploader verifies the local hash chain, submits at most 500 events per request, and advances its local upload checkpoint only after a matching HTTP 202 acknowledgement. Re-running safely resubmits only events after the last acknowledged chain hash. Keep the journal and checkpoint on protected persistent storage and include both in the endpoint backup policy.
+The response approval/audit ledger currently uses a local SQLite database. A single durable API host and protected persistent volume are required; this design is not horizontally replicated or HA. Back up the ledger and validate its audit chain. Do not run multiple API replicas against separate local ledger files and assume they share approvals or command state.
 
-The server response reports received, persisted and duplicate counts. A duplicate event is not inserted twice into the same case. A successful HTTP response confirms API persistence, not that the endpoint is uncompromised or that every relevant event was collected.
+## Acceptance requirements
 
-## Security and evidence boundaries
+CI tests cover protocol schema, signatures, timestamp checks, journal integrity, bounded collection, enrollment, nonce replay protection, approval lifecycle and endpoint-side protected-network policy. They do not prove live endpoint operation.
 
-- HTTPS certificate validation is mandatory. Redirects are rejected.
-- Each sensor has an individual 256-bit-or-stronger HMAC key. The signature covers the exact request body, timestamp and nonce. Requests outside the five-minute clock-skew window are rejected.
-- Sensor identity is mapped server-side to a single tenant/case/actor. Clients cannot set their own persistence scope.
-- Batches are capped at 500 events and 512 KiB; individual event records are capped at 16 KiB.
-- Event timestamps older than 30 days or more than five minutes in the future are rejected.
-- Evidence objects are private and SHA-256 deduplicated. The workspace actor's membership is rechecked at ingest time.
-- HMAC proves possession of the enrolled key, not endpoint integrity. A compromised host or stolen key can emit fabricated events.
-- The local hash chain detects ordinary modification, but a privileged attacker who can rewrite the entire journal can recompute it. External anchoring is needed for stronger tamper evidence.
-- Process telemetry is a periodic `/proc` snapshot. It can miss short-lived processes between scans and is not an audit stream. Process-exit events are emitted only when both the previous and current snapshots were complete; permission-limited or truncated scans suppress exit inference. It records PID, parent PID, process name, executable path, UID and start ticks; it deliberately does not collect command-line arguments or environment variables. Network collection records active TCP/UDP local and remote address/port, socket state and UID from `/proc/net`; it does not capture packets, DNS queries, payloads or complete network flows.\n- The current collector is pull-based and Linux-focused. It does not provide kernel audit/eBPF, Windows Sysmon, macOS Endpoint Security, complete process/network telemetry, remote configuration management, sensor self-protection, or automated response.
-- No response action is triggered by telemetry or detection output. A separately approved operator workflow can queue one fixed temporary public-IP block to an enrolled Linux sensor; the endpoint agent never accepts arbitrary commands or shell text. The action is disabled by default, expires after five minutes, and requires distinct requester, approver and executor identities plus independent operator verification.
+Before a production trial, use a disposable Linux endpoint and non-production tenant/case to verify:
 
-## Guarded native response (limited preview)
+1. Enrollment, one-time key delivery, key rotation, revocation and stable encryption-key recovery.
+2. Authentication-log rotation/truncation, process/socket/FIM events, bounded resource use and reboot recovery.
+3. Signed upload, duplicate delivery, nonce replay rejection, interrupted uploads and checkpoint recovery.
+4. Cross-tenant rejection and case membership changes.
+5. Endpoint-side protected-network file ownership/mode checks, protected IPv4/IPv6 rejection, nftables rule installation, automatic five-minute expiry and manual recovery.
+6. Lost-command-acknowledgement behavior, at-most-once execution and independent endpoint verification.
 
-The first-party response path currently supports only one operation: temporarily block a globally routable IPv4 or IPv6 address on an enrolled Linux endpoint using a dedicated nftables table. The block expires automatically after five minutes. There is no arbitrary command execution, account disabling, process killing, host isolation, Windows response or macOS response.
-
-Before enabling it, configure `FIRSTLIGHT_NATIVE_PROTECTED_NETWORKS` with every management, API, VPN and protected infrastructure CIDR. Keep `SATARK_ENABLE_LIVE_RESPONSE=false` until this configuration and the lab acceptance are complete. The API refuses targets inside those protected networks and refuses non-global addresses.
-
-The installer adds a root-owned fixed helper and a sudoers rule allowing the unprivileged `satark-sensor` account to invoke only that helper. The helper accepts only `block-ip --address`, validates the address again, and uses fixed nftables operations with a hard-coded five-minute timeout. It does not invoke a shell or accept user-supplied nftables expressions.
-
-Response workflow:
-1. An analyst requests `native.block_ip` against an exact enrolled sensor and address.
-2. A different workspace owner/responder approves it.
-3. A third operator executes it with exact confirmation: `CONFIRM BLOCK_IP SENSOR_UUID IP_ADDRESS`.
-4. The command is queued for that sensor and delivered once over the mutually authenticated signed channel.
-5. The endpoint records an at-most-once receipt before running the fixed helper and returns a signed result.
-6. A separate operator independently inspects endpoint firewall state and records verification. A sensor acknowledgement alone is not independent proof.
-
-Enable the response timer only after the enrollment, HTTPS upload, sensor-key protection, nftables behavior and protected-network exclusions have been tested on a disposable Linux endpoint. The response poll timer runs every 30 seconds. A command delivered but not acknowledged is never automatically replayed; inspect endpoint state and reconcile the approval manually.
-
-## Acceptance evidence
-
-The CI suite covers protocol validation, signature tampering, key separation, timestamp expiry, malformed batches, local journal integrity, incremental authentication-log cursor behavior, process snapshots, and bounded file collection. These are software tests, not proof of real endpoint deployment.
-
-A separate live acceptance run must use an authorized disposable Linux endpoint and a non-production FIRSTLIGHT case. Record the exact API commit, sensor version, OS/kernel, enrolled sensor ID (not its key), TLS verification, generated event types, persisted evidence IDs and digests, duplicate replay result, journal restart/retry behavior, cross-tenant rejection, and case investigation result. Redact all secrets and personal data.
-
-## Current migration status
-
-This native path is being introduced alongside the legacy Wazuh adapter so that the new path can be validated without breaking existing deployments. The Wazuh code, Wazuh-specific response executor and deployment profile are not removed in this change. Do not disable or delete them until native telemetry and response requirements have independent acceptance evidence. Native response is not implemented; customers must not be told otherwise.
+Record the exact commit SHA, OS/kernel, sensor ID (never the key), timestamps, event/evidence IDs, command receipt and reviewer sign-off. Keep File Guard acceptance separate: FIRSTLIGHT tests do not certify Android scanning, and Android tests do not certify FIRSTLIGHT.
