@@ -9,10 +9,20 @@ from unittest.mock import patch
 import unittest
 from pathlib import Path
 
-from scripts.satark_firstlight_response import load_protected_networks, validate_block_target
+from scripts.satark_firstlight_response import has_net_admin_capability, load_protected_networks, validate_block_target
 
 
 class NativeResponseSafetyTests(unittest.TestCase):
+    def test_net_admin_capability_is_required_for_non_root_helper(self):
+        with patch("scripts.satark_firstlight_response.os.geteuid", return_value=1000), patch(
+            "builtins.open", return_value=__import__("io").StringIO("Name:\ttest\\nCapEff:\t0000000000001000\\n")
+        ):
+            self.assertTrue(has_net_admin_capability())
+        with patch("scripts.satark_firstlight_response.os.geteuid", return_value=1000), patch(
+            "builtins.open", return_value=__import__("io").StringIO("Name:\ttest\\nCapEff:\t0000000000000000\\n")
+        ):
+            self.assertFalse(has_net_admin_capability())
+
     def test_public_target_outside_protected_ranges_is_accepted(self):
         networks = [ipaddress.ip_network("10.0.0.0/8"), ipaddress.ip_network("192.168.0.0/16")]
         self.assertEqual(str(validate_block_target("8.8.8.8", networks)), "8.8.8.8")
