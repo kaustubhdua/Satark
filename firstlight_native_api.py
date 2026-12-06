@@ -80,9 +80,16 @@ async def ingest_native_sensor_events(
     enrollment = registry.get(agent)
     if enrollment is None:
         raise HTTPException(401, "Sensor authentication failed.")
-    raw = await request.body()
-    if not raw or len(raw) > MAX_BODY_BYTES:
-        raise HTTPException(413, "Native sensor batch is empty or exceeds the size limit.")
+    chunks: list[bytes] = []
+    total_bytes = 0
+    async for chunk in request.stream():
+        total_bytes += len(chunk)
+        if total_bytes > MAX_BODY_BYTES:
+            raise HTTPException(413, "Native sensor batch exceeds the 512 KiB limit.")
+        chunks.append(chunk)
+    raw = b"".join(chunks)
+    if not raw:
+        raise HTTPException(400, "Native sensor batch is empty.")
     try:
         verify_request(
             bytes.fromhex(enrollment["key"]), timestamp, nonce, raw, signature,
