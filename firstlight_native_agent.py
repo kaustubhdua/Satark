@@ -298,17 +298,19 @@ def respond_once(url: str, agent_id: str, key: bytes, receipt_file: Path) -> dic
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--url", required=True, help="HTTPS URL ending in /api/firstlight/native-sensors/events")
-    parser.add_argument("--agent-id", required=True)
-    parser.add_argument("--key-file", type=Path, required=True)
-    parser.add_argument("--journal", type=Path, required=True)
-    parser.add_argument("--checkpoint", type=Path, required=True)
-    parser.add_argument("--limit", type=int, default=MAX_BATCH_EVENTS)
-    response = sub.add_parser("respond-once", help="poll and execute one approved native endpoint response command")
-    response.add_argument("--url", required=True, help="HTTPS URL ending in /api/firstlight/native-sensors/events")
-    response.add_argument("--agent-id", required=True)
-    response.add_argument("--key-file", type=Path, required=True)
-    response.add_argument("--receipt-file", type=Path, required=True)
+    sub = parser.add_subparsers(dest="command", required=True)
+    upload_parser = sub.add_parser("upload", help="upload verified local telemetry journal")
+    upload_parser.add_argument("--url", required=True, help="HTTPS URL ending in /api/firstlight/native-sensors/events")
+    upload_parser.add_argument("--agent-id", required=True)
+    upload_parser.add_argument("--key-file", type=Path, required=True)
+    upload_parser.add_argument("--journal", type=Path, required=True)
+    upload_parser.add_argument("--checkpoint", type=Path, required=True)
+    upload_parser.add_argument("--limit", type=int, default=MAX_BATCH_EVENTS)
+    response_parser = sub.add_parser("respond-once", help="poll and execute one approved native endpoint response command")
+    response_parser.add_argument("--url", required=True, help="HTTPS URL ending in /api/firstlight/native-sensors/events")
+    response_parser.add_argument("--agent-id", required=True)
+    response_parser.add_argument("--key-file", type=Path, required=True)
+    response_parser.add_argument("--receipt-file", type=Path, required=True)
     args = parser.parse_args(argv)
     if args.command == "upload" and not 1 <= args.limit <= MAX_BATCH_EVENTS:
         parser.error(f"--limit must be between 1 and {MAX_BATCH_EVENTS}")
@@ -329,7 +331,6 @@ def main(argv: list[str] | None = None) -> int:
     except (ValueError, OSError) as exc:
         print(json.dumps({"status": "failed", "error": str(exc)}), file=sys.stderr)
         return 2
-
 
 if __name__ == "__main__":
     raise SystemExit(main())
