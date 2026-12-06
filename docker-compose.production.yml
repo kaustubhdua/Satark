@@ -55,20 +55,7 @@ services:
       SATARK_SMTP_FROM: ${SATARK_SMTP_FROM:?Configure SMTP}
       SATARK_SMTP_USE_SSL: ${SATARK_SMTP_USE_SSL:-false}
       FIRSTLIGHT_API_TOKEN: ${FIRSTLIGHT_API_TOKEN:?Set an independent 32+ byte random API token}
-      FIRSTLIGHT_SENSOR_ENCRYPTION_KEY: ${FIRSTLIGHT_SENSOR_ENCRYPTION_KEY:?Set a stable Fernet key for native sensor secrets}
-      FIRSTLIGHT_WAZUH_SYNC_TOKEN: ${FIRSTLIGHT_WAZUH_SYNC_TOKEN:?Set an independent 32+ byte Wazuh sync token}
-      FIRSTLIGHT_WAZUH_INDEXER_URL: ${FIRSTLIGHT_WAZUH_INDEXER_URL:-}
-      FIRSTLIGHT_WAZUH_INDEXER_USERNAME: ${FIRSTLIGHT_WAZUH_INDEXER_USERNAME:-}
-      FIRSTLIGHT_WAZUH_INDEXER_PASSWORD: ${FIRSTLIGHT_WAZUH_INDEXER_PASSWORD:-}
-      FIRSTLIGHT_WAZUH_INDEXER_CA_BUNDLE: ${FIRSTLIGHT_WAZUH_INDEXER_CA_BUNDLE:-}
-      FIRSTLIGHT_WAZUH_INDEX_PATTERN: ${FIRSTLIGHT_WAZUH_INDEX_PATTERN:-wazuh-alerts-*}
-      FIRSTLIGHT_WAZUH_ALLOWED_AGENT_IDS: ${FIRSTLIGHT_WAZUH_ALLOWED_AGENT_IDS:-}
-      FIRSTLIGHT_WAZUH_MANAGER_API_URL: ${FIRSTLIGHT_WAZUH_MANAGER_API_URL:-}
-      FIRSTLIGHT_WAZUH_MANAGER_USERNAME: ${FIRSTLIGHT_WAZUH_MANAGER_USERNAME:-}
-      FIRSTLIGHT_WAZUH_MANAGER_PASSWORD: ${FIRSTLIGHT_WAZUH_MANAGER_PASSWORD:-}
-      FIRSTLIGHT_WAZUH_MANAGER_CA_BUNDLE: ${FIRSTLIGHT_WAZUH_MANAGER_CA_BUNDLE:-}
-      FIRSTLIGHT_WAZUH_RESPONSE_AGENT_IDS: ${FIRSTLIGHT_WAZUH_RESPONSE_AGENT_IDS:-}
-      FIRSTLIGHT_WAZUH_MANAGER_ALLOW_HTTP: "false"
+      FIRSTLIGHT_SENSOR_ENCRYPTION_KEY: ${FIRSTLIGHT_SENSOR_ENCRYPTION_KEY:-}
       SATARK_ENABLE_LIVE_RESPONSE: ${SATARK_ENABLE_LIVE_RESPONSE:-false}
       FIRSTLIGHT_NATIVE_PROTECTED_NETWORKS: ${FIRSTLIGHT_NATIVE_PROTECTED_NETWORKS:-}
       SATARK_TRUSTED_PROXY_IPS: 172.31.240.0/24
@@ -177,51 +164,6 @@ services:
     tmpfs: ["/tmp:size=32m,mode=1777"]
     networks: [backend]
 
-  firstlight-wazuh-worker:
-    profiles: ["wazuh"]
-    build:
-      context: .
-      dockerfile: Dockerfile.firstlight-worker
-    env_file:
-      - path: ./secrets/aws-evidence-write.env
-        required: false
-    environment:
-      SATARK_DATABASE_URL: ${SATARK_INGEST_DATABASE_URL:?Set a separate satark_ingest connection URL}
-      SATARK_EVIDENCE_DIR: /data/evidence
-      SATARK_EVIDENCE_BACKEND: ${SATARK_EVIDENCE_BACKEND:-filesystem}
-      SATARK_S3_BUCKET: ${SATARK_S3_BUCKET:-}
-      SATARK_S3_PREFIX: ${SATARK_S3_PREFIX:-}
-      SATARK_S3_ENDPOINT_URL: ${SATARK_S3_ENDPOINT_URL:-}
-      SATARK_S3_REGION: ${SATARK_S3_REGION:-}
-      SATARK_S3_SSE: ${SATARK_S3_SSE:-}
-      SATARK_S3_KMS_KEY_ID: ${SATARK_S3_KMS_KEY_ID:-}
-      FIRSTLIGHT_WAZUH_INDEXER_URL: ${FIRSTLIGHT_WAZUH_INDEXER_URL:?Configure private Wazuh Indexer}
-      FIRSTLIGHT_WAZUH_INDEXER_USERNAME: ${FIRSTLIGHT_WAZUH_INDEXER_USERNAME:?Configure read-only Indexer identity}
-      FIRSTLIGHT_WAZUH_INDEXER_PASSWORD: ${FIRSTLIGHT_WAZUH_INDEXER_PASSWORD:?Configure read-only Indexer identity}
-      FIRSTLIGHT_WAZUH_INDEXER_CA_BUNDLE: ${FIRSTLIGHT_WAZUH_INDEXER_CA_BUNDLE:-}
-      FIRSTLIGHT_WAZUH_INDEX_PATTERN: ${FIRSTLIGHT_WAZUH_INDEX_PATTERN:-wazuh-alerts-*}
-      FIRSTLIGHT_WAZUH_ALLOWED_AGENT_IDS: ${FIRSTLIGHT_WAZUH_ALLOWED_AGENT_IDS:?Set agent allowlist}
-      FIRSTLIGHT_WAZUH_TENANT_ID: ${FIRSTLIGHT_WAZUH_TENANT_ID:?Set tenant ID}
-      FIRSTLIGHT_WAZUH_CASE_ID: ${FIRSTLIGHT_WAZUH_CASE_ID:?Set case ID}
-      FIRSTLIGHT_WAZUH_ACTOR_ID: ${FIRSTLIGHT_WAZUH_ACTOR_ID:?Set actor ID}
-      FIRSTLIGHT_WAZUH_INITIAL_SINCE: ${FIRSTLIGHT_WAZUH_INITIAL_SINCE:-}
-      FIRSTLIGHT_WAZUH_PAGE_SIZE: ${FIRSTLIGHT_WAZUH_PAGE_SIZE:-100}
-      FIRSTLIGHT_WAZUH_OVERLAP_SECONDS: ${FIRSTLIGHT_WAZUH_OVERLAP_SECONDS:-300}
-      FIRSTLIGHT_WAZUH_POLL_SECONDS: ${FIRSTLIGHT_WAZUH_POLL_SECONDS:-60}
-    volumes:
-      - satark_data:/data
-      - ./secrets/wazuh:/run/secrets:ro
-    depends_on:
-      firstlight-api:
-        condition: service_healthy
-    restart: unless-stopped
-    security_opt:
-      - no-new-privileges:true
-    cap_drop: [ALL]
-    read_only: true
-    tmpfs: ["/tmp:size=32m,mode=1777"]
-    networks: [backend]
-
   web:
     build:
       context: ./web
@@ -231,7 +173,6 @@ services:
       SATARK_API_INTERNAL_URL: http://firstlight-api:8788
       FIRSTLIGHT_API_URL: http://firstlight-api:8788
       FIRSTLIGHT_API_TOKEN: ${FIRSTLIGHT_API_TOKEN:?Set an independent 32+ byte random API token}
-      FIRSTLIGHT_WAZUH_SYNC_TOKEN: ${FIRSTLIGHT_WAZUH_SYNC_TOKEN:?Set an independent 32+ byte Wazuh sync token}
       # Shared rate limiting through the self-hosted Redis REST proxy below
       # (same protocol as Upstash, so no hosted account is needed).
       UPSTASH_REDIS_REST_URL: http://redis-rest:80
