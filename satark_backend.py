@@ -1106,7 +1106,8 @@ def storage_health():
                         'satark_evidence', 'satark_findings', 'satark_reports',
                         'satark_audit_events', 'satark_approvals',
                         'satark_ingestion_checkpoints', 'satark_investigation_jobs',
-                        'satark_workspace_invitations', 'satark_case_tasks'
+                        'satark_workspace_invitations', 'satark_case_tasks',
+                        'firstlight_native_sensors', 'firstlight_native_sensor_nonces'
                     )
                 """)).all()
                 policies = connection.execute(text("""
