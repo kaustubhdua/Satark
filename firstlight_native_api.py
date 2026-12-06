@@ -121,55 +121,64 @@ async def ingest_native_sensor_events(
 
     inserted = 0
     duplicates = 0
-    for event, observed, source_bytes in normalized_events:
-        digest = hashlib.sha256(source_bytes).hexdigest()
-        existing = db.execute(select(Evidence.id, Evidence.source_sha256).where(
-            Evidence.tenant_id == tenant_id, Evidence.case_id == case_id,
-            or_(
-                Evidence.source_sha256 == digest,
-                Evidence.metadata_json["event_id"].as_string() == event["event_id"],
-            ),
-        )).first()
-        if existing:
-            if not hmac.compare_digest(existing.source_sha256, digest):
-                raise HTTPException(409, "A native sensor event ID was reused with different event content.")
-            duplicates += 1
-            continue
-        evidence_id = str(uuid.uuid4())
-        object_key = put_evidence_object(tenant_id, case_id, evidence_id, source_bytes)
-        metadata = {
-            "provider": "firstlight-native-sensor",
-            "sensor_id": agent,
-            "protocol": payload["protocol"],
-            "event_id": event["event_id"],
-            "raw_sha256": event["raw_sha256"],
-            "collector": event["collector"],
-            "evidence_class": event["evidence_class"],
-            "source_details": event,
-            "source_snapshot_preserved": True,
-        }
-        row = Evidence(
-            id=evidence_id, tenant_id=tenant_id, case_id=case_id, object_key=object_key,
-            source_label="FIRSTLIGHT Native Sensor", event_kind=event["event_type"],
-            observed_at=observed, summary=(event.get("raw_excerpt") or event["event_type"])[:8192],
-            source_sha256=digest, size_bytes=len(source_bytes), content_type="application/json",
-            original_filename="native-event.json", metadata_json=metadata, created_by=actor_id,
-        )
-        try:
-            with db.begin_nested():
-                db.add(row)
-                db.flush()
-        except IntegrityError:
-            discard_evidence_object(object_key)
-            duplicates += 1
-            continue
-        inserted += 1
+    created_objects: list[str] = []
+    try:
+        for event, observed, source_bytes in normalized_events:
+            digest = hashlib.sha256(source_bytes).hexdigest()
+            existing = db.execute(select(Evidence.id, Evidence.source_sha256).where(
+                Evidence.tenant_id == tenant_id, Evidence.case_id == case_id,
+                or_(
+                    Evidence.source_sha256 == digest,
+                    Evidence.metadata_json["event_id"].as_string() == event["event_id"],
+                ),
+            )).first()
+            if existing:
+                if not hmac.compare_digest(existing.source_sha256, digest):
+                    raise HTTPException(409, "A native sensor event ID was reused with different event content.")
+                duplicates += 1
+                continue
+            evidence_id = str(uuid.uuid4())
+            object_key = put_evidence_object(tenant_id, case_id, evidence_id, source_bytes)
+            created_objects.append(object_key)
+            metadata = {
+                "provider": "firstlight-native-sensor",
+                "sensor_id": agent,
+                "protocol": payload["protocol"],
+                "event_id": event["event_id"],
+                "raw_sha256": event["raw_sha256"],
+                "collector": event["collector"],
+                "evidence_class": event["evidence_class"],
+                "source_details": event,
+                "source_snapshot_preserved": True,
+            }
+            row = Evidence(
+                id=evidence_id, tenant_id=tenant_id, case_id=case_id, object_key=object_key,
+                source_label="FIRSTLIGHT Native Sensor", event_kind=event["event_type"],
+                observed_at=observed, summary=(event.get("raw_excerpt") or event["event_type"])[:8192],
+                source_sha256=digest, size_bytes=len(source_bytes), content_type="application/json",
+                original_filename="native-event.json", metadata_json=metadata, created_by=actor_id,
+            )
+            try:
+                with db.begin_nested():
+                    db.add(row)
+                    db.flush()
+            except IntegrityError:
+                discard_evidence_object(object_key)
+                created_objects.remove(object_key)
+                duplicates += 1
+                continue
+            inserted += 1
 
-    if inserted:
-        audit(db, tenant_id, actor_id, "native_sensor.events_ingested", {
-            "sensor_id": agent, "case_id": case_id, "inserted": inserted,
-            "duplicates": duplicates, "protocol": payload["protocol"],
-        })
+        if inserted:
+            audit(db, tenant_id, actor_id, "native_sensor.events_ingested", {
+                "sensor_id": agent, "case_id": case_id, "inserted": inserted,
+                "duplicates": duplicates, "protocol": payload["protocol"],
+            })
+    except Exception:
+        db.rollback()
+        for object_key in created_objects:
+            discard_evidence_object(object_key)
+        raise
     try:
         db.commit()
     except Exception:
