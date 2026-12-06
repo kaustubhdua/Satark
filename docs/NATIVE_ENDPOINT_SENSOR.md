@@ -44,7 +44,7 @@ Use an authorized disposable Linux host first. From a checked-out release commit
 sudo scripts/install_firstlight_native_sensor.sh "$PWD"
 ```
 
-The installer creates the unprivileged `satark-sensor` account, private state directory, systemd collection/upload/response units, a Python virtual environment, a root-owned response helper and a narrow sudoers entry.
+The installer creates the unprivileged `satark-sensor` account, private state directory, systemd collection/upload/response units, a Python virtual environment, a root-owned response helper and a response-only systemd capability grant (`CAP_NET_ADMIN`). The collector and uploader remain unprivileged; the response service is also unprivileged and receives only the capability needed for nftables.
 
 Configure `/etc/satark-firstlight/agent.env` with the HTTPS events URL and enrolled sensor UUID. Install the one-time key at `/etc/satark-firstlight/sensor.key` (root-owned, mode `0600`).
 
