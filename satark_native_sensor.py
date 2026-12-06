@@ -233,7 +233,7 @@ def process_events(previous: dict[str, Any], current: dict[str, Any],
     for identity in sorted(set(current) - set(previous)):
         item = current[identity]
         raw = json.dumps(item, sort_keys=True, separators=(",", ":")).encode()
-        event = event_record("process:" + identity, "process_start", raw, observed_at)
+        event = event_record("process_start:" + identity, "process_start", raw, observed_at)
         event["details"] = {
             "pid": item["pid"], "ppid": item["ppid"], "process": item["process_name"],
             "parent": item["parent_name"], "executable": item["executable"], "uid": item["uid"],
@@ -244,7 +244,7 @@ def process_events(previous: dict[str, Any], current: dict[str, Any],
     for identity in sorted(set(previous) - set(current)):
         item = previous[identity]
         raw = json.dumps(item, sort_keys=True, separators=(",", ":")).encode()
-        event = event_record("process:" + identity, "process_end", raw, observed_at)
+        event = event_record("process_end:" + identity, "process_end", raw, observed_at)
         event["details"] = {
             "pid": item.get("pid"), "ppid": item.get("ppid"),
             "process": item.get("process_name", ""), "executable": item.get("executable", ""),
