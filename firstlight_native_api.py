@@ -18,6 +18,7 @@ from datetime import datetime, timedelta, timezone
 from typing import Any
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Request, Query
+from fastapi.responses import Response
 from pydantic import BaseModel, Field
 from cryptography.fernet import Fernet
 from sqlalchemy import delete, or_, select, text
@@ -25,7 +26,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from firstlight_native_protocol import (
-    MAX_BODY_BYTES, NativeProtocolError, canonical_json, validate_batch, verify_request,
+    MAX_BODY_BYTES, NativeProtocolError, canonical_json, sign_request, validate_batch, verify_request,
 )
 from satark_backend import (
     Case, Evidence, Membership, NativeSensor, NativeSensorNonce, User, audit, current_user, db_session,
@@ -38,6 +39,47 @@ _UUID = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}
 _MAX_EVENT_AGE = timedelta(days=30)
 _MAX_FUTURE_SKEW = timedelta(minutes=5)
 
+
+
+def _load_sensor_auth(db: Session, agent: str):
+    if db.bind is not None and db.bind.dialect.name == "postgresql":
+        sensor_auth = db.execute(
+            text("SELECT * FROM public.firstlight_native_sensor_auth(:sensor_id)"),
+            {"sensor_id": agent},
+        ).mappings().first()
+    else:
+        sensor_auth = db.get(NativeSensor, agent)
+    if not sensor_auth or sensor_auth.status != "active" or sensor_auth.revoked_at is not None:
+        raise HTTPException(401, "Sensor authentication failed.")
+    try:
+        key = _sensor_cipher().decrypt(sensor_auth.key_encrypted.encode("ascii"))
+    except Exception:
+        raise HTTPException(503, "Enrolled sensor key cannot be decrypted; restore FIRSTLIGHT_SENSOR_ENCRYPTION_KEY before retrying.") from None
+    return sensor_auth, key
+
+
+def _record_sensor_nonce(db: Session, sensor: NativeSensor, nonce: str, now: datetime) -> None:
+    if db.scalar(select(NativeSensorNonce.id).where(
+        NativeSensorNonce.sensor_id == sensor.id, NativeSensorNonce.nonce == nonce,
+    )):
+        raise HTTPException(401, "Sensor request nonce has already been used.")
+    try:
+        with db.begin_nested():
+            db.add(NativeSensorNonce(tenant_id=sensor.tenant_id, sensor_id=sensor.id, nonce=nonce))
+            db.flush()
+    except IntegrityError:
+        raise HTTPException(401, "Sensor request nonce has already been used.") from None
+    db.execute(delete(NativeSensorNonce).where(
+        NativeSensorNonce.sensor_id == sensor.id,
+        NativeSensorNonce.created_at < now - timedelta(minutes=10),
+    ))
+    sensor.last_seen_at = now
+
+
+def _native_response_ledger():
+    from firstlight_response_executor import ResponseLedger
+    default_db = str(os.getenv("FIRSTLIGHT_RESPONSE_DB") or ("/data/firstlight-response.sqlite3"))
+    return ResponseLedger(default_db)
 
 
 class SensorEnrollmentInput(BaseModel):
@@ -152,6 +194,122 @@ def revoke_native_sensor(
     return _sensor_json(row)
 
 
+def _signed_response(sensor_key: bytes, payload: dict[str, Any]) -> Response:
+    import secrets
+    response_body = canonical_json(payload)
+    timestamp = f"{int(__import__('time').time()):010d}"
+    nonce = secrets.token_hex(16)
+    signature = sign_request(sensor_key, timestamp, nonce, response_body)
+    return Response(
+        content=response_body, media_type="application/json",
+        headers={
+            "X-FIRSTLIGHT-Response-Timestamp": timestamp,
+            "X-FIRSTLIGHT-Response-Nonce": nonce,
+            "X-FIRSTLIGHT-Response-Signature": signature,
+            "Cache-Control": "no-store",
+        },
+    )
+
+
+@router.get("/commands/next")
+async def poll_native_response_command(
+    request: Request,
+    agent: str = Header(default="", alias="X-FIRSTLIGHT-Agent"),
+    timestamp: str = Header(default="", alias="X-FIRSTLIGHT-Timestamp"),
+    nonce: str = Header(default="", alias="X-FIRSTLIGHT-Nonce"),
+    signature: str = Header(default="", alias="X-FIRSTLIGHT-Signature"),
+    db: Session = Depends(db_session),
+):
+    """Authenticate one sensor and deliver at most one approved response command."""
+    scheme = request.headers.get("x-forwarded-proto", request.url.scheme).split(",")[0].strip().lower()
+    if scheme != "https" and os.getenv("FIRSTLIGHT_NATIVE_ALLOW_HTTP_FOR_TESTS") != "1":
+        raise HTTPException(400, "Native sensor commands require HTTPS.")
+    if not _SENSOR_ID.fullmatch(agent):
+        raise HTTPException(401, "Sensor authentication failed.")
+    sensor_auth, sensor_key = _load_sensor_auth(db, agent)
+    signed_path = b"GET\\n/api/firstlight/native-sensors/commands/next"
+    try:
+        verify_request(sensor_key, timestamp, nonce, signed_path, signature)
+    except NativeProtocolError:
+        raise HTTPException(401, "Sensor authentication failed.") from None
+    tenant_id, actor_id = sensor_auth.tenant_id, sensor_auth.actor_id
+    set_rls_user_context(db, actor_id)
+    sensor = db.get(NativeSensor, agent)
+    if not sensor or sensor.status != "active":
+        raise HTTPException(401, "Sensor authentication failed.")
+    membership = db.scalar(select(Membership).where(
+        Membership.tenant_id == tenant_id, Membership.user_id == actor_id,
+    ))
+    if not membership or membership.role not in {"owner", "responder", "analyst"}:
+        raise HTTPException(503, "Enrolled sensor actor is no longer authorized.")
+    now = utcnow()
+    _record_sensor_nonce(db, sensor, nonce, now)
+    db.commit()
+    ledger = _native_response_ledger()
+    try:
+        command = ledger.claim_next_native_command(agent)
+    finally:
+        ledger.close()
+    return _signed_response(sensor_key, {"status": "ok", "command": command})
+
+
+@router.post("/commands/{command_id}/result")
+async def record_native_response_result(
+    command_id: str,
+    request: Request,
+    agent: str = Header(default="", alias="X-FIRSTLIGHT-Agent"),
+    timestamp: str = Header(default="", alias="X-FIRSTLIGHT-Timestamp"),
+    nonce: str = Header(default="", alias="X-FIRSTLIGHT-Nonce"),
+    signature: str = Header(default="", alias="X-FIRSTLIGHT-Signature"),
+    db: Session = Depends(db_session),
+):
+    """Accept a bounded, signed result from the sensor that received the command."""
+    scheme = request.headers.get("x-forwarded-proto", request.url.scheme).split(",")[0].strip().lower()
+    if scheme != "https" and os.getenv("FIRSTLIGHT_NATIVE_ALLOW_HTTP_FOR_TESTS") != "1":
+        raise HTTPException(400, "Native sensor command results require HTTPS.")
+    if not _SENSOR_ID.fullmatch(agent) or not re.fullmatch(r"[0-9a-f-]{36}", command_id, re.I):
+        raise HTTPException(401, "Sensor authentication failed.")
+    sensor_auth, sensor_key = _load_sensor_auth(db, agent)
+    chunks: list[bytes] = []
+    total = 0
+    async for chunk in request.stream():
+        total += len(chunk)
+        if total > 8192:
+            raise HTTPException(413, "Native command result exceeds 8 KiB.")
+        chunks.append(chunk)
+    raw = b"".join(chunks)
+    signed_path = f"POST\\n/api/firstlight/native-sensors/commands/{command_id}/result\\n".encode()
+    try:
+        verify_request(sensor_key, timestamp, nonce, signed_path + raw, signature)
+        payload = json.loads(raw.decode("utf-8"))
+        if not isinstance(payload, dict) or set(payload) != {"status", "detail"}:
+            raise NativeProtocolError("command result fields are invalid")
+        if payload["status"] not in {"applied", "failed", "unknown"}:
+            raise NativeProtocolError("command result status is invalid")
+        if not isinstance(payload["detail"], str) or not 1 <= len(payload["detail"]) <= 500:
+            raise NativeProtocolError("command result detail is invalid")
+    except (NativeProtocolError, ValueError, UnicodeDecodeError, json.JSONDecodeError):
+        raise HTTPException(401, "Sensor authentication or command result validation failed.") from None
+    set_rls_user_context(db, sensor_auth.actor_id)
+    sensor = db.get(NativeSensor, agent)
+    if not sensor or sensor.status != "active":
+        raise HTTPException(401, "Sensor authentication failed.")
+    now = utcnow()
+    _record_sensor_nonce(db, sensor, nonce, now)
+    ledger = _native_response_ledger()
+    try:
+        result = ledger.complete_native_command(
+            command_id, sensor_id=agent, status=payload["status"], detail=payload["detail"],
+        )
+    except Exception:
+        db.rollback()
+        raise
+    finally:
+        ledger.close()
+    db.commit()
+    return _signed_response(sensor_key, {"status": "recorded", **result})
+
+
 @router.post("/events", status_code=202)
 async def ingest_native_sensor_events(
     request: Request,
@@ -169,19 +327,7 @@ async def ingest_native_sensor_events(
         raise HTTPException(415, "Native sensor ingestion requires application/json.")
     if not _SENSOR_ID.fullmatch(agent):
         raise HTTPException(401, "Sensor authentication failed.")
-    if db.bind is not None and db.bind.dialect.name == "postgresql":
-        sensor_auth = db.execute(
-            text("SELECT * FROM public.firstlight_native_sensor_auth(:sensor_id)"),
-            {"sensor_id": agent},
-        ).mappings().first()
-    else:
-        sensor_auth = db.get(NativeSensor, agent)
-    if not sensor_auth or sensor_auth.status != "active" or sensor_auth.revoked_at is not None:
-        raise HTTPException(401, "Sensor authentication failed.")
-    try:
-        sensor_key = _sensor_cipher().decrypt(sensor_auth.key_encrypted.encode("ascii"))
-    except Exception:
-        raise HTTPException(503, "Enrolled sensor key cannot be decrypted; restore FIRSTLIGHT_SENSOR_ENCRYPTION_KEY before retrying.") from None
+    sensor_auth, sensor_key = _load_sensor_auth(db, agent)
     chunks: list[bytes] = []
     total_bytes = 0
     async for chunk in request.stream():
@@ -215,21 +361,7 @@ async def ingest_native_sensor_events(
         raise HTTPException(503, "Enrolled sensor target is not authorized or no longer exists.")
 
     now = utcnow()
-    if db.scalar(select(NativeSensorNonce.id).where(
-        NativeSensorNonce.sensor_id == sensor.id, NativeSensorNonce.nonce == nonce,
-    )):
-        raise HTTPException(401, "Sensor request nonce has already been used.")
-    try:
-        with db.begin_nested():
-            db.add(NativeSensorNonce(tenant_id=tenant_id, sensor_id=sensor.id, nonce=nonce))
-            db.flush()
-    except IntegrityError:
-        raise HTTPException(401, "Sensor request nonce has already been used.") from None
-    db.execute(delete(NativeSensorNonce).where(
-        NativeSensorNonce.sensor_id == sensor.id,
-        NativeSensorNonce.created_at < now - timedelta(minutes=10),
-    ))
-    sensor.last_seen_at = now
+    _record_sensor_nonce(db, sensor, nonce, now)
     normalized_events = []
     for event in payload["events"]:
         observed = datetime.fromtimestamp(event["observed_at_unix"], timezone.utc)
