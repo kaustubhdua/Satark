@@ -58,7 +58,8 @@ def pending_events(journal: Path, checkpoint: Path, limit: int = MAX_BATCH_EVENT
     events = []
     last_hash = cursor
     cursor_seen = cursor == "0" * 64
-    with journal.open("rb") as handle:
+    fd = _open_regular_nofollow(journal)
+    with os.fdopen(fd, "rb") as handle:
         for raw in handle:
             try:
                 item = json.loads(raw)
