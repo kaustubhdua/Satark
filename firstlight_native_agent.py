@@ -215,7 +215,7 @@ def _execute_native_command(command: dict, agent_id: str) -> dict:
         return {"status": "failed", "detail": "Command expiry is invalid; no action was executed."}
     try:
         completed = subprocess.run(
-            ["sudo", "-n", "/usr/local/sbin/satark-firstlight-response",
+            ["/usr/local/sbin/satark-firstlight-response",
              "block-ip", "--address", str(address)],
             capture_output=True, text=True, timeout=30, check=False,
         )
