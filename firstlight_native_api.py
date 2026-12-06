@@ -20,7 +20,7 @@ from typing import Any
 from fastapi import APIRouter, Depends, Header, HTTPException, Request, Query
 from pydantic import BaseModel, Field
 from cryptography.fernet import Fernet
-from sqlalchemy import delete, or_, select
+from sqlalchemy import delete, or_, select, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -169,13 +169,19 @@ async def ingest_native_sensor_events(
         raise HTTPException(415, "Native sensor ingestion requires application/json.")
     if not _SENSOR_ID.fullmatch(agent):
         raise HTTPException(401, "Sensor authentication failed.")
-    sensor = db.get(NativeSensor, agent)
-    if not sensor or sensor.status != "active" or sensor.revoked_at is not None:
+    if db.bind is not None and db.bind.dialect.name == "postgresql":
+        sensor_auth = db.execute(
+            text("SELECT * FROM public.firstlight_native_sensor_auth(:sensor_id)"),
+            {"sensor_id": agent},
+        ).mappings().first()
+    else:
+        sensor_auth = db.get(NativeSensor, agent)
+    if not sensor_auth or sensor_auth.status != "active" or sensor_auth.revoked_at is not None:
         raise HTTPException(401, "Sensor authentication failed.")
     try:
-        sensor_key = _sensor_cipher().decrypt(sensor.key_encrypted.encode("ascii"))
+        sensor_key = _sensor_cipher().decrypt(sensor_auth.key_encrypted.encode("ascii"))
     except Exception:
-        raise HTTPException(503, "Enrolled sensor key cannot be decrypted; rotate the key after restoring encryption configuration.") from None
+        raise HTTPException(503, "Enrolled sensor key cannot be decrypted; restore FIRSTLIGHT_SENSOR_ENCRYPTION_KEY before retrying.") from None
     chunks: list[bytes] = []
     total_bytes = 0
     async for chunk in request.stream():
@@ -196,8 +202,11 @@ async def ingest_native_sensor_events(
     except (NativeProtocolError, ValueError, UnicodeDecodeError, json.JSONDecodeError):
         raise HTTPException(401, "Sensor authentication or payload validation failed.") from None
 
-    tenant_id, case_id, actor_id = sensor.tenant_id, sensor.case_id, sensor.actor_id
+    tenant_id, case_id, actor_id = sensor_auth.tenant_id, sensor_auth.case_id, sensor_auth.actor_id
     set_rls_user_context(db, actor_id)
+    sensor = db.get(NativeSensor, agent)
+    if not sensor or sensor.status != "active" or sensor.revoked_at is not None:
+        raise HTTPException(401, "Sensor authentication failed.")
     membership = db.scalar(select(Membership).where(
         Membership.tenant_id == tenant_id, Membership.user_id == actor_id,
     ))
