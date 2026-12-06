@@ -13,8 +13,10 @@ from satark_native_sensor import (
     MAX_STATE_BYTES,
     parse_auth_log,
     parse_auth_log_incremental,
+    network_connection_events,
     process_events,
     scan_files,
+    scan_network_connections,
     scan_processes,
     verify_hash_chain,
     write_json_atomic,
@@ -102,6 +104,26 @@ class NativeSensorTests(unittest.TestCase):
             self.assertEqual(len(third), 1)
             self.assertEqual(third[0]["event_type"], "auth_failed")
             self.assertGreater(next_cursor["offset"], cursor["offset"])
+
+    def test_network_snapshot_decodes_ipv4_tcp_and_emits_only_new_connections(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            (root / "net").mkdir()
+            (root / "net" / "tcp").write_text(
+                "  sl  local_address rem_address   st tx_queue rx_queue tr tm->when retrnsmt uid timeout inode\\n"
+                "   0: 0100007F:1F90 0A000001:0050 01 00000000:00000000 00:00000000 00000000 1000 0 12345\\n",
+                encoding="ascii",
+            )
+            first = scan_network_connections(root)
+            self.assertIn("tcp:12345", first)
+            connection = first["tcp:12345"]
+            self.assertEqual(connection["local_ip"], "127.0.0.1")
+            self.assertEqual(connection["remote_ip"], "10.0.0.1")
+            self.assertEqual(connection["remote_port"], 80)
+            events = network_connection_events({}, first, observed_at=123)
+            self.assertEqual(len(events), 1)
+            self.assertEqual(events[0]["event_type"], "network_connection")
+            self.assertEqual(network_connection_events(first, first), [])
 
     def test_file_integrity_detects_add_modify_and_missing(self):
         with tempfile.TemporaryDirectory() as td:
