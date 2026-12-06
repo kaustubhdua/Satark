@@ -179,12 +179,14 @@ def scan_processes(proc_root: Path = Path("/proc"), max_processes: int = 4096) -
     if not 1 <= max_processes <= 16384:
         raise ValueError("max_processes must be between 1 and 16384")
     snapshot: dict[str, dict[str, Any]] = {}
+    complete = True
     try:
         entries = proc_root.iterdir()
     except OSError as exc:
         raise ValueError("process telemetry is unavailable") from exc
     for entry in entries:
         if len(snapshot) >= max_processes:
+            complete = False
             break
         if not entry.name.isdecimal():
             continue
@@ -192,9 +194,11 @@ def scan_processes(proc_root: Path = Path("/proc"), max_processes: int = 4096) -
             raw_stat = (entry / "stat").read_text(encoding="utf-8", errors="replace")[:8192]
             closing = raw_stat.rfind(")")
             if closing < 0:
+                complete = False
                 continue
             fields = raw_stat[closing + 2:].split()
             if len(fields) < 20:
+                complete = False
                 continue
             pid = int(entry.name)
             ppid = int(fields[1])
@@ -214,24 +218,37 @@ def scan_processes(proc_root: Path = Path("/proc"), max_processes: int = 4096) -
                 "pid": pid, "ppid": ppid, "start_ticks": start_ticks,
                 "process_name": comm, "executable": executable, "uid": uid,
             }
-        except (OSError, ValueError, IndexError):
-            # Processes can exit or change while /proc is being sampled.
+        except FileNotFoundError:
+            # A process may exit while /proc is being sampled.
+            continue
+        except (PermissionError, OSError, ValueError, IndexError):
+            complete = False
             continue
     by_pid = {item["pid"]: item for item in snapshot.values()}
     for item in snapshot.values():
         parent = by_pid.get(item["ppid"])
         item["parent_name"] = parent["process_name"] if parent else ""
+    snapshot["_scan_complete"] = {"complete": complete}
     return snapshot
 
 
 def process_events(previous: dict[str, Any], current: dict[str, Any],
                    observed_at: int | None = None) -> list[dict[str, Any]]:
-    """Emit process start/end observations; the first scan establishes a baseline."""
-    if not previous:
+    """Emit process start/end observations; the first scan establishes a baseline.
+
+    Process-exit events are emitted only when both snapshots are complete. A
+    permission-limited or truncated /proc scan must never imply that processes
+    disappeared merely because they were not visible to the collector.
+    """
+    previous_complete = isinstance(previous.get("_scan_complete"), dict) and previous["_scan_complete"].get("complete") is True
+    current_complete = isinstance(current.get("_scan_complete"), dict) and current["_scan_complete"].get("complete") is True
+    previous_records = {key: value for key, value in previous.items() if key != "_scan_complete"}
+    current_records = {key: value for key, value in current.items() if key != "_scan_complete"}
+    if not previous_records:
         return []
     events: list[dict[str, Any]] = []
-    for identity in sorted(set(current) - set(previous)):
-        item = current[identity]
+    for identity in sorted(set(current_records) - set(previous_records)):
+        item = current_records[identity]
         raw = json.dumps(item, sort_keys=True, separators=(",", ":")).encode()
         event = event_record("process_start:" + identity, "process_start", raw, observed_at)
         event["details"] = {
@@ -241,19 +258,19 @@ def process_events(previous: dict[str, Any], current: dict[str, Any],
         executable = item["executable"].lower()
         event["severity"] = "medium" if executable.startswith(("/tmp/", "/var/tmp/", "/dev/shm/")) else "low"
         events.append(event)
-    for identity in sorted(set(previous) - set(current)):
-        item = previous[identity]
-        raw = json.dumps(item, sort_keys=True, separators=(",", ":")).encode()
-        event = event_record("process_end:" + identity, "process_end", raw, observed_at)
-        event["details"] = {
-            "pid": item.get("pid"), "ppid": item.get("ppid"),
-            "process": item.get("process_name", ""), "executable": item.get("executable", ""),
-            "uid": item.get("uid"),
-        }
-        event["severity"] = "info"
-        events.append(event)
+    if previous_complete and current_complete:
+        for identity in sorted(set(previous_records) - set(current_records)):
+            item = previous_records[identity]
+            raw = json.dumps(item, sort_keys=True, separators=(",", ":")).encode()
+            event = event_record("process_end:" + identity, "process_end", raw, observed_at)
+            event["details"] = {
+                "pid": item.get("pid"), "ppid": item.get("ppid"),
+                "process": item.get("process_name", ""), "executable": item.get("executable", ""),
+                "uid": item.get("uid"),
+            }
+            event["severity"] = "info"
+            events.append(event)
     return events
-
 
 def append_hash_chain(journal: Path, events: list[dict[str, Any]]) -> int:
     """Append JSONL events with a verifiable previous-hash chain and fsync."""
