@@ -130,7 +130,7 @@ def parse_auth_log_incremental(
             data = handle.read(max_bytes)
     except OSError as exc:
         raise ValueError(f"cannot safely read auth log: {exc.__class__.__name__}") from exc
-    last_newline = data.rfind(b"\\n")
+    last_newline = data.rfind(b"\n")
     if last_newline < 0:
         return [], {"device": info.st_dev, "inode": info.st_ino, "offset": start}
     complete = data[:last_newline + 1]
