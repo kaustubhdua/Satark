@@ -270,6 +270,8 @@ async def record_native_response_result(
     if not _SENSOR_ID.fullmatch(agent) or not re.fullmatch(r"[0-9a-f-]{36}", command_id, re.I):
         raise HTTPException(401, "Sensor authentication failed.")
     sensor_auth, sensor_key = _load_sensor_auth(db, agent)
+    if request.headers.get("content-type", "").split(";", 1)[0].strip().lower() != "application/json":
+        raise HTTPException(415, "Native command results require application/json.")
     chunks: list[bytes] = []
     total = 0
     async for chunk in request.stream():
@@ -292,7 +294,14 @@ async def record_native_response_result(
         raise HTTPException(401, "Sensor authentication or command result validation failed.") from None
     set_rls_user_context(db, sensor_auth.actor_id)
     sensor = db.get(NativeSensor, agent)
-    if not sensor or sensor.status != "active":
+    membership = db.scalar(select(Membership).where(
+        Membership.tenant_id == sensor_auth.tenant_id,
+        Membership.user_id == sensor_auth.actor_id,
+    )) if sensor else None
+    if (not sensor or sensor.status != "active" or sensor.revoked_at is not None
+            or sensor.tenant_id != sensor_auth.tenant_id
+            or sensor.case_id != sensor_auth.case_id
+            or not membership or membership.role not in {"owner", "responder", "analyst"}):
         raise HTTPException(401, "Sensor authentication failed.")
     now = utcnow()
     _record_sensor_nonce(db, sensor, nonce, now)
