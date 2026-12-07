@@ -49,7 +49,6 @@ class ContainerPackagingTests(unittest.TestCase):
     def test_firstlight_dockerfiles_copy_all_transitive_local_imports(self) -> None:
         targets = {
             "Dockerfile.firstlight-api": "firstlight_api",
-            "Dockerfile.firstlight-worker": "firstlight_wazuh_worker",
             "Dockerfile.firstlight-investigation-worker": "firstlight_investigation_worker",
         }
         for df_name, entry_mod in targets.items():

@@ -357,6 +357,75 @@ def network_connection_events(previous: dict[str, Any], current: dict[str, Any],
     return events
 
 
+def _read_proc_text(path: Path, limit: int = 8192) -> str:
+    """Read a small /proc pseudo-file without following symlinks; raises OSError on failure."""
+    fd = _open_regular_nofollow(path)
+    with os.fdopen(fd, "rb") as handle:
+        return handle.read(limit).decode("utf-8", "replace")
+
+
+def scan_processes(proc_root: Path = Path("/proc"), max_processes: int = 32768) -> dict[str, dict[str, Any]]:
+    """Read a bounded snapshot of Linux processes without command lines or environments.
+
+    The identity is ``pid:start_ticks`` so a reused PID is a different process. The
+    snapshot is marked incomplete when /proc entries could not be read for a reason other
+    than the process exiting mid-scan, or when the bound is reached; callers must not infer
+    process exits from an incomplete snapshot.
+    """
+    if not 1 <= max_processes <= 262144:
+        raise ValueError("max_processes must be between 1 and 262144")
+    snapshot: dict[str, dict[str, Any]] = {}
+    complete = True
+    try:
+        entries = sorted((entry for entry in os.listdir(proc_root) if entry.isdecimal()), key=int)
+    except OSError:
+        return {"_scan_complete": {"complete": False}}
+    for entry in entries:
+        if len(snapshot) >= max_processes:
+            complete = False
+            break
+        base = proc_root / entry
+        try:
+            stat_text = _read_proc_text(base / "stat")
+            head, _, tail = stat_text.rpartition(")")
+            fields = tail.split()
+            if not head or len(fields) < 20 or not fields[1].lstrip("-").isdecimal() or not fields[19].isdecimal():
+                complete = False
+                continue
+            pid = int(entry)
+            ppid = int(fields[1])
+            start_ticks = int(fields[19])
+            name = head.partition("(")[2][:256]
+            uid = -1
+            try:
+                for line in _read_proc_text(base / "status").splitlines():
+                    if line.startswith("Name:"):
+                        name = line.partition(":")[2].strip()[:256] or name
+                    elif line.startswith("Uid:"):
+                        uid = int(line.partition(":")[2].split()[0])
+            except (OSError, ValueError, IndexError):
+                complete = False
+            try:
+                executable = os.readlink(base / "exe")[:1024]
+            except FileNotFoundError:
+                executable = ""
+            except OSError:
+                executable = ""  # kernel threads and other users' processes are unreadable without privilege
+            snapshot[f"{pid}:{start_ticks}"] = {
+                "pid": pid, "ppid": ppid, "process_name": name, "parent_name": "",
+                "executable": executable, "uid": uid, "start_ticks": start_ticks,
+            }
+        except FileNotFoundError:
+            continue  # the process exited between listing and reading; not a collection failure
+        except (OSError, ValueError):
+            complete = False
+    names_by_pid = {record["pid"]: record["process_name"] for record in snapshot.values()}
+    for record in snapshot.values():
+        record["parent_name"] = names_by_pid.get(record["ppid"], "")
+    snapshot["_scan_complete"] = {"complete": complete}
+    return snapshot
+
+
 def process_events(previous: dict[str, Any], current: dict[str, Any],
                    observed_at: int | None = None) -> list[dict[str, Any]]:
     """Emit process start/end observations; the first scan establishes a baseline.
@@ -570,7 +639,7 @@ def main(argv: list[str] | None = None) -> int:
             count = append_hash_chain(args.journal, events)
             args.state.parent.mkdir(parents=True, exist_ok=True)
             write_json_atomic(args.state, current)
-            print(json.dumps({"status": "ok", "mode": "linux_process_snapshot", "processes_observed": len(current), "events_appended": count, "journal": str(args.journal)}))
+            print(json.dumps({"status": "ok", "mode": "linux_process_snapshot", "processes_observed": len([key for key in current if key != "_scan_complete"]), "events_appended": count, "journal": str(args.journal)}))
         elif args.command == "collect":
             auth_events, auth_cursor = parse_auth_log_incremental(args.auth_log, args.auth_state)
             previous_files = load_json(args.file_state)

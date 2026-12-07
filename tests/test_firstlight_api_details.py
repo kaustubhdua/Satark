@@ -128,46 +128,6 @@ def test_chunked_oversized_request_is_rejected_without_content_length():
 
 
 
-def test_wazuh_alert_route_requires_separate_long_sync_token(monkeypatch):
-    monkeypatch.setenv("FIRSTLIGHT_WAZUH_SYNC_TOKEN", "w" * 40)
-    response = client.get("/api/v1/integrations/wazuh/alerts")
-    assert response.status_code == 401
-    monkeypatch.delenv("FIRSTLIGHT_WAZUH_SYNC_TOKEN", raising=False)
-
-
-def test_wazuh_alert_route_returns_bounded_read_only_events(monkeypatch):
-    tenant_id = "123e4567-e89b-42d3-a456-426614174000"
-    monkeypatch.setenv("FIRSTLIGHT_WAZUH_SYNC_TOKEN", "w" * 40)
-    monkeypatch.setenv("FIRSTLIGHT_WAZUH_TENANT_ID", tenant_id)
-    monkeypatch.setattr(firstlight_api, "fetch_configured_alerts", lambda limit, since, order: [
-        {"event_id": "wazuh-abc", "timestamp": "2026-10-20T08:00:00Z", "source": "wazuh",
-         "kind": "security_alert", "summary": "Test alert", "details": {}, "provenance": {}}
-    ])
-    response = client.get(
-        f"/api/v1/integrations/wazuh/alerts?limit=10&tenant_id={tenant_id}",
-        headers={"Authorization": "Bearer " + "w" * 40},
-    )
-    assert response.status_code == 200
-    payload = response.json()
-    assert payload["source"] == "wazuh-indexer"
-    assert payload["persisted"] is False
-    assert payload["count"] == 1
-    assert payload["events"][0]["event_id"] == "wazuh-abc"
-    assert payload["events"][0]["event_id"] == "wazuh-abc"
-    monkeypatch.delenv("FIRSTLIGHT_WAZUH_SYNC_TOKEN", raising=False)
-    monkeypatch.delenv("FIRSTLIGHT_WAZUH_TENANT_ID", raising=False)
-
-
-def test_wazuh_alert_route_rejects_bad_page_size(monkeypatch):
-    monkeypatch.setenv("FIRSTLIGHT_WAZUH_SYNC_TOKEN", "w" * 40)
-    response = client.get(
-        "/api/v1/integrations/wazuh/alerts?limit=9999",
-        headers={"Authorization": "Bearer " + "w" * 40},
-    )
-    assert response.status_code == 422
-    monkeypatch.delenv("FIRSTLIGHT_WAZUH_SYNC_TOKEN", raising=False)
-
-
 def test_structured_details_are_hash_verified_and_used_by_deterministic_engine():
     details = {"rule": "unusual_parent_child", "process": "powershell.exe", "parent": "outlook.exe", "host": "LAB-01"}
     record = {

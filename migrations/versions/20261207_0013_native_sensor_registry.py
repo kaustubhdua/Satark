@@ -45,6 +45,18 @@ def upgrade() -> None:
         op.create_index("ix_firstlight_native_sensor_nonces_created_at", "firstlight_native_sensor_nonces", ["created_at"])
 
     if bind.dialect.name == "postgresql":
+        # Production creates this role in deploy/postgres-init; create the same
+        # non-login, non-bypass role only when it is absent (fresh test databases).
+        op.execute("""
+            DO $do$
+            BEGIN
+                IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'satark_rls_definer') THEN
+                    CREATE ROLE satark_rls_definer NOLOGIN NOINHERIT NOSUPERUSER NOCREATEDB
+                        NOCREATEROLE NOREPLICATION NOBYPASSRLS;
+                END IF;
+            END
+            $do$
+        """)
         # The API must authenticate a sensor before it knows the actor whose
         # tenant context it can safely set. This narrowly scoped definer function
         # exposes one sensor row by unguessable ID; the non-login definer role
@@ -67,16 +79,26 @@ def upgrade() -> None:
             STABLE
             SECURITY DEFINER
             SET search_path = pg_catalog, public, pg_temp
-            AS $
+            AS $$
                 SELECT s.id, s.tenant_id, s.case_id, s.actor_id,
                        s.key_encrypted, s.status, s.revoked_at
                 FROM public.firstlight_native_sensors AS s
                 WHERE s.id = p_sensor_id
-            $
+            $$
         """)
         op.execute("ALTER FUNCTION public.firstlight_native_sensor_auth(varchar) OWNER TO satark_rls_definer")
         op.execute("REVOKE ALL ON FUNCTION public.firstlight_native_sensor_auth(varchar) FROM PUBLIC")
-        op.execute("GRANT EXECUTE ON FUNCTION public.firstlight_native_sensor_auth(varchar) TO satark_runtime")
+        # The runtime role exists in production and hardened deployments; plain
+        # development/test databases connect as their owner and need no grant.
+        op.execute("""
+            DO $do$
+            BEGIN
+                IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'satark_runtime') THEN
+                    GRANT EXECUTE ON FUNCTION public.firstlight_native_sensor_auth(varchar) TO satark_runtime;
+                END IF;
+            END
+            $do$
+        """)
         for table in ("firstlight_native_sensors", "firstlight_native_sensor_nonces"):
             op.execute(f"ALTER TABLE public.{table} ENABLE ROW LEVEL SECURITY")
             op.execute(f"ALTER TABLE public.{table} FORCE ROW LEVEL SECURITY")

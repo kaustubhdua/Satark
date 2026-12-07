@@ -3,7 +3,8 @@
 
 This helper accepts no shell fragments, arbitrary commands, rule expressions or
 user-controlled timeouts. It supports one fixed action and a fixed five-minute
-automatic expiry. Run only through the dedicated sudoers command grant.
+automatic expiry. It must hold only CAP_NET_ADMIN, delegated by the dedicated
+satark-firstlight-response systemd unit; there is no sudoers grant.
 """
 from __future__ import annotations
 

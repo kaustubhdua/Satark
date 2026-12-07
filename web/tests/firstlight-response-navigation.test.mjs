@@ -10,12 +10,12 @@ test('FIRSTLIGHT response review points operators to the saved-case guarded work
   assert.match(page, /id="persistent-workspace"/);
   assert.match(page, /href="#persistent-workspace"/);
   assert.match(page, /Real endpoint response is available from a saved case/);
-  assert.match(page, /configured private Wazuh Manager/);
+  assert.match(page, /enrolled Linux sensor/);
   assert.match(page, /Response execution boundary/);
   assert.match(page, /Only the guarded live-response workflow/);
 });
 
-test('the persistent case workspace mounts the real Wazuh response panel only for a saved case', () => {
+test('the persistent case workspace mounts the real native response panel only for a saved case', () => {
   assert.match(panel, /import LiveResponsePanel from '\.\/live-response-panel'/);
   assert.match(panel, /<LiveResponsePanel tenantId={tenant\.id} caseId={currentCaseId} userId={session\.user\.id} role={tenant\.role} \/>/);
   assert.match(panel, /cases\.some\(c => c\.id === currentCaseId\)/);

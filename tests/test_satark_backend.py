@@ -969,8 +969,6 @@ def test_postgres_runtime_role_readiness_rejects_rls_bypass_roles():
             function_security=("satark_rls_definer", ["search_path=pg_catalog, public, pg_temp"]),
             worker_role=(True, False, False, False, False, False, False),
             worker_privileges=(False,) * 17 + (True,) * 7 + (False,),
-            ingest_role=(True, False, False, False, False, False, False),
-            ingest_privileges=(False,) * 13 + (True,) * 9 + (False,),
         ):
             self.runtime_role = runtime_role
             self.runtime_memberships = runtime_memberships
@@ -980,8 +978,6 @@ def test_postgres_runtime_role_readiness_rejects_rls_bypass_roles():
             self.function_security = function_security
             self.worker_role = worker_role
             self.worker_privileges = worker_privileges
-            self.ingest_role = ingest_role
-            self.ingest_privileges = ingest_privileges
 
         def execute(self, statement):
             query = str(statement)
@@ -989,12 +985,8 @@ def test_postgres_runtime_role_readiness_rejects_rls_bypass_roles():
                 return Result(self.function_security)
             if "has_table_privilege('satark_worker'" in query:
                 return Result(self.worker_privileges)
-            if "has_table_privilege('satark_ingest'" in query:
-                return Result(self.ingest_privileges)
             if "WHERE rolname = 'satark_worker'" in query and "pg_roles" in query:
                 return Result(self.worker_role)
-            if "WHERE rolname = 'satark_ingest'" in query and "pg_roles" in query:
-                return Result(self.ingest_role)
             if "WHERE rolname = 'satark_rls_definer'" in query and "pg_roles" in query:
                 return Result(self.definer_role)
             if "pg_auth_members" in query and "rolname = current_user" in query:
@@ -1084,25 +1076,3 @@ def test_postgres_runtime_role_readiness_rejects_rls_bypass_roles():
             _assert_postgres_runtime_role_is_safe(Connection(worker_privileges=tuple(privileges)))
         assert captured.value.status_code == 503
         assert "investigation worker" in captured.value.detail
-
-    unsafe_ingest_roles = [(False, False, False, False, False, False, False)]
-    for index in range(1, 7):
-        row = [False] * 7
-        row[0] = True
-        row[index] = True
-        unsafe_ingest_roles.append(tuple(row))
-    for unsafe_ingest_role in unsafe_ingest_roles:
-        with pytest.raises(HTTPException) as captured:
-            _assert_postgres_runtime_role_is_safe(Connection(ingest_role=unsafe_ingest_role))
-        assert captured.value.status_code == 503
-        assert "Wazuh ingestion" in captured.value.detail
-
-    for index in (0, 12, 13, 22):
-        privileges = list((False,) * 13 + (True,) * 9 + (False,))
-        privileges[index] = True if index < 13 or index == 22 else False
-        if 13 <= index <= 21:
-            privileges[index] = False
-        with pytest.raises(HTTPException) as captured:
-            _assert_postgres_runtime_role_is_safe(Connection(ingest_privileges=tuple(privileges)))
-        assert captured.value.status_code == 503
-        assert "Wazuh ingestion" in captured.value.detail

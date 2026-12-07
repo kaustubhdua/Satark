@@ -108,8 +108,10 @@ class NativeAgentTests(unittest.TestCase):
             result = _execute_native_command(command, sensor_id)
         self.assertEqual(result["status"], "applied")
         args = run.call_args.args[0]
-        self.assertEqual(args[:3], ["sudo", "-n", "/usr/local/sbin/satark-firstlight-response"])
-        self.assertEqual(args[3:], ["block-ip", "--address", "8.8.8.8"])
+        # The helper is invoked directly: CAP_NET_ADMIN is delegated by the response systemd unit,
+        # not by sudo, so no sudo/shell wrapper may appear in the command.
+        self.assertEqual(args, ["/usr/local/sbin/satark-firstlight-response", "block-ip", "--address", "8.8.8.8"])
+        self.assertNotIn("sudo", args)
         self.assertFalse(run.call_args.kwargs.get("shell", False))
 
     def test_native_response_agent_rejects_private_target_before_helper(self):

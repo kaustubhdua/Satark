@@ -56,7 +56,7 @@ export function buildCapabilityRegistry(env = {}) {
       'configured', 'local'),
     capability('telemetry.native', 'FIRSTLIGHT native Linux telemetry', nativeSensorConfigured,
       nativeSensorConfigured ? 'Sensor key encryption is configured; endpoint enrollment, upload freshness, Linux coverage and hosted persistence remain unverified.'
-        : 'Optional: configure the self-hosted API and FIRSTLIGHT_SENSOR_ENCRYPTION_KEY, then enroll a Linux endpoint.'),
+        : 'Optional: configure the self-hosted API and FIRSTLIGHT_SENSOR_ENCRYPTION_KEY, then enroll a Linux endpoint.', 'configured', 'optional'),
     capability('detection.rules', 'Deterministic detection rules', true,
       'Rule code exists; live coverage, regression corpus and alert delivery are unverified.', 'unverified'),
     capability('response.live', 'Native Linux response', nativeResponseConfigured,

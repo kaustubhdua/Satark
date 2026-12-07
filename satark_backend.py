@@ -1112,7 +1112,7 @@ def storage_health():
                     )
                 """)).all()
                 policies = connection.execute(text("""
-                    SELECT count(*) FROM pg_policies
+                    SELECT count(DISTINCT tablename) FROM pg_policies
                     WHERE schemaname = 'public'
                       AND tablename IN (
                         'satark_tenants', 'satark_memberships', 'satark_cases', 'satark_case_notes',

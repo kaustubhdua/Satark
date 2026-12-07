@@ -3,8 +3,8 @@
 
 Creates every secret the stack can generate itself (database passwords, API and
 sync tokens, the Redis REST token and the MFA encryption key) and leaves the
-values only an operator can supply (SMTP account, Wazuh connection details,
-backup repository) clearly marked. It never overwrites an existing file.
+values only an operator can supply (SMTP account, protected networks for
+native response, backup repository) clearly marked. It never overwrites an existing file.
 
     python3 scripts/bootstrap_selfhost.py --domain security.example.org --email admin@example.org
 """
@@ -22,9 +22,7 @@ ROOT = Path(__file__).resolve().parent.parent
 TEMPLATE = ROOT / "deploy" / "production.env.example"
 OPERATOR_KEYS = (
     "SATARK_SMTP_HOST", "SATARK_SMTP_USERNAME", "SATARK_SMTP_PASSWORD", "SATARK_SMTP_FROM",
-    "FIRSTLIGHT_WAZUH_INDEXER_URL", "FIRSTLIGHT_WAZUH_INDEXER_USERNAME", "FIRSTLIGHT_WAZUH_INDEXER_PASSWORD",
-    "FIRSTLIGHT_WAZUH_MANAGER_API_URL", "FIRSTLIGHT_WAZUH_MANAGER_USERNAME", "FIRSTLIGHT_WAZUH_MANAGER_PASSWORD",
-    "FIRSTLIGHT_WAZUH_TENANT_ID", "FIRSTLIGHT_WAZUH_CASE_ID", "FIRSTLIGHT_WAZUH_ACTOR_ID",
+    "FIRSTLIGHT_NATIVE_PROTECTED_NETWORKS",
 )
 
 
@@ -38,18 +36,21 @@ def fernet_key() -> str:
 
 
 def build(template: str, domain: str, email: str) -> tuple[str, list[str]]:
-    runtime, backup = secrets.token_urlsafe(32), secrets.token_urlsafe(32)
+    admin, runtime, backup, worker = (secrets.token_urlsafe(32) for _ in range(4))
     values = {
         "SATARK_DOMAIN": domain,
         "ACME_EMAIL": email,
-        "POSTGRES_PASSWORD": secrets.token_urlsafe(32),
+        "POSTGRES_PASSWORD": admin,
+        "SATARK_WORKER_DB_PASSWORD": worker,
+        "SATARK_MIGRATION_DATABASE_URL": f"postgresql+psycopg://satark_admin:{quote(admin, safe='')}@db:5432/satark",
+        "SATARK_WORKER_DATABASE_URL": f"postgresql+psycopg://satark_worker:{quote(worker, safe='')}@db:5432/satark",
         "SATARK_RUNTIME_DB_PASSWORD": runtime,
         "SATARK_BACKUP_DB_PASSWORD": backup,
         "SATARK_DATABASE_URL": f"postgresql+psycopg://satark_runtime:{quote(runtime, safe='')}@db:5432/satark",
         "SATARK_BACKUP_DATABASE_URL": f"postgresql+psycopg://satark_backup:{quote(backup, safe='')}@db:5432/satark",
         "SATARK_MFA_ENCRYPTION_KEY": fernet_key(),
         "FIRSTLIGHT_API_TOKEN": secrets.token_hex(32),
-        "FIRSTLIGHT_WAZUH_SYNC_TOKEN": secrets.token_hex(32),
+        "FIRSTLIGHT_SENSOR_ENCRYPTION_KEY": fernet_key(),
         "REDIS_REST_TOKEN": secrets.token_hex(32),
     }
     lines = []
@@ -58,7 +59,7 @@ def build(template: str, domain: str, email: str) -> tuple[str, list[str]]:
         if match and match.group(1) in values:
             line = f"{match.group(1)}={values[match.group(1)]}"
         lines.append(line)
-    todo = [key for key in OPERATOR_KEYS if re.search(rf"^{key}=(REPLACE|.*example|.*\.private)", template, re.M)]
+    todo = [key for key in OPERATOR_KEYS if re.search(rf"^{key}=(REPLACE|.*example|.*\.private|$)", template, re.M)]
     return "\n".join(lines) + "\n", todo
 
 
@@ -82,7 +83,7 @@ def main() -> int:
     print("Still yours to fill in before `docker compose -f docker-compose.production.yml up -d`:")
     for key in todo:
         print(f"  - {key}")
-    print("Wazuh values need a running Wazuh deployment (see scripts/bootstrap_wazuh_lab.sh and docs).")
+    print("FIRSTLIGHT_SENSOR_ENCRYPTION_KEY was generated once: back it up separately from database backups; losing it makes enrolled sensor credentials unreadable.")
     return 0
 
 
