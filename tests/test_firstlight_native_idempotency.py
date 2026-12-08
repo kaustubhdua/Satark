@@ -19,7 +19,7 @@ from firstlight_api import app
 from firstlight_native_protocol import create_signed_batch
 from satark_native_sensor import event_record, stable_event_id
 
-PASSWORD = "Correct-Horse-Battery-42"
+PASSWORD = "test-only-password"
 EVENTS_URL = "/api/firstlight/native-sensors/events"
 USES_POSTGRES = bool(os.getenv("SATARK_TEST_POSTGRES_URL"))
 
