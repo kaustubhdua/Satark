@@ -57,6 +57,12 @@ test('JS PDF and image scores match the Python reference', () => {
   }
 });
 
+test('PDF v2 GBDT abstains on incomplete or non-finite structural features', () => {
+  assert.equal(scorePdf({}), null);
+  assert.equal(scorePdf({ pdfsizeKb: Number.NaN }), null);
+  assert.equal(scorePdf({ pdfsizeKb: 12, pages: 1 }), null);
+});
+
 test('image model abstains on missing, non-finite, or out-of-range measurements', () => {
   const valid = { width: 128, height: 128, elaMean: 3, elaStd: 4, elaHighRatio: 0.03, lapMean: 10, lapStd: 12, flatRatio: 0.4, satMean: 0.5 };
   assert.equal(scoreImage({}), null);
