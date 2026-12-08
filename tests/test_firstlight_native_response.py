@@ -37,7 +37,7 @@ class NativeResponseSafetyTests(unittest.TestCase):
 
     def test_arbitrary_action_arguments_and_ttl_are_rejected(self):
         with self.assertRaisesRegex(helper.ResponsePolicyError, "schema"):
-            helper.validate_request(self.request("shell": "id"))
+            helper.validate_request(self.request(shell="id"))
         with self.assertRaisesRegex(helper.ResponsePolicyError, "fixed five-minute"):
             helper.validate_request(self.request(ttl_seconds=900))
 
