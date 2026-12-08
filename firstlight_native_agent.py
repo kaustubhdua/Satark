@@ -23,8 +23,9 @@ from urllib.request import HTTPRedirectHandler, HTTPSHandler, Request, build_ope
 import ssl
 
 from firstlight_native_protocol import MAX_BATCH_EVENTS, MAX_BODY_BYTES, PROTOCOL_VERSION, canonical_json, create_signed_batch, sign_request, verify_request
-from satark_native_sensor import _open_regular_nofollow, load_json, verify_hash_chain, write_json_atomic
+from satark_native_sensor import _open_regular_nofollow, compact_journal, load_json, read_journal_state, write_json_atomic
 
+COMPACT_THRESHOLD_BYTES = 4 * 1024 * 1024  # acknowledged records are dropped once the journal exceeds this
 
 class NoRedirect(HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl):
@@ -53,7 +54,7 @@ def read_sensor_key(path: Path) -> bytes:
 
 
 def pending_events(journal: Path, checkpoint: Path, limit: int = MAX_BATCH_EVENTS, agent_id: str = "sensor"):
-    valid, count = verify_hash_chain(journal)
+    valid, count, anchor, _ = read_journal_state(journal)
     if not valid:
         raise ValueError("sensor journal hash chain is invalid")
     state = load_json(checkpoint)
@@ -62,7 +63,7 @@ def pending_events(journal: Path, checkpoint: Path, limit: int = MAX_BATCH_EVENT
         raise ValueError("upload checkpoint is malformed")
     events = []
     last_hash = cursor
-    cursor_seen = cursor == "0" * 64
+    cursor_seen = cursor == "0" * 64 or cursor == anchor
     fd = _open_regular_nofollow(journal)
     with os.fdopen(fd, "rb") as handle:
         for raw in handle:
@@ -70,6 +71,8 @@ def pending_events(journal: Path, checkpoint: Path, limit: int = MAX_BATCH_EVENT
                 item = json.loads(raw)
             except (UnicodeDecodeError, json.JSONDecodeError):
                 raise ValueError("sensor journal contains malformed JSON") from None
+            if item.get("schema") == "satark.journal-anchor.v1":
+                continue
             chain_hash = item.get("chain_hash")
             if not cursor_seen:
                 if chain_hash == cursor:
@@ -326,6 +329,11 @@ def main(argv: list[str] | None = None) -> int:
             return 0
         result = upload(args.url, args.agent_id, key, events)
         write_json_atomic(args.checkpoint, {"last_chain_hash": last_hash})
+        try:
+            if args.journal.stat().st_size > COMPACT_THRESHOLD_BYTES:
+                compact_journal(args.journal, last_hash)
+        except (ValueError, OSError):
+            pass  # retention is best-effort; unacknowledged records are never dropped
         print(json.dumps({"status": "uploaded", "batch_events": len(events), **result}, separators=(",", ":")))
         return 0
     except (ValueError, OSError) as exc:

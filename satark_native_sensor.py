@@ -45,7 +45,28 @@ def classify_auth_line(line: str) -> str | None:
     return None
 
 
-def event_record(source: str, event_type: str, raw: bytes, observed_at: int | None = None) -> dict[str, Any]:
+EVENT_ID_DOMAIN = b"satark.native-event.v2"
+
+
+def boot_id() -> str:
+    """Kernel boot identity; scopes PID/socket identities that restart with the host."""
+    try:
+        return Path("/proc/sys/kernel/random/boot_id").read_text(encoding="ascii").strip()[:64] or "unknown-boot"
+    except OSError:
+        return "unknown-boot"
+
+
+def stable_event_id(source: str, cursor: str, raw_sha256: str) -> str:
+    """Domain-separated identity: source, source-specific cursor and record digest.
+
+    The authenticated sensor ID is bound server-side by the (sensor_id, event_id)
+    registry key, so equal IDs from two endpoints are distinct events.
+    """
+    material = b"\0".join((EVENT_ID_DOMAIN, source.encode(), cursor.encode(), raw_sha256.encode()))
+    return sha256(material)
+
+
+def event_record(source: str, event_type: str, raw: bytes, observed_at: int | None = None, cursor: str = "") -> dict[str, Any]:
     excerpt = raw[:4096].decode("utf-8", "replace").strip()
     details: dict[str, Any] = {}
     source_ip = re.search(r"\bfrom\s+((?:[0-9]{1,3}\.){3}[0-9]{1,3}|[0-9a-f:]{3,39})\b", excerpt, re.I)
@@ -60,7 +81,7 @@ def event_record(source: str, event_type: str, raw: bytes, observed_at: int | No
         details["account"] = account.group(1)[:128]
     return {
         "schema": "satark.native-event.v1",
-        "event_id": sha256(source.encode() + b"\\0" + raw),
+        "event_id": stable_event_id(source, cursor, sha256(raw)),
         "observed_at_unix": int(time.time()) if observed_at is None else int(observed_at),
         "source": source,
         "provider": "firstlight-native-sensor",
@@ -99,17 +120,35 @@ def parse_auth_log(path: Path, max_bytes: int = MAX_LOG_BYTES) -> list[dict[str,
     except OSError as exc:
         raise ValueError(f"cannot safely read auth log: {exc.__class__.__name__}") from exc
     rows = []
-    for raw_line in data.splitlines():
-        raw_line = raw_line[:MAX_LINE_BYTES]
+    base = max(0, size - max_bytes)
+    position = 0
+    for full_line in data.splitlines(keepends=True):
+        raw_line = full_line.rstrip(b"\r\n")[:MAX_LINE_BYTES]
         event_type = classify_auth_line(raw_line.decode("utf-8", "replace"))
         if event_type:
-            rows.append(event_record(str(path), event_type, raw_line))
+            rows.append(event_record(str(path), event_type, raw_line, cursor=f"tail:{base + position}"))
+        position += len(full_line)
     return rows
 
 
 def parse_auth_log_incremental(
     path: Path, state_path: Path, max_bytes: int = MAX_LOG_BYTES,
-) -> tuple[list[dict[str, Any]], dict[str, int]]:
+) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+    """Incremental read plus a fingerprint of the already-consumed head of the file."""
+    rows, state = _parse_auth_log_incremental(path, state_path, max_bytes)
+    try:
+        fd = _open_regular_nofollow(path)
+        with os.fdopen(fd, "rb") as handle:
+            length = min(int(state["offset"]), 256)
+            state["head"] = sha256(handle.read(length)) if length else ""
+    except OSError:
+        state["head"] = ""
+    return rows, state
+
+
+def _parse_auth_log_incremental(
+    path: Path, state_path: Path, max_bytes: int = MAX_LOG_BYTES,
+) -> tuple[list[dict[str, Any]], dict[str, Any]]:
     """Read only newly appended complete auth-log lines with rotation detection.
 
     If the cursor falls more than max_bytes behind, the skipped range is made
@@ -124,8 +163,15 @@ def parse_auth_log_incremental(
             state = load_json(state_path)
             same_file = state.get("device") == info.st_dev and state.get("inode") == info.st_ino
             offset = int(state.get("offset", 0)) if same_file else 0
-            if offset < 0 or offset > info.st_size:
+            generation = int(state.get("generation", 0))
+            if state and not same_file:
+                generation += 1  # rotation: a new file identity begins a new generation
+            head_len = min(offset, 256)
+            handle.seek(0)
+            head = sha256(handle.read(head_len)) if head_len else ""
+            if offset < 0 or offset > info.st_size or (same_file and head_len and state.get("head") != head):
                 offset = 0
+                generation += 1  # truncation/rewrite (copytruncate): same inode, restarted offsets
             skipped = max(0, info.st_size - offset - max_bytes)
             start = offset + skipped
             handle.seek(start)
@@ -138,10 +184,10 @@ def parse_auth_log_incremental(
         if first_newline < 0:
             skipped_total += len(data)
             notice = f"auth log cursor exceeded bounded backlog; {skipped_total} bytes skipped".encode()
-            event = event_record(str(path), "sensor_health", notice)
+            event = event_record(str(path), "sensor_health", notice, cursor=f"{info.st_dev}:{info.st_ino}:{generation}:gap:{start}")
             event["severity"] = "medium"
             event["details"] = {"collector": "auth-log", "skipped_bytes": skipped_total, "coverage_gap": True}
-            return [event], {"device": info.st_dev, "inode": info.st_ino, "offset": start + len(data)}
+            return [event], {"device": info.st_dev, "inode": info.st_ino, "offset": start + len(data), "generation": generation}
         skipped_total += first_newline + 1
         start += first_newline + 1
         data = data[first_newline + 1:]
@@ -149,26 +195,30 @@ def parse_auth_log_incremental(
     if last_newline < 0:
         if skipped_total:
             notice = f"auth log cursor exceeded bounded backlog; {skipped_total} bytes skipped".encode()
-            event = event_record(str(path), "sensor_health", notice)
+            event = event_record(str(path), "sensor_health", notice, cursor=f"{info.st_dev}:{info.st_ino}:{generation}:gap:{start}")
             event["severity"] = "medium"
             event["details"] = {"collector": "auth-log", "skipped_bytes": skipped_total, "coverage_gap": True}
-            return [event], {"device": info.st_dev, "inode": info.st_ino, "offset": start}
-        return [], {"device": info.st_dev, "inode": info.st_ino, "offset": start}
+            return [event], {"device": info.st_dev, "inode": info.st_ino, "offset": start, "generation": generation}
+        return [], {"device": info.st_dev, "inode": info.st_ino, "offset": start, "generation": generation}
     complete = data[:last_newline + 1]
     rows: list[dict[str, Any]] = []
     if skipped_total:
         notice = f"auth log cursor exceeded bounded backlog; {skipped_total} bytes skipped".encode()
-        event = event_record(str(path), "sensor_health", notice)
+        event = event_record(str(path), "sensor_health", notice, cursor=f"{info.st_dev}:{info.st_ino}:{generation}:gap:{start}")
         event["severity"] = "medium"
         event["details"] = {"collector": "auth-log", "skipped_bytes": skipped_total, "coverage_gap": True}
         rows.append(event)
-    for raw_line in complete.splitlines():
-        raw_line = raw_line[:MAX_LINE_BYTES]
+    position = 0
+    for full_line in complete.splitlines(keepends=True):
+        raw_line = full_line.rstrip(b"\r\n")[:MAX_LINE_BYTES]
         event_type = classify_auth_line(raw_line.decode("utf-8", "replace"))
         if event_type:
-            rows.append(event_record(str(path), event_type, raw_line))
+            cursor = f"{info.st_dev}:{info.st_ino}:{generation}:{start + position}"
+            rows.append(event_record(str(path), event_type, raw_line, cursor=cursor))
+        position += len(full_line)
     return rows, {
         "device": info.st_dev, "inode": info.st_ino, "offset": start + len(complete),
+        "generation": generation,
     }
 
 
@@ -346,7 +396,7 @@ def network_connection_events(previous: dict[str, Any], current: dict[str, Any],
     for identity in sorted(set(current_records) - set(previous_records)):
         item = current_records[identity]
         raw = json.dumps(item, sort_keys=True, separators=(",", ":")).encode()
-        event = event_record("network:" + identity, "network_connection", raw, observed_at)
+        event = event_record("network:" + identity, "network_connection", raw, observed_at, cursor=boot_id())
         event["details"] = {
             "protocol": item["protocol"], "local_ip": item["local_ip"],
             "local_port": item["local_port"], "remote_ip": item["remote_ip"],
@@ -444,7 +494,7 @@ def process_events(previous: dict[str, Any], current: dict[str, Any],
     for identity in sorted(set(current_records) - set(previous_records)):
         item = current_records[identity]
         raw = json.dumps(item, sort_keys=True, separators=(",", ":")).encode()
-        event = event_record("process_start:" + identity, "process_start", raw, observed_at)
+        event = event_record("process_start:" + identity, "process_start", raw, observed_at, cursor=boot_id())
         event["details"] = {
             "pid": item["pid"], "ppid": item["ppid"], "process": item["process_name"],
             "parent": item["parent_name"], "executable": item["executable"], "uid": item["uid"],
@@ -456,7 +506,7 @@ def process_events(previous: dict[str, Any], current: dict[str, Any],
         for identity in sorted(set(previous_records) - set(current_records)):
             item = previous_records[identity]
             raw = json.dumps(item, sort_keys=True, separators=(",", ":")).encode()
-            event = event_record("process_end:" + identity, "process_end", raw, observed_at)
+            event = event_record("process_end:" + identity, "process_end", raw, observed_at, cursor=boot_id())
             event["details"] = {
                 "pid": item.get("pid"), "ppid": item.get("ppid"),
                 "process": item.get("process_name", ""), "executable": item.get("executable", ""),
@@ -466,84 +516,149 @@ def process_events(previous: dict[str, Any], current: dict[str, Any],
             events.append(event)
     return events
 
-def append_hash_chain(journal: Path, events: list[dict[str, Any]]) -> int:
-    """Append JSONL events with a verifiable previous-hash chain and fsync."""
+ANCHOR_SCHEMA = "satark.journal-anchor.v1"
+MAX_JOURNAL_BYTES = 64 * 1024 * 1024
+ZERO_HASH = "0" * 64
+
+
+def _is_anchor(item: Any) -> bool:
+    return (isinstance(item, dict) and item.get("schema") == ANCHOR_SCHEMA
+            and isinstance(item.get("anchor_chain_hash"), str) and len(item["anchor_chain_hash"]) == 64)
+
+
+def read_journal_state(journal: Path) -> tuple[bool, int, str, str]:
+    """Return (valid, record_count, anchor_hash, last_chain_hash) for a journal.
+
+    A compacted journal starts with one anchor line naming the chain hash of the
+    last acknowledged record that was dropped. The chain is verified from there.
+    """
+    try:
+        info = journal.lstat()
+    except FileNotFoundError:
+        return True, 0, ZERO_HASH, ZERO_HASH
+    if stat.S_ISLNK(info.st_mode) or not stat.S_ISREG(info.st_mode):
+        return False, 0, ZERO_HASH, ZERO_HASH
+    try:
+        fd = os.open(journal, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0))
+    except OSError:
+        return False, 0, ZERO_HASH, ZERO_HASH
+    anchor = previous_hash = ZERO_HASH
+    count = 0
+    try:
+        if not stat.S_ISREG(os.fstat(fd).st_mode):
+            return False, 0, ZERO_HASH, ZERO_HASH
+        with os.fdopen(fd, "rb", closefd=False) as handle:
+            for number, raw in enumerate(handle):
+                try:
+                    item = json.loads(raw)
+                    if number == 0 and _is_anchor(item):
+                        anchor = previous_hash = item["anchor_chain_hash"]
+                        continue
+                    supplied = item.pop("chain_hash")
+                    if item.get("previous_chain_hash") != previous_hash:
+                        return False, count, anchor, previous_hash
+                    if supplied != sha256(json.dumps(item, sort_keys=True, separators=(",", ":")).encode()):
+                        return False, count, anchor, previous_hash
+                    previous_hash = supplied
+                    count += 1
+                except (json.JSONDecodeError, KeyError, TypeError, AttributeError):
+                    return False, count, anchor, previous_hash
+    finally:
+        os.close(fd)
+    return True, count, anchor, previous_hash
+
+
+def append_hash_chain(journal: Path, events: list[dict[str, Any]], max_bytes: int = MAX_JOURNAL_BYTES) -> int:
+    """Append JSONL events with a verifiable previous-hash chain and fsync.
+
+    The spool is bounded: if the new records would exceed ``max_bytes`` nothing is
+    written and ValueError is raised, so unacknowledged events are never dropped
+    silently and the caller keeps its collection cursor.
+    """
     journal.parent.mkdir(parents=True, exist_ok=True)
-    previous_hash = "0" * 64
     try:
         info = journal.lstat()
     except FileNotFoundError:
         info = None
     if info is not None and (stat.S_ISLNK(info.st_mode) or not stat.S_ISREG(info.st_mode)):
         raise ValueError("journal must be a regular non-symlink file")
-    if info is not None:
-        valid, _ = verify_hash_chain(journal)
-        if not valid:
-            raise ValueError("journal integrity check failed; refusing to append")
-        fd = os.open(journal, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0))
-        try:
-            with os.fdopen(fd, "rb", closefd=False) as handle:
-                for raw in handle:
-                    try:
-                        existing = json.loads(raw)
-                        previous_hash = existing["chain_hash"]
-                    except (json.JSONDecodeError, KeyError, TypeError):
-                        raise ValueError("journal is malformed; refusing to append")
-        finally:
-            os.close(fd)
+    valid, _, _, previous_hash = read_journal_state(journal)
+    if not valid:
+        raise ValueError("journal integrity check failed; refusing to append")
+    lines = []
+    for event in events:
+        payload = {**event, "previous_chain_hash": previous_hash}
+        chain_hash = sha256(json.dumps(payload, sort_keys=True, separators=(",", ":")).encode())
+        payload["chain_hash"] = chain_hash
+        lines.append(json.dumps(payload, sort_keys=True, separators=(",", ":")).encode() + b"\n")
+        previous_hash = chain_hash
+    if (info.st_size if info is not None else 0) + sum(len(line) for line in lines) > max_bytes:
+        raise ValueError("journal spool is full; unacknowledged events are retained, upload or compact before collecting more")
     flags = os.O_WRONLY | os.O_APPEND | os.O_CREAT | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)
     fd = os.open(journal, flags, 0o600)
-    written = 0
     try:
         if not stat.S_ISREG(os.fstat(fd).st_mode):
             raise ValueError("journal must be a regular non-symlink file")
         with os.fdopen(fd, "ab", closefd=False) as handle:
-            for event in events:
-                payload = {**event, "previous_chain_hash": previous_hash}
-                chain_hash = sha256(json.dumps(payload, sort_keys=True, separators=(",", ":")).encode())
-                payload["chain_hash"] = chain_hash
-                handle.write(json.dumps(payload, sort_keys=True, separators=(",", ":")).encode() + b"\n")
-                previous_hash = chain_hash
-                written += 1
+            for line in lines:
+                handle.write(line)
             handle.flush()
             os.fsync(handle.fileno())
     finally:
         os.close(fd)
-    return written
+    return len(lines)
+
 
 def verify_hash_chain(journal: Path) -> tuple[bool, int]:
-    previous_hash = "0" * 64
-    count = 0
+    valid, count, _, _ = read_journal_state(journal)
+    return valid, count
+
+
+def compact_journal(journal: Path, acknowledged_hash: str) -> int:
+    """Drop records up to and including the acknowledged one; keep every later record.
+
+    The result is written to a temporary file, fsynced and renamed over the journal,
+    so a crash leaves either the old or the new journal. Returns records dropped.
+    """
+    valid, _, anchor, _ = read_journal_state(journal)
+    if not valid:
+        raise ValueError("journal integrity check failed; refusing to compact")
+    if acknowledged_hash in (ZERO_HASH, anchor):
+        return 0
+    kept: list[bytes] = []
+    dropped = 0
+    found = False
+    with journal.open("rb") as handle:
+        for number, raw in enumerate(handle):
+            item = json.loads(raw)
+            if number == 0 and _is_anchor(item):
+                continue
+            if not found:
+                dropped += 1
+                found = item.get("chain_hash") == acknowledged_hash
+                continue
+            kept.append(raw)
+    if not found:
+        raise ValueError("acknowledged hash is not in the journal; refusing to compact")
+    anchor_line = json.dumps({"schema": ANCHOR_SCHEMA, "anchor_chain_hash": acknowledged_hash}, sort_keys=True, separators=(",", ":")).encode() + b"\n"
+    temp = journal.with_name(journal.name + ".compact.tmp")
+    fd = os.open(temp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | getattr(os, "O_NOFOLLOW", 0), 0o600)
     try:
-        info = journal.lstat()
-    except FileNotFoundError:
-        return True, 0
-    if stat.S_ISLNK(info.st_mode) or not stat.S_ISREG(info.st_mode):
-        return False, 0
+        with os.fdopen(fd, "wb") as out:
+            out.write(anchor_line)
+            out.writelines(kept)
+            out.flush()
+            os.fsync(out.fileno())
+        os.replace(temp, journal)
+    except BaseException:
+        temp.unlink(missing_ok=True)
+        raise
+    directory_fd = os.open(journal.parent, os.O_RDONLY)
     try:
-        fd = os.open(journal, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0))
-    except OSError:
-        return False, 0
-    try:
-        if not stat.S_ISREG(os.fstat(fd).st_mode):
-            return False, 0
-        with os.fdopen(fd, "rb", closefd=False) as handle:
-            for raw in handle:
-                try:
-                    item = json.loads(raw)
-                    supplied = item.pop("chain_hash")
-                    if item.get("previous_chain_hash") != previous_hash:
-                        return False, count
-                    calculated = sha256(json.dumps(item, sort_keys=True, separators=(",", ":")).encode())
-                    if supplied != calculated:
-                        return False, count
-                    previous_hash = supplied
-                    count += 1
-                except (json.JSONDecodeError, KeyError, TypeError):
-                    return False, count
+        os.fsync(directory_fd)
     finally:
-        os.close(fd)
-    return True, count
+        os.close(directory_fd)
+    return dropped
 
 
 def load_json(path: Path) -> dict[str, Any]:

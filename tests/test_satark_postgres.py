@@ -47,9 +47,9 @@ def test_postgres_signup_tenant_evidence_idempotent_job_and_worker(monkeypatch, 
                 'satark_evidence', 'satark_findings', 'satark_reports',
                 'satark_audit_events', 'satark_approvals',
                 'satark_ingestion_checkpoints', 'satark_investigation_jobs', 'satark_workspace_invitations', 'satark_case_tasks',
-                'firstlight_native_sensors', 'firstlight_native_sensor_nonces')
+                'firstlight_native_sensors', 'firstlight_native_sensor_nonces', 'firstlight_native_events')
         """)).all()
-        assert len(protected) == 15
+        assert len(protected) == 16
         assert all(row.relrowsecurity and row.relforcerowsecurity for row in protected)
     # Exercise the exact production runtime role, not a superuser SET ROLE.
     # The startup hardener transfers legacy ownership, installs default DML
@@ -92,7 +92,7 @@ def test_postgres_signup_tenant_evidence_idempotent_job_and_worker(monkeypatch, 
         with TestClient(app, base_url="http://testserver") as client:
             readiness = client.get("/api/health/storage")
             assert readiness.status_code == 200, readiness.text
-            assert readiness.json()["schema_revision"] == "20261207_0013"
+            assert readiness.json()["schema_revision"] == "20261208_0014"
             assert readiness.json()["tenant_rls"] is True
             with app_engine.connect() as connection:
                 function_security = connection.execute(text("""
