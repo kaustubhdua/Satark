@@ -210,7 +210,8 @@ def ensure_firewall_layout() -> None:
     chains = [x["chain"] for x in objects if "chain" in x]
     sets = [x["set"] for x in objects if "set" in x]
     rules = [x["rule"] for x in objects if "rule" in x]
-    unknown = [x for x in objects if not any(k in x for k in ("table", "chain", "set", "rule"))]
+    elements = [x["element"] for x in objects if "element" in x]
+    unknown = [x for x in objects if not any(k in x for k in ("table", "chain", "set", "rule", "element"))]
     if unknown or len(chains) > 1 or len(sets) > 2 or len(rules) > 2:
         raise ResponsePolicyError("dedicated FIRSTLIGHT nftables table contains unexpected objects")
     if chains and (chains[0].get("name") != "input" or chains[0].get("type") != "filter"
@@ -220,9 +221,28 @@ def ensure_firewall_layout() -> None:
     expected_sets = {"blocked_ipv4": "ipv4_addr", "blocked_ipv6": "ipv6_addr"}
     for item in sets:
         name = item.get("name")
-        if name not in expected_sets or item.get("type") != expected_sets[name] or "timeout" not in item.get("flags", [])
-                or item.get("timeout", TTL_SECONDS * 1000) > TTL_SECONDS * 1000:
+        timeout = item.get("timeout", TTL_SECONDS * 1000)
+        if (name not in expected_sets or item.get("type") != expected_sets[name]
+                or "timeout" not in item.get("flags", [])
+                or not isinstance(timeout, (int, float)) or timeout > TTL_SECONDS * 1000):
             raise ResponsePolicyError("dedicated FIRSTLIGHT nftables set has unexpected type or flags")
+    for item in elements:
+        name = item.get("name")
+        if item.get("family") != "inet" or item.get("table") != TABLE or name not in expected_sets:
+            raise ResponsePolicyError("dedicated FIRSTLIGHT nftables element belongs to an unexpected set")
+        entries = item.get("elem", [])
+        if not isinstance(entries, list):
+            entries = [entries]
+        for entry in entries:
+            value = entry.get("val") if isinstance(entry, dict) else entry
+            try:
+                address = ipaddress.ip_address(value)
+            except ValueError:
+                raise ResponsePolicyError("dedicated FIRSTLIGHT nftables set contains an invalid address") from None
+            if ((name == "blocked_ipv4" and address.version != 4)
+                    or (name == "blocked_ipv6" and address.version != 6)
+                    or not address.is_global):
+                raise ResponsePolicyError("dedicated FIRSTLIGHT nftables set contains an out-of-policy address")
     found_rules = [_rule_set_name(rule) for rule in rules]
     if any(name is None for name in found_rules) or len(set(found_rules)) != len(found_rules):
         raise ResponsePolicyError("dedicated FIRSTLIGHT nftables chain contains an unexpected or duplicate rule")
