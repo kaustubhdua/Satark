@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import hashlib
 import os
+import threading
 from pathlib import Path
 from datetime import timedelta
 
@@ -107,6 +108,47 @@ def test_worker_persists_optional_local_agent_results_without_replacing_determin
     db.close()
 
 
+def test_worker_excludes_tampered_evidence_from_rules_and_agents(database, monkeypatch):
+    tenant_id, case_id, user_id, job_id = seed_job()
+    root = Path(os.environ["SATARK_EVIDENCE_DIR"])
+    object_dir = root / tenant_id / case_id
+    object_dir.mkdir(parents=True, exist_ok=True)
+    raw = b'{"process":"powershell.exe","parent":"OUTLOOK.EXE"}'
+    object_path = object_dir / "tampered-evidence.json"
+    object_path.write_bytes(raw)
+    evidence_id = "77777777-7777-4777-8777-777777777777"
+    db = backend.SessionLocal()
+    db.add(backend.Evidence(
+        id=evidence_id, tenant_id=tenant_id, case_id=case_id, object_key=str(object_path),
+        source_label="EDR", event_kind="process", observed_at=backend.utcnow(),
+        summary="Untrusted process event", source_sha256="0" * 64,
+        size_bytes=len(raw), content_type="application/json",
+        original_filename="tampered-evidence.json",
+        metadata_json={"source_details": {"process": "powershell.exe", "parent": "OUTLOOK.EXE"}},
+        created_by=user_id,
+    ))
+    db.commit()
+    db.close()
+    observed = []
+    monkeypatch.setattr(
+        "firstlight_investigation_worker.run_independent_agents",
+        lambda evidence: observed.extend(evidence) or {"enabled": False, "mode": "deterministic_only", "agents": [], "limitations": []},
+    )
+
+    outcome = InvestigationJobWorker().run_once()
+    assert outcome["status"] == "succeeded"
+    assert observed == []
+    db = backend.SessionLocal()
+    job = db.get(backend.InvestigationJob, job_id)
+    assert job.result["integrity_summary"] == {"total": 1, "verified": 0, "mismatched": 1}
+    assert job.result["excluded_evidence_ids"] == [evidence_id]
+    assert all(
+        f["title"] == "No rule matched — analyst review required" and f["evidence_ids"] == []
+        for f in job.result["investigation"]["findings"]
+    )
+    db.close()
+
+
 def test_worker_keeps_deterministic_result_when_local_agents_fail(database, monkeypatch):
     tenant_id, case_id, user_id, job_id = seed_job()
     monkeypatch.setenv("FIRSTLIGHT_MODEL_AGENTS_ENABLED", "true")
@@ -208,6 +250,27 @@ def test_worker_retries_failure_then_marks_job_failed(database, monkeypatch):
     db.close()
 
 
+def test_worker_retry_backoff_is_persisted_across_worker_instances(database, monkeypatch):
+    tenant_id, case_id, user_id, job_id = seed_job()
+    monkeypatch.setattr("firstlight_investigation_worker.investigate_case",
+                        lambda *_args, **_kwargs: (_ for _ in ()).throw(RuntimeError("synthetic failure")))
+    first_worker = InvestigationJobWorker(retry_base_seconds=30)
+    assert first_worker.run_once()["status"] == "failed"
+
+    # A second process/worker must observe the persisted delay, not immediately
+    # reclaim the queued job just because it has a fresh in-memory retry counter.
+    second_worker = InvestigationJobWorker(retry_base_seconds=30)
+    assert second_worker.claim() is None
+
+    db = backend.SessionLocal()
+    job = db.get(backend.InvestigationJob, job_id)
+    job.updated_at = backend.utcnow() - timedelta(seconds=31)
+    db.commit()
+    db.close()
+    claimed = second_worker.claim()
+    assert claimed == (job_id, 2)
+
+
 def test_worker_uses_expired_lease_for_recovery(database):
     tenant_id, case_id, user_id, job_id = seed_job()
     db = backend.SessionLocal()
@@ -217,3 +280,122 @@ def test_worker_uses_expired_lease_for_recovery(database):
     db.commit()
     db.close()
     assert InvestigationJobWorker().run_once()["status"] == "succeeded"
+
+
+def test_worker_rerun_updates_existing_findings_without_unique_conflict(database):
+    tenant_id, case_id, user_id, _job_id = seed_job()
+    root = Path(os.environ["SATARK_EVIDENCE_DIR"])
+    object_dir = root / tenant_id / case_id / "web"
+    object_dir.mkdir(parents=True, exist_ok=True)
+    raw = b"{}"
+    object_path = object_dir / "web-record.json"
+    object_path.write_bytes(raw)
+    db = backend.SessionLocal()
+    db.add(backend.Evidence(
+        id="66666666-6666-4666-8666-666666666666", tenant_id=tenant_id, case_id=case_id, object_key=str(object_path),
+        source_label="EDR", event_kind="process", observed_at=backend.utcnow(), summary="Process started",
+        source_sha256=hashlib.sha256(raw).hexdigest(), size_bytes=len(raw), content_type="application/json",
+        original_filename="evidence.json", created_by=user_id,
+        metadata_json={"source_details": {"parent": "OUTLOOK.EXE", "process": "powershell.exe"}},
+    ))
+    db.commit()
+    db.close()
+
+    worker = InvestigationJobWorker()
+    assert worker.run_once()["status"] == "succeeded"
+
+    # Enqueue a second investigation job for the same case and verify upsert succeeds.
+    db = backend.SessionLocal()
+    second_job = backend.InvestigationJob(
+        tenant_id=tenant_id, case_id=case_id, requested_by=user_id,
+        idempotency_key="job-rerun-0002",
+    )
+    db.add(second_job)
+    db.commit()
+    db.close()
+
+    assert worker.run_once()["status"] == "succeeded"
+    db = backend.SessionLocal()
+    findings = db.scalars(select(backend.Finding).where(backend.Finding.case_id == case_id)).all()
+    db.close()
+    assert len(findings) >= 1
+    assert any("Unusual process ancestry" in row.title for row in findings)
+
+
+def test_worker_heartbeat_renews_current_lease(database):
+    tenant_id, case_id, user_id, job_id = seed_job()
+    worker = InvestigationJobWorker(lease_seconds=15)
+    claimed = worker.claim()
+    assert claimed is not None
+    claimed_id, attempt = claimed
+    assert claimed_id == job_id
+    db = backend.SessionLocal()
+    before = db.get(backend.InvestigationJob, job_id).lease_until
+    db.close()
+
+    class StopAfterOneHeartbeat:
+        def __init__(self):
+            self.calls = 0
+
+        def wait(self, _interval):
+            self.calls += 1
+            return self.calls > 1
+
+    lost = threading.Event()
+    worker._heartbeat(job_id, attempt, StopAfterOneHeartbeat(), lost)
+    assert not lost.is_set()
+    db = backend.SessionLocal()
+    after = db.get(backend.InvestigationJob, job_id).lease_until
+    db.close()
+    assert after > before
+
+
+def test_worker_heartbeat_refuses_to_renew_a_reclaimed_attempt(database):
+    tenant_id, case_id, user_id, job_id = seed_job()
+    worker = InvestigationJobWorker(lease_seconds=15)
+    claimed = worker.claim()
+    assert claimed is not None
+    claimed_id, attempt = claimed
+    assert claimed_id == job_id
+    db = backend.SessionLocal()
+    job = db.get(backend.InvestigationJob, job_id)
+    job.attempts = attempt + 1
+    db.commit()
+    db.close()
+
+    class StopAfterOneHeartbeat:
+        def __init__(self):
+            self.calls = 0
+
+        def wait(self, _interval):
+            self.calls += 1
+            return self.calls > 1
+
+    lost = threading.Event()
+    worker._heartbeat(job_id, attempt, StopAfterOneHeartbeat(), lost)
+    assert lost.is_set()
+
+
+def test_worker_reclaims_running_job_with_missing_lease(database):
+    tenant_id, case_id, user_id, job_id = seed_job()
+    db = backend.SessionLocal()
+    job = db.get(backend.InvestigationJob, job_id)
+    job.status = "running"
+    job.lease_until = None
+    db.commit()
+    db.close()
+    claimed = InvestigationJobWorker().claim()
+    assert claimed is not None
+    assert claimed[0] == job_id
+
+
+
+def test_worker_retry_backoff_is_bounded_and_exponential():
+    from firstlight_investigation_worker import _retry_delay
+
+    assert _retry_delay(5, 1) == 5
+    assert _retry_delay(5, 2) == 10
+    assert _retry_delay(5, 3) == 20
+    assert _retry_delay(5, 5) == 60
+    assert _retry_delay(5, 20) == 60
+    assert _retry_delay(0, 1) == 1

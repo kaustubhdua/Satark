@@ -69,32 +69,49 @@ def write_lines(path: Path, values: set[str]) -> None:
     path.write_text("".join(value + "\n" for value in sorted(values)), encoding="utf-8")
 
 
-def prepare(out_dir: Path) -> dict:
-    try:
-        from ucimlrepo import fetch_ucirepo
-    except ImportError as exc:
-        raise SystemExit("Install acquisition dependencies: python -m pip install ucimlrepo pandas") from exc
-
+def prepare(out_dir: Path, phiusiil_csv: Path | None = None) -> dict:
     out_dir.mkdir(parents=True, exist_ok=True)
     provenance: dict = {
         "prepared_at_utc": datetime.now(timezone.utc).isoformat(),
-        "policy": "Only normalized derived files are written locally; upstream data is fetched through ucimlrepo.",
+        "policy": "Only normalized derived files are written locally; upstream data is fetched through ucimlrepo or verified UCI CSV.",
         "sources": {},
         "outputs": {},
     }
 
     # PhiUSIIL: official UCI dataset 967. Original labels: 0 phishing, 1 legitimate.
-    phishing = fetch_ucirepo(id=967)
-    features = phishing.data.features
-    targets = phishing.data.targets
-    url_col = next((c for c in features.columns if str(c).strip().lower() == "url"), None)
-    if url_col is None:
-        raise ValueError(f"UCI dataset 967 has no URL column; found {list(features.columns)}")
-    label_col = next((c for c in targets.columns if str(c).strip().lower() == "label"), targets.columns[0])
+    if phiusiil_csv is not None:
+        import csv
+        raw_urls = []
+        raw_labels = []
+        with phiusiil_csv.open(encoding="utf-8", errors="replace", newline="") as f:
+            reader = csv.DictReader(f)
+            cols = reader.fieldnames or []
+            url_col = next((c for c in cols if str(c).strip().lower() == "url"), None)
+            if url_col is None:
+                raise ValueError(f"PhiUSIIL CSV has no URL column; found {cols}")
+            label_col = next((c for c in cols if str(c).strip().lower() == "label"), cols[-1])
+            for row in reader:
+                raw_urls.append(row[url_col])
+                raw_labels.append(row[label_col])
+    else:
+        try:
+            from ucimlrepo import fetch_ucirepo
+        except ImportError as exc:
+            raise SystemExit("Install acquisition dependencies: python -m pip install ucimlrepo pandas") from exc
+        phishing = fetch_ucirepo(id=967)
+        features = phishing.data.features
+        targets = phishing.data.targets
+        url_col = next((c for c in features.columns if str(c).strip().lower() == "url"), None)
+        if url_col is None:
+            raise ValueError(f"UCI dataset 967 has no URL column; found {list(features.columns)}")
+        label_col = next((c for c in targets.columns if str(c).strip().lower() == "label"), targets.columns[0])
+        raw_urls = features[url_col]
+        raw_labels = targets[label_col]
+
     phish_hosts: set[str] = set()
     benign_hosts: set[str] = set()
     invalid_urls = 0
-    for raw_url, raw_label in zip(features[url_col], targets[label_col]):
+    for raw_url, raw_label in zip(raw_urls, raw_labels):
         host = hostname(raw_url)
         if host is None:
             invalid_urls += 1
@@ -155,8 +172,9 @@ def prepare(out_dir: Path) -> dict:
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--out-dir", type=Path, default=Path("ml/.datasets/uci"))
+    parser.add_argument("--phiusiil-csv", type=Path, default=None)
     args = parser.parse_args()
-    print(json.dumps(prepare(args.out_dir), indent=2))
+    print(json.dumps(prepare(args.out_dir, phiusiil_csv=args.phiusiil_csv), indent=2))
 
 
 if __name__ == "__main__":

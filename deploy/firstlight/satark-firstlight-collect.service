@@ -1,0 +1,28 @@
+[Unit]
+Description=FIRSTLIGHT native Linux telemetry collection
+After=local-fs.target
+Documentation=https://github.com/kaustubhdua/Satark/blob/main/docs/NATIVE_ENDPOINT_SENSOR.md
+
+[Service]
+Type=oneshot
+User=satark-sensor
+Group=satark-sensor
+SupplementaryGroups=adm
+ExecStart=/opt/satark-firstlight/venv/bin/python /opt/satark-firstlight/satark_native_sensor.py collect --auth-log /var/log/auth.log --auth-state /var/lib/satark-firstlight/auth-cursor.json --paths /etc/ssh /etc/sudoers.d --file-state /var/lib/satark-firstlight/file-manifest.json --process-state /var/lib/satark-firstlight/process-manifest.json --network-state /var/lib/satark-firstlight/network-manifest.json --journal /var/lib/satark-firstlight/native-events.jsonl
+StateDirectory=satark-firstlight
+StateDirectoryMode=0700
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+NoNewPrivileges=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+LockPersonality=true
+MemoryDenyWriteExecute=true
+RestrictAddressFamilies=AF_UNIX
+ReadOnlyPaths=/var/log/auth.log /etc/ssh /etc/sudoers.d /proc
+ReadWritePaths=/var/lib/satark-firstlight
+UMask=0077

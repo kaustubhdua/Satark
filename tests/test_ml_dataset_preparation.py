@@ -97,5 +97,49 @@ class DatasetPreparationTests(unittest.TestCase):
         self.assertNotIn("10,026-row", source["notes"])
 
 
+    def test_prepare_uci_from_local_csv_deduplicates_and_removes_ambiguous_hosts(self) -> None:
+        import tempfile
+        from ml.datasets.prepare_uci import prepare
+
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            csv_path = tmp_path / "phiusiil_sample.csv"
+            csv_path.write_text(
+                "URL,label\n"
+                "https://phish-login.example.test/auth,0\n"
+                "http://www.phish-login.example.test/verify,0\n"
+                "https://clean-bank.example.org/home,1\n"
+                "https://shared.example.net/a,0\n"
+                "https://shared.example.net/b,1\n"
+                "not a valid url at all,0\n",
+                encoding="utf-8",
+            )
+            out_dir = tmp_path / "out"
+            prov = prepare(out_dir, phiusiil_csv=csv_path)
+            phish_hosts = (out_dir / "phiusiil_phishing_hosts.txt").read_text(encoding="utf-8").splitlines()
+            benign_hosts = (out_dir / "phiusiil_benign_hosts.txt").read_text(encoding="utf-8").splitlines()
+            self.assertEqual(phish_hosts, ["phish-login.example.test"])
+            self.assertEqual(benign_hosts, ["clean-bank.example.org"])
+            self.assertEqual(prov["sources"]["uci_phiusiil_967"]["ambiguous_hosts_removed"], 1)
+            self.assertIn("phiusiil_phishing_hosts.txt", prov["outputs"])
+
+    def test_evaluate_models_reports_complete_metrics_for_shipped_sms_and_pdf(self) -> None:
+        import importlib.util
+        if importlib.util.find_spec("sklearn") is None:
+            self.skipTest("scikit-learn is only installed in the ML training environment")
+        import sys
+        ml_dir = str(ROOT / "ml")
+        if ml_dir not in sys.path:
+            sys.path.insert(0, ml_dir)
+        from evaluate_models import eval_pdf, eval_sms
+
+        sms_metrics = eval_sms(ROOT / "ml" / "models" / "message-v1.json", ROOT / "ml" / "datasets" / "raw" / "uci_sms_spam_collection.tsv")
+        pdf_metrics = eval_pdf(ROOT / "ml" / "models" / "pdf-v1.json", ROOT / "ml" / "datasets" / "raw" / "PDFMalware2022.csv")
+        for report in (sms_metrics, pdf_metrics):
+            for key in ("accuracy", "precision", "recall", "f1", "macro_f1", "roc_auc", "pr_auc", "false_positive_rate", "false_negative_rate", "brier_score", "median_latency_ms", "confusion_matrix"):
+                self.assertIn(key, report)
+            self.assertGreater(report["roc_auc"], 0.9)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -36,10 +36,13 @@ export async function createReportPdf(title: string, sections: PrintableReportSe
     info: { title, subject: 'SATARK investigation review', creator: 'SATARK' },
     defaultStyle: { font: 'Roboto', fontSize: 10, lineHeight: 1.25, color: '#182235' },
     styles: {
-      title: { fontSize: 22, bold: true, color: '#5126d7', margin: [0, 0, 0, 5] },
-      subtitle: { fontSize: 8, color: '#63708a', margin: [0, 0, 20, 0] },
-      section: { fontSize: 12, bold: true, color: '#182235', margin: [0, 14, 0, 5], keepWithNext: true },
-      body: { fontSize: 9.5, lineHeight: 1.3, preserveLeadingSpaces: true },
+      eyebrow: { fontSize: 8, bold: true, color: '#5126d7', margin: [0, 0, 0, 4] },
+      title: { fontSize: 22, bold: true, color: '#182235', margin: [0, 0, 0, 6] },
+      subtitle: { fontSize: 8.5, color: '#46546b', margin: [0, 0, 0, 14] },
+      metaLabel: { fontSize: 8, bold: true, color: '#46546b' },
+      metaValue: { fontSize: 8.5, color: '#182235' },
+      section: { fontSize: 12, bold: true, color: '#5126d7', margin: [0, 14, 0, 5], keepWithNext: true },
+      body: { fontSize: 9.5, lineHeight: 1.32, preserveLeadingSpaces: true },
       boundary: { fontSize: 8, color: '#46546b', margin: [0, 16, 0, 0] },
     },
     header: (currentPage: number) => ({
@@ -51,8 +54,24 @@ export async function createReportPdf(title: string, sections: PrintableReportSe
       alignment: 'center', margin: [48, 0, 48, 22], fontSize: 8, color: '#63708a',
     }),
     content: [
+      { text: 'SATARK · FIRSTLIGHT INVESTIGATION REPORT', style: 'eyebrow' },
       { text: title, style: 'title' },
-      { text: `Generated ${generatedAt} · SATARK review export`, style: 'subtitle' },
+      { text: `Generated ${generatedAt} · Structured incident review export`, style: 'subtitle' },
+      {
+        table: {
+          widths: ['auto', '*', 'auto', '*'],
+          body: [
+            [
+              { text: 'Sections', style: 'metaLabel' },
+              { text: String(sections.length), style: 'metaValue' },
+              { text: 'Classification', style: 'metaLabel' },
+              { text: 'Triage & Review Export', style: 'metaValue' },
+            ],
+          ],
+        },
+        layout: 'lightHorizontalLines',
+        margin: [0, 0, 0, 10],
+      },
       ...sections.flatMap(({ heading, body }) => [
         { text: heading, style: 'section' },
         { text: body || 'None recorded.', style: 'body' },

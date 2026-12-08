@@ -2,8 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 
-const appDir = new URL('../src/app/', import.meta.url).pathname;
+const appDir = fileURLToPath(new URL('../src/app/', import.meta.url));
 const select = fs.readFileSync(new URL('../src/components/mission-select.tsx', import.meta.url), 'utf8');
 // Account utility pages are reached from the sign-in and e-mail flows, not the mission list.
 const utility = new Set(['api', 'login', 'accept-invitation', 'reset-password', 'verify-email']);

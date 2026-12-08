@@ -4,10 +4,14 @@ export function snapshotSections(value) {
   const render = value => typeof value === 'string' ? value : JSON.stringify(value, null, 2);
   const evidence = list('evidence');
   const findings = list('findings');
+  const correlations = list('correlations');
+  const caseNotes = list('case_notes');
   const originalFiles = list('original_files');
   const timeline = list('timeline');
   const sections = [{ heading: 'Case overview', body: [
     typeof snapshot.case_id === 'string' ? 'Case: ' + snapshot.case_id : '',
+    typeof snapshot.case_title === 'string' ? 'Title: ' + snapshot.case_title : '',
+    typeof snapshot.case_status === 'string' ? 'Status: ' + snapshot.case_status + (typeof snapshot.case_severity === 'string' ? ' · Severity: ' + snapshot.case_severity : '') : '',
     typeof snapshot.generated_at === 'string' ? 'Snapshot generated: ' + snapshot.generated_at : '',
     typeof snapshot.source_file === 'string' ? 'Imported source: ' + snapshot.source_file : '',
   ].filter(Boolean).join('\n') || render(snapshot) }];
@@ -27,6 +31,8 @@ export function snapshotSections(value) {
     return `${index + 1}. ${String(row.filename || 'Evidence file')}\nObserved: ${String(row.observed_at || 'Not recorded')} · ${String(row.size_bytes ?? 'Unknown')} bytes · ${String(row.content_type || 'Unknown type')}\nSHA-256: ${String(row.sha256 || 'Not recorded')}`;
   }).join('\n\n') });
   if (timeline.length) sections.push({ heading: 'Timeline', body: timeline.map(render).join('\n') });
+  if (correlations.length) sections.push({ heading: 'Indicator correlation', body: correlations.map((item, i) => `${i + 1}. ${String(item?.reason || render(item))}`).join('\n') });
+  if (caseNotes.length) sections.push({ heading: 'Persisted case notes', body: caseNotes.map((n, i) => `${i + 1}. ${String(n?.created_at || '')} — ${String(n?.body || render(n))}`).join('\n') });
   if (typeof snapshot.notes === 'string' && snapshot.notes.trim()) sections.push({ heading: 'Analyst notes', body: snapshot.notes });
   if (Array.isArray(snapshot.limitations)) sections.push({ heading: 'Method and limitations', body: snapshot.limitations.map(render).join('\n') });
   return sections;

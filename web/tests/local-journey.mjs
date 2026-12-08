@@ -130,9 +130,15 @@ const [localReportPdf] = await Promise.all([
 const localPdfBytes = await fs.readFile(await localReportPdf.path());
 assert.equal(localPdfBytes.subarray(0, 5).toString('ascii'), '%PDF-', 'local snapshot should download as a PDF');
 const localPdf = await pdfjsLib.getDocument({ data: new Uint8Array(localPdfBytes), disableWorker: true }).promise;
-const localPdfPage = await localPdf.getPage(1);
-const localPdfText = (await localPdfPage.getTextContent()).items.map(item => ('str' in item ? item.str : '')).join(' ');
+const pdfPages = [];
+for (let pageNum = 1; pageNum <= localPdf.numPages; pageNum += 1) {
+  const pdfPage = await localPdf.getPage(pageNum);
+  pdfPages.push((await pdfPage.getTextContent()).items.map(item => ('str' in item ? item.str : '')).join(' '));
+}
+const localPdfText = pdfPages.join('\n');
 assert.match(localPdfText, /Local-only report journey/);
+assert.match(localPdfText, /Evidence ledger/);
+assert.match(localPdfText, /Indicator correlation/);
 assert.match(await page.getByRole('status').filter({ hasText: /verified its stored sha-256 digest/i }).innerText(), /downloaded the PDF/i);
 // A reload must keep the data: it lives in IndexedDB, not in memory.
 await page.reload({ waitUntil: 'networkidle' });

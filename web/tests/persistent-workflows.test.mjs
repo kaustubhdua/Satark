@@ -3,13 +3,14 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 
 const read = path => readFile(new URL(path, import.meta.url), 'utf8');
-const [auth, catchAll, backend, compose, requirements, dockerfile, migration, env] = await Promise.all([
+const [auth, catchAll, backend, compose, requirements, dockerfile, startup, migration, env] = await Promise.all([
   read('../src/lib/satark-auth.ts'),
   read('../src/app/api/[...path]/route.ts'),
   read('../../satark_backend.py'),
   read('../../docker-compose.local.yml'),
   read('../../firstlight-api-requirements.txt'),
   read('../../Dockerfile.firstlight-api'),
+  read('../../scripts/start_firstlight_api.sh'),
   read('../../migrations/versions/20261109_0001_self_hosted_satark.py'),
   read('../../.env.example'),
 ]);
@@ -53,11 +54,15 @@ test('container installs the independent persistence stack and applies migration
   assert.match(requirements, /argon2-cffi/);
   assert.match(requirements, /python-multipart/);
   assert.match(dockerfile, /satark_backend\.py/);
-  assert.match(dockerfile, /alembic upgrade head/);
+  assert.match(dockerfile, /start_firstlight_api\.sh/);
+  assert.match(startup, /alembic upgrade head/);
+  assert.match(startup, /harden_postgres_roles\.py/);
+  assert.match(startup, /unset SATARK_MIGRATION_DATABASE_URL/);
   assert.match(migration, /Base\.metadata\.create_all/);
 });
 
 test('environment template contains no Supabase configuration', () => {
   assert.match(env, /SATARK_DATABASE_URL/);
+  assert.match(env, /SATARK_MIGRATION_DATABASE_URL/);
   assert.doesNotMatch(env, /SUPABASE|supabase\.co/i);
 });

@@ -22,7 +22,9 @@ RUN set -eux; \
     rm -rf /var/lib/apt/lists/*
 
 COPY firstlight-api-requirements.txt ./requirements.txt
-RUN pip install --no-cache-dir -r requirements.txt
+COPY requirements-s3.txt ./requirements-s3.txt
+RUN pip install --no-cache-dir -r requirements.txt -r requirements-s3.txt
+COPY evidence_store.py ./evidence_store.py
 COPY scripts/satark_backup.py ./scripts/satark_backup.py
 COPY scripts/run_satark_backup.sh ./scripts/run_satark_backup.sh
 RUN mkdir -p /backups /tmp/restic-cache \

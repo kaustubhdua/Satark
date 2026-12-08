@@ -1,0 +1,12 @@
+[Unit]
+Description=Schedule FIRSTLIGHT native Linux telemetry collection
+
+[Timer]
+OnBootSec=30s
+OnUnitActiveSec=60s
+AccuracySec=5s
+Persistent=true
+Unit=satark-firstlight-collect.service
+
+[Install]
+WantedBy=timers.target

@@ -19,11 +19,11 @@ from sqlalchemy.orm import sessionmaker
 from sqlalchemy.engine import make_url
 
 from scripts.satark_backup import create_backup, restore_backup, verify_backup
+from scripts.harden_postgres_roles import harden_postgres_roles
 
 import satark_backend as backend
 from firstlight_api import app
 from firstlight_investigation_worker import InvestigationJobWorker
-from firstlight_wazuh_worker import WazuhSatarkWorker
 
 
 @pytest.mark.skipif(not os.getenv("SATARK_TEST_POSTGRES_URL"), reason="PostgreSQL integration URL is not configured")
@@ -46,31 +46,45 @@ def test_postgres_signup_tenant_evidence_idempotent_job_and_worker(monkeypatch, 
             WHERE relname IN ('satark_tenants', 'satark_memberships', 'satark_cases', 'satark_case_notes',
                 'satark_evidence', 'satark_findings', 'satark_reports',
                 'satark_audit_events', 'satark_approvals',
-                'satark_ingestion_checkpoints', 'satark_investigation_jobs', 'satark_workspace_invitations', 'satark_case_tasks')
+                'satark_ingestion_checkpoints', 'satark_investigation_jobs', 'satark_workspace_invitations', 'satark_case_tasks',
+                'firstlight_native_sensors', 'firstlight_native_sensor_nonces', 'firstlight_native_events')
         """)).all()
-        assert len(protected) == 13
+        assert len(protected) == 16
         assert all(row.relrowsecurity and row.relforcerowsecurity for row in protected)
-    # Exercise RLS through a real non-superuser login. SET ROLE from a
-    # superuser connection is not an adequate simulation of the API runtime.
+    # Exercise the exact production runtime role, not a superuser SET ROLE.
+    # The startup hardener transfers legacy ownership, installs default DML
+    # grants, and moves the SECURITY DEFINER function to its NOLOGIN owner.
     with engine.begin() as connection:
         connection.exec_driver_sql("""
             DO $body$
             BEGIN
-                IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'satark_app_test') THEN
-                    EXECUTE 'DROP OWNED BY satark_app_test';
-                    EXECUTE 'DROP ROLE satark_app_test';
+                IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'satark_runtime') THEN
+                    CREATE ROLE satark_runtime LOGIN PASSWORD 'satark-runtime-test-password';
+                ELSE
+                    ALTER ROLE satark_runtime LOGIN NOSUPERUSER NOBYPASSRLS PASSWORD 'satark-runtime-test-password';
                 END IF;
-                EXECUTE 'CREATE ROLE satark_app_test LOGIN PASSWORD ''satark-app-test-password''';
+                IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'satark_backup') THEN
+                    CREATE ROLE satark_backup LOGIN NOINHERIT NOSUPERUSER BYPASSRLS PASSWORD 'satark-backup-test-password';
+                ELSE
+                    ALTER ROLE satark_backup LOGIN NOINHERIT NOSUPERUSER BYPASSRLS PASSWORD 'satark-backup-test-password';
+                END IF;
+                IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'satark_rls_definer') THEN
+                    CREATE ROLE satark_rls_definer NOLOGIN NOSUPERUSER NOBYPASSRLS;
+                ELSE
+                    ALTER ROLE satark_rls_definer NOLOGIN NOSUPERUSER NOBYPASSRLS;
+                END IF;
             END
             $body$
         """)
-        connection.exec_driver_sql("GRANT CONNECT ON DATABASE satark_test TO satark_app_test")
-        connection.exec_driver_sql("GRANT USAGE ON SCHEMA public TO satark_app_test")
-        connection.exec_driver_sql("GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO satark_app_test")
-        connection.exec_driver_sql("GRANT USAGE, SELECT, UPDATE ON ALL SEQUENCES IN SCHEMA public TO satark_app_test")
+        connection.exec_driver_sql("GRANT satark_runtime TO satark_backup")
+    worker_password = "satark-worker-test-password-long-enough"
+    monkeypatch.setenv("SATARK_WORKER_DB_PASSWORD", worker_password)
+    harden_postgres_roles(url)
 
-    app_url = make_url(url).set(username="satark_app_test", password="satark-app-test-password")
+    app_url = make_url(url).set(username="satark_runtime", password="satark-runtime-test-password")
+    worker_url = make_url(url).set(username="satark_worker", password=worker_password)
     app_engine = create_engine(app_url, pool_pre_ping=True)
+    worker_engine = create_engine(worker_url, pool_pre_ping=True)
     backend.SessionLocal.configure(bind=app_engine)
     monkeypatch.setattr(backend, "engine", app_engine)
     monkeypatch.setattr(backend, "DB_URL", app_url.render_as_string(hide_password=False))
@@ -78,8 +92,16 @@ def test_postgres_signup_tenant_evidence_idempotent_job_and_worker(monkeypatch, 
         with TestClient(app, base_url="http://testserver") as client:
             readiness = client.get("/api/health/storage")
             assert readiness.status_code == 200, readiness.text
-            assert readiness.json()["schema_revision"] == "20261109_0011"
+            assert readiness.json()["schema_revision"] == "20261208_0014"
             assert readiness.json()["tenant_rls"] is True
+            with app_engine.connect() as connection:
+                function_security = connection.execute(text("""
+                    SELECT pg_get_userbyid(proowner), proconfig
+                    FROM pg_proc
+                    WHERE oid = to_regprocedure('public.satark_has_tenant_access(character varying)')
+                """)).one()
+                assert function_security[0] == "satark_rls_definer"
+                assert "search_path=pg_catalog, public, pg_temp" in (function_security[1] or [])
             headers = {"Origin": "http://testserver"}
             signup = client.post("/api/auth/signup", json={
                 "email": "postgres@example.test", "password": "Correct-Horse-Battery-42"
@@ -171,7 +193,11 @@ def test_postgres_signup_tenant_evidence_idempotent_job_and_worker(monkeypatch, 
             job_id = first.json()["job"]["id"]
             assert second.json()["job"]["id"] == job_id
 
+            # The queue worker must use its own PostgreSQL identity. The API's
+            # runtime role cannot set a custom GUC to acquire queue-wide access.
+            backend.SessionLocal.configure(bind=worker_engine)
             result = InvestigationJobWorker().run_once()
+            backend.SessionLocal.configure(bind=app_engine)
             assert result["status"] == "succeeded"
             assert result["job_id"] == job_id
             status = client.get("/api/firstlight/jobs", params={"tenant_id": tenant_id, "job_id": job_id})
@@ -204,50 +230,6 @@ def test_postgres_signup_tenant_evidence_idempotent_job_and_worker(monkeypatch, 
             db.rollback()
             db.close()
 
-            # The Wazuh worker must bind its actor identity before touching
-            # RLS-protected evidence, checkpoint and audit tables.
-            source = {"@timestamp": (datetime.now(timezone.utc) - timedelta(seconds=30)).isoformat(),
-                "_id": "postgres-wazuh-1", "rule": {"id": "5710", "level": 8, "description": "Postgres lab alert"}}
-            source_json = json.dumps(source, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
-            source_digest = hashlib.sha256(source_json.encode()).hexdigest()
-            wazuh_event = {
-                "source_snapshot_json": source_json,
-                "event_id": "wazuh-postgres-1",
-                "timestamp": source["@timestamp"],
-                "kind": "security_alert",
-                "summary": "Postgres lab alert",
-                "details": {"index": "wazuh-alerts-*", "document_id": "postgres-wazuh-1",
-                    "rule_id": "5710", "rule_level": 8, "rule_groups": ["authentication_failed"],
-                    "agent_id": "004", "agent_name": "lab", "manager_name": "mgr",
-                    "location": "test", "decoder_name": "test", "data": {},
-                    "source_record_sha256": source_digest},
-                "provenance": {"index": "wazuh-alerts-*", "document_id": "postgres-wazuh-1",
-                    "source_record_sha256": source_digest},
-            }
-            class FakeWazuh:
-                class Config:
-                    index_pattern = "wazuh-alerts-*"
-                    allowed_agent_ids = ("004",)
-                config = Config()
-                def fetch_alerts(self, *, limit, since, until, offset, include_source_snapshot=False):
-                    return [wazuh_event][offset:offset + limit]
-            wazuh_worker = WazuhSatarkWorker(
-                wazuh=FakeWazuh(), tenant_id=tenant_id, case_id=case_id,
-                actor_id=user_id, initial_since="2026-11-08T00:00:00Z", page_size=1,
-            )
-            wazuh_result = wazuh_worker.run_once()
-            assert wazuh_result["status"] == "ok", wazuh_result
-            db = backend.SessionLocal()
-            backend.set_rls_user_context(db, user_id)
-            assert db.scalar(select(backend.IngestionCheckpoint).where(
-                backend.IngestionCheckpoint.tenant_id == tenant_id
-            )) is not None
-            assert db.scalar(select(backend.Evidence.id).where(
-                backend.Evidence.tenant_id == tenant_id,
-                backend.Evidence.event_kind == "security_alert",
-            )) is not None
-            db.close()
-
             # A different account and tenant must remain invisible even when
             # application code issues an unscoped SQL query.
             outsider = TestClient(app, base_url="http://testserver")
@@ -258,6 +240,15 @@ def test_postgres_signup_tenant_evidence_idempotent_job_and_worker(monkeypatch, 
             outsider_workspace = outsider.post("/api/workspaces", json={"name": "Other Tenant"}, headers=headers)
             assert outsider_workspace.status_code == 201
             outsider_tenant_id = outsider_workspace.json()["id"]
+            outsider_case = outsider.post("/api/cases", json={
+                "tenant_id": outsider_tenant_id, "title": "Other tenant queued case", "severity": "medium",
+            }, headers=headers)
+            assert outsider_case.status_code == 201, outsider_case.text
+            outsider_job = outsider.post("/api/firstlight/jobs", json={
+                "tenant_id": outsider_tenant_id, "case_id": outsider_case.json()["case"]["id"],
+                "idempotency_key": "postgres-outsider-job-0001",
+            }, headers=headers)
+            assert outsider_job.status_code == 202, outsider_job.text
             db = backend.SessionLocal()
             backend.set_rls_user_context(db, user_id)
             assert db.scalar(select(backend.Case).where(
@@ -269,6 +260,39 @@ def test_postgres_signup_tenant_evidence_idempotent_job_and_worker(monkeypatch, 
             # The table policy is deliberately self-only, even inside a tenant.
             # Co-member enumeration is available only through the authorized API.
             assert {row.user_id for row in visible_memberships} == {user_id}
+
+            # The legacy worker GUC is now inert: the API runtime role cannot
+            # use it to enumerate another tenant's investigation jobs.
+            db.execute(text("SELECT set_config('satark.worker', 'on', true)"))
+            visible_jobs = db.scalars(select(backend.InvestigationJob)).all()
+            assert visible_jobs and all(row.tenant_id == tenant_id for row in visible_jobs)
+            with pytest.raises(Exception, match="dedicated satark_worker"):
+                backend.set_rls_worker_context(db)
+            db.rollback()
+            db.close()
+
+            # The dedicated worker can see queue rows across tenants, but it
+            # cannot read authentication records or bypass tenant-scoped case data.
+            backend.SessionLocal.configure(bind=worker_engine)
+            worker_db = backend.SessionLocal()
+            backend.set_rls_worker_context(worker_db)
+            queued_jobs = worker_db.scalars(select(backend.InvestigationJob)).all()
+            assert {row.tenant_id for row in queued_jobs} >= {tenant_id, outsider_tenant_id}
+            assert worker_db.scalars(select(backend.Case)).all() == []
+            backend.set_rls_user_context(worker_db, user_id)
+            visible_worker_cases = worker_db.scalars(select(backend.Case)).all()
+            assert visible_worker_cases and all(row.tenant_id == tenant_id for row in visible_worker_cases)
+            assert worker_db.scalar(select(backend.Case).where(
+                backend.Case.id == outsider_case.json()["case"]["id"]
+            )) is None
+            with pytest.raises(DBAPIError):
+                worker_db.execute(text("SELECT id FROM satark_users")).all()
+            worker_db.rollback()
+            worker_db.close()
+            backend.SessionLocal.configure(bind=app_engine)
+
+            db = backend.SessionLocal()
+            backend.set_rls_user_context(db, user_id)
             db.add(backend.Case(
                 tenant_id=outsider_tenant_id, title="RLS write attempt",
                 created_by=user_id,
@@ -296,6 +320,7 @@ def test_postgres_signup_tenant_evidence_idempotent_job_and_worker(monkeypatch, 
                 restored_evidence = tmp_path / "restored-postgres-evidence"
                 restored_manifest = restore_backup(backup_archive, target_url, restored_evidence)
                 assert restored_manifest["evidence_objects_rebased"] >= 1
+                harden_postgres_roles(target_url)
                 target_engine = create_engine(target_url, pool_pre_ping=True)
                 with target_engine.connect() as connection:
                     object_keys = connection.execute(text(
@@ -314,6 +339,7 @@ def test_postgres_signup_tenant_evidence_idempotent_job_and_worker(monkeypatch, 
                     )
                     admin.execute(f'DROP DATABASE IF EXISTS "{target_name}"')
     finally:
+        worker_engine.dispose()
         app_engine.dispose()
         backend.SessionLocal.configure(bind=original_engine)
         engine.dispose()
@@ -337,7 +363,5 @@ def test_postgres_signup_tenant_evidence_idempotent_job_and_worker(monkeypatch, 
             backend.Base.metadata.drop_all(cleanup_engine)
             with cleanup_engine.begin() as connection:
                 connection.exec_driver_sql("DROP TABLE IF EXISTS alembic_version")
-                connection.exec_driver_sql("DROP OWNED BY satark_app_test")
-                connection.exec_driver_sql("DROP ROLE IF EXISTS satark_app_test")
         finally:
             cleanup_engine.dispose()
