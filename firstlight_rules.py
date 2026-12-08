@@ -213,10 +213,10 @@ def validate_rule_registry() -> None:
     required_fields = {"description", "severity", "logic_type", "limitations", "false_positive_notes", "test_fixture_refs"}
     for title, entry in _RULES.items():
         review_date = entry.get("review_date", RULE_REVIEW_DATE)
-        if not re.fullmatch(r"\\d{4}-\\d{2}-\\d{2}", review_date):
+        if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", review_date):
             raise ValueError(f"Invalid review date for FIRSTLIGHT rule: {title}")
         date.fromisoformat(review_date)
-        if not title or not re.fullmatch(r"FL-[A-Z]+(?:-[A-Z]+)*-\\d{3}", entry["rule_id"]):
+        if not title or not re.fullmatch(r"FL-[A-Z]+(?:-[A-Z]+)*-\d{3}", entry["rule_id"]):
             raise ValueError(f"Invalid FIRSTLIGHT rule entry: {title!r}")
         if not required_fields.issubset(entry):
             raise ValueError(f"Incomplete FIRSTLIGHT rule metadata: {title!r}")
