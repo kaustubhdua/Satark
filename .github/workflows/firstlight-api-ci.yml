@@ -151,7 +151,7 @@ jobs:
 
       - name: Compile FIRSTLIGHT and SATARK backend modules
         run: |
-          python -m compileall -q firstlight_api.py firstlight_native_api.py firstlight_native_protocol.py firstlight_native_agent.py firstlight_response_api.py firstlight_response_executor.py firstlight_engine.py firstlight_rules.py firstlight_agents.py firstlight_ingest.py firstlight_investigation_worker.py satark_backend.py evidence_store.py integrations scripts
+          python -m compileall -q firstlight_api.py firstlight_native_api.py firstlight_native_protocol.py firstlight_native_agent.py firstlight_response_api.py firstlight_response_executor.py firstlight_engine.py firstlight_rules.py firstlight_agents.py firstlight_investigation_worker.py satark_backend.py evidence_store.py integrations scripts
 
       - name: Run FIRSTLIGHT engine, API, response and worker tests
         env:
@@ -170,7 +170,6 @@ jobs:
             tests/test_firstlight_api_details.py \
             tests/test_firstlight_engine.py \
             tests/test_firstlight_agents.py \
-            tests/test_firstlight_ingest.py \
             tests/test_firstlight_rules.py \
             tests/test_firstlight_investigation_worker.py \
             tests/test_firstlight_response_executor.py \
