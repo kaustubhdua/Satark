@@ -8,6 +8,8 @@ import uuid
 from unittest.mock import patch
 
 from scripts import satark_firstlight_response as helper
+from integrations.native_response import available_response_actions
+from cryptography.fernet import Fernet
 
 
 class NativeResponseSafetyTests(unittest.TestCase):
@@ -93,6 +95,23 @@ class NativeResponseSafetyTests(unittest.TestCase):
             with self.assertRaisesRegex(helper.ResponsePolicyError, "full of unresolved"):
                 helper.handle_request(self.request(), peer_uid=1000, expected_uid=1000)
         execute.assert_not_called()
+
+    def test_native_response_accepts_active_key_from_rotation_keyring(self):
+        active = Fernet.generate_key().decode("ascii")
+        with patch.dict("os.environ", {
+            "SATARK_ENABLE_LIVE_RESPONSE": "true",
+            "FIRSTLIGHT_NATIVE_PROTECTED_NETWORKS": "10.0.0.0/8",
+            "FIRSTLIGHT_SENSOR_ENCRYPTION_KEYS": active,
+        }, clear=False):
+            self.assertEqual(available_response_actions(), ["native.block_ip"])
+
+    def test_native_response_fails_closed_for_invalid_active_key(self):
+        with patch.dict("os.environ", {
+            "SATARK_ENABLE_LIVE_RESPONSE": "true",
+            "FIRSTLIGHT_NATIVE_PROTECTED_NETWORKS": "10.0.0.0/8",
+            "FIRSTLIGHT_SENSOR_ENCRYPTION_KEYS": "not-a-fernet-key",
+        }, clear=False):
+            self.assertEqual(available_response_actions(), [])
 
     def test_existing_unexpected_nftables_chain_is_never_modified(self):
         output = json.dumps({"nftables": [
