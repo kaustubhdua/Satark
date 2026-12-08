@@ -119,7 +119,6 @@ _RULES: dict[str, dict[str, Any]] = {
         "false_positive_notes": ["Normal application sessions and token refresh activity commonly follow authentication."],
         "test_fixture_refs": ["tests/test_firstlight_rules.py"],
     },
-,
     "Repeated failed endpoint authentications": {
         "rule_id": "FL-NATIVE-AUTH-001",
         "description": "Flags at least five failed authentication events from one source IP within five minutes on a native sensor.",
