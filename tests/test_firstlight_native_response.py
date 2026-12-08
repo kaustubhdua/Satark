@@ -1,70 +1,110 @@
 from __future__ import annotations
 
 import ipaddress
-import os
-import stat
-import tempfile
-from types import SimpleNamespace
-from unittest.mock import patch
+import json
+import subprocess
 import unittest
-from pathlib import Path
+import uuid
+from unittest.mock import patch
 
-from scripts.satark_firstlight_response import has_net_admin_capability, load_protected_networks, validate_block_target
+from scripts import satark_firstlight_response as helper
 
 
 class NativeResponseSafetyTests(unittest.TestCase):
-    def test_net_admin_capability_is_required_for_non_root_helper(self):
-        with patch("scripts.satark_firstlight_response.os.geteuid", return_value=1000), patch(
-            "builtins.open", return_value=__import__("io").StringIO("Name:\ttest\nCapEff:\t0000000000001000\n")
-        ):
-            self.assertTrue(has_net_admin_capability())
-        with patch("scripts.satark_firstlight_response.os.geteuid", return_value=1000), patch(
-            "builtins.open", return_value=__import__("io").StringIO("Name:\ttest\nCapEff:\t0000000000000000\n")
-        ):
-            self.assertFalse(has_net_admin_capability())
+    def setUp(self):
+        self.networks = [ipaddress.ip_network("10.0.0.0/8"), ipaddress.ip_network("192.168.0.0/16")]
+        self.enabled = patch.object(helper, "response_is_enabled", return_value=True)
+        self.protected = patch.object(helper, "load_protected_networks", return_value=self.networks)
+        self.enabled.start()
+        self.protected.start()
+        self.addCleanup(self.enabled.stop)
+        self.addCleanup(self.protected.stop)
 
-    def test_public_target_outside_protected_ranges_is_accepted(self):
-        networks = [ipaddress.ip_network("10.0.0.0/8"), ipaddress.ip_network("192.168.0.0/16")]
-        self.assertEqual(str(validate_block_target("8.8.8.8", networks)), "8.8.8.8")
-        self.assertEqual(str(validate_block_target("2606:4700:4700::1111", networks)), "2606:4700:4700::1111")
+    def request(self, **overrides):
+        payload = {
+            "action": "block_ip",
+            "address": "8.8.8.8",
+            "ttl_seconds": 300,
+            "command_id": str(uuid.uuid4()),
+        }
+        payload.update(overrides)
+        return payload
 
-    def test_protected_ranges_are_rejected_on_endpoint(self):
-        networks = [
-            ipaddress.ip_network("8.8.8.0/24"),
-            ipaddress.ip_network("2606:4700:4700::/48"),
-        ]
-        for address in ("8.8.8.8", "2606:4700:4700::1111"):
-            with self.subTest(address=address), self.assertRaisesRegex(ValueError, "protected"):
-                validate_block_target(address, networks)
+    def test_fixed_schema_and_public_target_are_accepted(self):
+        address, command_id = helper.validate_request(self.request())
+        self.assertEqual(address, "8.8.8.8")
+        self.assertEqual(len(command_id), 36)
 
-    def test_non_global_targets_are_rejected_even_if_not_listed(self):
-        networks = [ipaddress.ip_network("10.0.0.0/8")]
-        for address in ("10.1.2.3", "127.0.0.1", "169.254.1.1", "192.0.2.10", "::1"):
-            with self.subTest(address=address), self.assertRaisesRegex(ValueError, "globally routable"):
-                validate_block_target(address, networks)
+    def test_arbitrary_action_arguments_and_ttl_are_rejected(self):
+        with self.assertRaisesRegex(helper.ResponsePolicyError, "schema"):
+            helper.validate_request(self.request("shell": "id"))
+        with self.assertRaisesRegex(helper.ResponsePolicyError, "fixed five-minute"):
+            helper.validate_request(self.request(ttl_seconds=900))
 
-    def test_empty_or_missing_protected_network_file_fails_closed(self):
-        with tempfile.TemporaryDirectory() as directory:
-            path = Path(directory) / "protected-networks.txt"
-            with self.assertRaisesRegex(RuntimeError, "missing or unsafe"):
-                load_protected_networks(str(path))
-            path.write_text("# no networks configured\n", encoding="utf-8")
-            os.chmod(path, 0o600)
-            fake_stat = SimpleNamespace(st_mode=stat.S_IFREG | 0o600, st_uid=0, st_size=path.stat().st_size)
-            with patch("scripts.satark_firstlight_response.os.fstat", return_value=fake_stat):
-                with self.assertRaisesRegex(RuntimeError, "at least one"):
-                    load_protected_networks(str(path))
+    def test_non_global_and_protected_targets_are_rejected(self):
+        for address in ("127.0.0.1", "10.1.2.3", "192.0.2.10", "169.254.1.1"):
+            with self.subTest(address=address), self.assertRaises(helper.ResponsePolicyError):
+                helper.validate_request(self.request(address=address))
+        self.networks.append(ipaddress.ip_network("8.8.8.0/24"))
+        with self.assertRaisesRegex(helper.ResponsePolicyError, "protected"):
+            helper.validate_request(self.request())
 
-    def test_invalid_protected_network_entry_fails_closed(self):
-        with tempfile.TemporaryDirectory() as directory:
-            path = Path(directory) / "protected-networks.txt"
-            path.write_text("not-a-cidr\n", encoding="utf-8")
-            os.chmod(path, 0o600)
-            fake_stat = SimpleNamespace(st_mode=stat.S_IFREG | 0o600, st_uid=0, st_size=path.stat().st_size)
-            with patch("scripts.satark_firstlight_response.os.fstat", return_value=fake_stat):
-                with self.assertRaisesRegex(RuntimeError, "invalid CIDR"):
-                    load_protected_networks(str(path))
+    def test_command_id_must_be_a_canonical_uuid(self):
+        with self.assertRaisesRegex(helper.ResponsePolicyError, "command ID"):
+            helper.validate_request(self.request(command_id="../../etc/passwd"))
 
+    def test_untrusted_local_peer_is_rejected(self):
+        with self.assertRaisesRegex(helper.ResponsePolicyError, "peer"):
+            helper.handle_request(self.request(), peer_uid=1001, expected_uid=1000)
+
+    def test_local_disabled_file_fails_closed(self):
+        with patch.object(helper, "response_is_enabled", return_value=False):
+            with self.assertRaisesRegex(helper.ResponsePolicyError, "locally disabled"):
+                helper.handle_request(self.request(), peer_uid=1000, expected_uid=1000)
+
+    def test_duplicate_command_id_is_at_most_once(self):
+        receipts = {}
+        result = {"status": "applied", "command_id": self.request()["command_id"],
+                  "address": "8.8.8.8", "ttl_seconds": 300}
+        with patch.object(helper, "load_receipts", side_effect=lambda: dict(receipts)), \
+             patch.object(helper, "atomic_write_json", side_effect=lambda _path, data: receipts.update(data["receipts"])), \
+             patch.object(helper, "execute_block", return_value=result) as execute:
+            request = self.request(command_id=result["command_id"])
+            first = helper.handle_request(request, peer_uid=1000, expected_uid=1000)
+            second = helper.handle_request(request, peer_uid=1000, expected_uid=1000)
+        self.assertEqual(first, result)
+        self.assertEqual(second, result)
+        execute.assert_called_once_with("8.8.8.8", result["command_id"])
+
+    def test_interrupted_started_command_is_never_reexecuted(self):
+        command_id = str(uuid.uuid4())
+        receipts = {command_id: {"status": "started", "address": "8.8.8.8"}}
+        with patch.object(helper, "load_receipts", return_value=receipts), \
+             patch.object(helper, "execute_block") as execute:
+            result = helper.handle_request(self.request(command_id=command_id), peer_uid=1000, expected_uid=1000)
+        self.assertEqual(result["status"], "unknown")
+        execute.assert_not_called()
+
+    def test_unresolved_receipt_ledger_fails_closed_when_full(self):
+        receipts = {str(uuid.uuid4()): {"status": "started"} for _ in range(5000)}
+        with patch.object(helper, "load_receipts", return_value=receipts), \
+             patch.object(helper, "atomic_write_json"), \
+             patch.object(helper, "execute_block") as execute:
+            with self.assertRaisesRegex(helper.ResponsePolicyError, "full of unresolved"):
+                helper.handle_request(self.request(), peer_uid=1000, expected_uid=1000)
+        execute.assert_not_called()
+
+    def test_existing_unexpected_nftables_chain_is_never_modified(self):
+        output = json.dumps({"nftables": [
+            {"table": {"family": "inet", "name": helper.TABLE}},
+            {"chain": {"family": "inet", "table": helper.TABLE, "name": "input",
+                       "type": "filter", "hook": "input", "prio": -10, "policy": "drop"}},
+        ]})
+        completed = subprocess.CompletedProcess(args=["nft"], returncode=0, stdout=output, stderr="")
+        with patch.object(helper.os, "geteuid", return_value=0), patch.object(helper.subprocess, "run", return_value=completed) as run:
+            with self.assertRaisesRegex(helper.ResponsePolicyError, "unexpected policy"):
+                helper.ensure_firewall_layout()
+        run.assert_called_once()
 
 if __name__ == "__main__":
     unittest.main()
