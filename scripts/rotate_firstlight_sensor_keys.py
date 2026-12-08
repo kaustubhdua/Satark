@@ -20,19 +20,19 @@ from sqlalchemy.orm import Session
 from satark_backend import NativeSensor
 
 
-def configured_keyring() -> MultiFernet:
+def configured_keyring() -> tuple[MultiFernet, Fernet]:
     raw = [part.strip() for part in os.getenv("FIRSTLIGHT_SENSOR_ENCRYPTION_KEYS", "").split(",") if part.strip()]
     if len(raw) < 2:
         raise RuntimeError("Set FIRSTLIGHT_SENSOR_ENCRYPTION_KEYS with the new active key first and at least one previous key.")
     try:
-        return MultiFernet([Fernet(item.encode("ascii")) for item in raw])
+        fernets = [Fernet(item.encode("ascii")) for item in raw]
+        return MultiFernet(fernets), fernets[0]
     except (ValueError, UnicodeEncodeError):
         raise RuntimeError("FIRSTLIGHT_SENSOR_ENCRYPTION_KEYS contains an invalid Fernet key.") from None
 
 
 def rotate(database_url: str, *, apply: bool) -> tuple[int, int]:
-    cipher = configured_keyring()
-    active = cipher._fernets[0]
+    cipher, active = configured_keyring()
     engine = create_engine(database_url, pool_pre_ping=True)
     rotated = unchanged = 0
     try:
@@ -49,8 +49,6 @@ def rotate(database_url: str, *, apply: bool) -> tuple[int, int]:
                     if apply:
                         row.key_encrypted = replacement.decode("ascii")
                     rotated += 1
-            if not apply:
-                db.rollback()
         return rotated, unchanged
     finally:
         engine.dispose()
