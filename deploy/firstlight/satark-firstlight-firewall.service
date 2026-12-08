@@ -1,0 +1,33 @@
+[Unit]
+Description=FIRSTLIGHT narrowly scoped privileged nftables response executor
+After=local-fs.target
+Documentation=https://github.com/kaustubhdua/Satark/blob/main/docs/NATIVE_ENDPOINT_SENSOR.md
+
+[Service]
+Type=simple
+User=root
+Group=satark-sensor
+ExecStart=/usr/bin/python3 /usr/local/libexec/satark-firstlight-response-daemon --serve --socket /run/satark-firstlight-response/control.sock
+Restart=on-failure
+RestartSec=2
+RuntimeDirectory=satark-firstlight-response
+RuntimeDirectoryMode=0750
+StateDirectory=satark-firstlight-firewall
+StateDirectoryMode=0700
+AmbientCapabilities=CAP_NET_ADMIN
+CapabilityBoundingSet=CAP_NET_ADMIN
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+LockPersonality=true
+MemoryDenyWriteExecute=true
+RestrictAddressFamilies=AF_UNIX AF_NETLINK
+ReadWritePaths=/run/satark-firstlight-response /var/lib/satark-firstlight-firewall
+ReadOnlyPaths=/etc/satark-firstlight/protected-networks.txt /etc/satark-firstlight/response-enabled
+UMask=0077
