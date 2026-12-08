@@ -129,7 +129,7 @@ export default function FirstlightPage() {
       const caseId = persistentCaseId || 'FL-PREVIEW-' + previewFingerprint.slice(0, 16);
       const title = persistentCaseId
         ? 'Saved case investigation'
-        : importName === 'Wazuh alerts' ? 'Read-only Wazuh alert preview' : 'Imported evidence preview';
+        : 'Imported evidence preview';
       const response = await authenticatedFetch('/api/firstlight/investigate', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -148,105 +148,6 @@ export default function FirstlightPage() {
       setNotice((error instanceof Error ? error.message : 'Shared investigation is unavailable.') + ' The local deterministic view remains available; it is not a substitute for a successful shared-engine run.');
     } finally {
       setServerBusy(false);
-    }
-  }
-
-  async function loadWazuhAlerts() {
-    if (!session || busy) return;
-    if (evidence.length > 0 && !window.confirm('Replace the current in-memory evidence with the next Wazuh alert page? Export or save your current case first if you need it.')) return;
-    const tenantId = getActiveTenant();
-    if (!tenantId) { setNotice('Select a workspace before loading real Wazuh alerts.'); return; }
-    setBusy(true);
-    setNotice('');
-    try {
-      const response = await authenticatedFetch('/api/firstlight/wazuh/alerts?limit=100&tenant_id=' + encodeURIComponent(tenantId));
-      const payload = await response.json().catch(() => ({}));
-      if (!response.ok) throw new Error(typeof payload?.error === 'string' ? payload.error : 'Wazuh alerts could not be loaded.');
-      if (!Array.isArray(payload?.events)) throw new Error('Wazuh connector returned an invalid event list.');
-      if (payload.events.length === 0) throw new Error('Wazuh returned no alerts in this page. Check the index pattern and time window.');
-      const next: Evidence[] = [];
-      for (const [index, event] of payload.events.entries()) {
-        if (!event || typeof event !== 'object' || typeof event.event_id !== 'string' ||
-            typeof event.timestamp !== 'string' || typeof event.summary !== 'string') {
-          throw new Error('Wazuh event ' + (index + 1) + ' is missing required identity, timestamp or summary fields.');
-        }
-        const parsedTime = parseIsoTimestamp(event.timestamp);
-        if (!parsedTime) throw new Error('Wazuh event ' + event.event_id + ' has an invalid source timestamp.');
-        const rawDetails = event.details && typeof event.details === 'object' && !Array.isArray(event.details)
-          ? event.details as Record<string, unknown> : {};
-        const details = await boundedDetails(rawDetails);
-        const provenance = event.provenance && typeof event.provenance === 'object' && !Array.isArray(event.provenance)
-          ? event.provenance as Record<string, unknown> : {};
-        const item = {
-          id: event.event_id.slice(0, 100),
-          time: parsedTime,
-          source: 'Wazuh',
-          kind: typeof event.kind === 'string' ? event.kind.slice(0, 100) : 'security_alert',
-          summary: event.summary.slice(0, 4096),
-          details,
-          metadata: {
-            ...details,
-            source_provider: 'wazuh-indexer',
-            source_index: typeof provenance.index === 'string' ? provenance.index : '',
-            source_document_id: typeof provenance.document_id === 'string' ? provenance.document_id : '',
-            source_record_sha256: typeof provenance.source_record_sha256 === 'string' ? provenance.source_record_sha256 : '',
-            source_timestamp_raw: typeof provenance.source_timestamp_raw === 'string' ? provenance.source_timestamp_raw : event.timestamp,
-            source_snapshot_preserved: false,
-          },
-        };
-        next.push({ ...item, digest: await digestEvidence(item) });
-      }
-      const ids = new Set<string>();
-      for (const item of next) {
-        if (ids.has(item.id)) throw new Error('Wazuh page contains duplicate event identities; no records were loaded.');
-        ids.add(item.id);
-      }
-      setEvidence(next);
-      setPersistentCaseId('');
-      setServerInvestigation(null);
-      setAudit([{ time: new Date().toISOString(), action: 'WAZUH_ALERTS_IMPORTED', detail: 'Loaded ' + next.length + ' real Wazuh Indexer alert(s) through the authenticated read-only connector. Alerts are not yet persisted until saved to a case.' }]);
-      
-      setCaseOpen(true);
-      setImportName('Wazuh alerts');
-      setSourceFileSha256('');
-      setSelected('evidence');
-      setNotice('Loaded ' + next.length + ' real Wazuh alert(s) as a bounded preview. This UI import does not retain the full indexed source object; use the private persistent worker for source-snapshot preservation. Review the records and save them to a case only with that limitation understood.');
-    } catch (error) {
-      setNotice(error instanceof Error ? error.message : 'Wazuh alerts could not be loaded.');
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function downloadWazuhSource(item: Evidence) {
-    const tenantId = getActiveTenant();
-    const objectPath = item.metadata?.source_object_path;
-    if (!session || !tenantId || !persistentCaseId || typeof objectPath !== 'string') {
-      setNotice('Load the saved case and sign in to retrieve its preserved source object.');
-      return;
-    }
-    try {
-      const params = new URLSearchParams({ tenant_id: tenantId, case_id: persistentCaseId, path: objectPath });
-      const response = await authenticatedFetch('/api/firstlight/evidence/source?' + params.toString());
-      if (!response.ok) {
-        const payload = await response.json().catch(() => ({}));
-        throw new Error(typeof payload?.error === 'string' ? payload.error : 'Preserved source object could not be downloaded.');
-      }
-      const expectedHash = response.headers.get('X-Content-SHA256');
-      const blob = await response.blob();
-      const actualHash = await digestBytes(await blob.arrayBuffer());
-      if (!expectedHash || actualHash !== expectedHash) throw new Error('Downloaded source digest did not match the server-verified digest.');
-      const url = URL.createObjectURL(blob);
-      const anchor = document.createElement('a');
-      anchor.href = url;
-      anchor.download = 'wazuh-source-' + expectedHash + '.json';
-      document.body.appendChild(anchor);
-      anchor.click();
-      anchor.remove();
-      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
-      setNotice('Original Wazuh source snapshot downloaded and SHA-256 verified: ' + expectedHash);
-    } catch (error) {
-      setNotice(error instanceof Error ? error.message : 'Source object download failed.');
     }
   }
 
@@ -335,7 +236,7 @@ export default function FirstlightPage() {
     const payload = {
       schema_version: 1,
       exported_at: new Date().toISOString(),
-      case_type: persistentCaseId ? 'persisted-case' : importName === 'Wazuh alerts' ? 'wazuh-preview' : 'imported-events',
+      case_type: persistentCaseId ? 'persisted-case' : 'imported-events',
       import_name: importName || null,
       source_file_sha256: sourceFileSha256 || null,
       evidence: evidence.map(item => ({
@@ -354,7 +255,6 @@ export default function FirstlightPage() {
         'This export is a local review bundle, not a certified forensic report or chain-of-custody record.',
         'The original source file bytes are not included in this bundle; only their SHA-256 is included when available.',
         'Browser-side hashes bind normalized records but are not independently anchored or proof of original-source authenticity.',
-        'A direct Wazuh preview is not durable source preservation; use the configured persistent ingestion worker for full source snapshots.',
         'Live response approvals, execution and verification are recorded in the separate server response ledger; this export does not represent a response action.',
       ],
     };
@@ -374,8 +274,8 @@ export default function FirstlightPage() {
 
   return <main className="shell"><SiteHeader />
     <div className="container subpage firstlight-page" id="main-content" tabIndex={-1}>
-      <div className="firstlight-hero"><div><div className="eyebrow">Primary workspace</div><h1>FIRSTLIGHT<span className="heading-line">Incident Command.</span></h1><p className="lead">Investigate actual Wazuh alerts or permitted source evidence. FIRSTLIGHT keeps provenance, integrity checks, case activity and guarded response separate; it does not seed sample incidents or treat missing integrations as healthy.</p><div className="actions"><button className="btn btn-primary" disabled={busy || !session || localMode.active} title={localMode.active ? 'Needs a self-hosted backend connected to Wazuh' : undefined} onClick={()=>void loadWazuhAlerts()}>{busy?'Loading Wazuh alerts…':'Load Wazuh alert preview'}</button><label className="btn btn-secondary upload-trigger">Import evidence JSON / CSV<input type="file" accept=".json,.csv,application/json,text/csv" disabled={busy} onChange={e=>{const file=e.currentTarget.files?.[0];e.currentTarget.value='';void importFile(file);}}/></label></div><div className="firstlight-quick-start" aria-label="How to begin"><span className="quick-start-label">START HERE</span><span><b>01</b> Load a Wazuh alert if connected</span><span><b>02</b> Or import a JSON / CSV evidence file</span><span><b>03</b> Review integrity, findings and timeline</span></div>{localMode.active && <p className="hint">Wazuh alert preview needs a self-hosted backend connected to your Wazuh Indexer. In browser-only mode, import an evidence file instead; everything else works.</p>}</div>
-      <div className="incident-brief"><div className="brief-top"><span>Incident brief</span><span className="live-chip"><i/> {persistentCaseId?'PERSISTED':importName==='Wazuh alerts'?'WAZUH PREVIEW':importName?'IMPORTED':'NO CASE'}</span></div><div className="brief-id">{persistentCaseId || (caseOpen ? (importName==='Wazuh alerts' ? 'WAZUH ALERT PREVIEW' : importName ? 'IMPORTED EVIDENCE' : 'UNSAVED EVIDENCE') : 'NO EVIDENCE YET')}</div><p>{persistentCaseId?'Saved case loaded from workspace storage.':importName==='Wazuh alerts'?'Bounded Wazuh alert preview. It is not persisted, and this UI path does not retain the full indexed source object.':importName?'Evidence imported from '+importName:caseOpen?'Evidence is loaded but not yet saved to a persistent case.':'Create or load a saved case, then collect source evidence.'}</p><div className="brief-stats"><div><strong>{evidence.length}</strong><span>Artifacts</span></div><div><strong>{findings.length}</strong><span>Findings</span></div><div><strong>{audit.length}</strong><span>Audit events</span></div></div></div></div>
+      <div className="firstlight-hero"><div><div className="eyebrow">Primary workspace</div><h1>FIRSTLIGHT<span className="heading-line">Incident Command.</span></h1><p className="lead">Investigate permitted source evidence and first-party Linux sensor telemetry. FIRSTLIGHT keeps provenance, integrity checks, case activity and guarded response separate; it does not seed sample incidents or treat missing integrations as healthy.</p><div className="actions"><label className="btn btn-secondary upload-trigger">Import evidence JSON / CSV<input type="file" accept=".json,.csv,application/json,text/csv" disabled={busy} onChange={e=>{const file=e.currentTarget.files?.[0];e.currentTarget.value='';void importFile(file);}}/></label></div><div className="firstlight-quick-start" aria-label="How to begin"><span className="quick-start-label">START HERE</span><span><b>01</b> Enroll a first-party Linux sensor in a saved case</span><span><b>02</b> Or import a permitted JSON / CSV evidence file</span><span><b>03</b> Review integrity, findings and timeline</span></div></div>
+      <div className="incident-brief"><div className="brief-top"><span>Incident brief</span><span className="live-chip"><i/> {persistentCaseId?'PERSISTED':importName?'IMPORTED':'NO CASE'}</span></div><div className="brief-id">{persistentCaseId || (caseOpen ? (importName ? 'IMPORTED EVIDENCE' : 'UNSAVED EVIDENCE') : 'NO EVIDENCE YET')}</div><p>{persistentCaseId?'Saved case loaded from workspace storage.':importName?'Evidence imported from '+importName:caseOpen?'Evidence is loaded but not yet saved to a persistent case.':'Create or load a saved case, then collect source evidence.'}</p><div className="brief-stats"><div><strong>{evidence.length}</strong><span>Artifacts</span></div><div><strong>{findings.length}</strong><span>Findings</span></div><div><strong>{audit.length}</strong><span>Audit events</span></div></div></div></div>
       <FirstlightReadiness />
       <div className="boundary-banner"><span className="boundary-icon">◇</span><div><strong>Evidence-first, not verdict-first</strong><p>Hashes prove only whether these in-session records changed relative to their captured digest. This is not independently anchored chain-of-custody evidence.</p></div></div>
       {notice&&<div className="notice-panel" role="status">{notice}</div>}
@@ -384,19 +284,19 @@ export default function FirstlightPage() {
           ? <PersistentCasePanel evidence={evidence} findings={findings} audit={audit} currentCaseId={persistentCaseId} importName={importName}
               onLoaded={(caseId, rows, events) => { setPersistentCaseId(caseId); setEvidence(rows); setAudit(events); setCaseOpen(true); setSelected('evidence'); setNotice('Persistent case loaded from workspace storage.'); }}
               onSaved={(caseId, message) => { setPersistentCaseId(caseId); setNotice(message); }} />
-          : <div className="panel" role="status"><div className="panel-kicker">Persistent workspace</div><p className="muted">Loading your workspace…</p></div>}
+          : <div className="panel" role="status"><div className="panel-kicker">Persistent workspace</div><p className="muted">Workspace controls load when this section is near the viewport.</p></div>}
       </div>
-      <div className="firstlight-layout"><aside className="incident-nav" aria-label="Incident workspace sections"><div className="eyebrow">Investigation flow</div>{[['overview','Overview'],['evidence','Evidence ledger'],['findings','Findings & gaps'],['timeline','Event timeline'],['response','Response review'],['audit','Audit trail']].map(([key,label])=><button type="button" key={key} className={selected===key?'selected':''} aria-pressed={selected===key} aria-controls="firstlight-workspace-content" onClick={()=>setSelected(key)}>{label}<span aria-hidden="true">{key==='evidence'?evidence.length:key==='findings'?findings.length:key==='audit'?audit.length:''}</span></button>)}<div className="side-boundary">Live response requires an authorized Wazuh lab<br/>No response action is taken automatically</div></aside>
+      <div className="firstlight-layout"><aside className="incident-nav" aria-label="Incident workspace sections"><div className="eyebrow">Investigation flow</div>{[['overview','Overview'],['evidence','Evidence ledger'],['findings','Findings & gaps'],['timeline','Event timeline'],['response','Response review'],['audit','Audit trail']].map(([key,label])=><button type="button" key={key} className={selected===key?'selected':''} aria-pressed={selected===key} aria-controls="firstlight-workspace-content" onClick={()=>setSelected(key)}>{label}<span aria-hidden="true">{key==='evidence'?evidence.length:key==='findings'?findings.length:key==='audit'?audit.length:''}</span></button>)}<div className="side-boundary">Native response requires an enrolled Linux sensor<br/>No response action is taken automatically</div></aside>
       <section className="incident-content" id="firstlight-workspace-content" aria-live="polite">
-        {selected==='overview'&&<div className="panel"><div className="panel-kicker">Case overview</div><h2>Establish the timeline before deciding.</h2><p>Connect real Wazuh telemetry or import a permitted JSON/CSV artifact. Records are normalized and hashed locally; this hash is not an external timestamp or proof of source authenticity. No sample data is loaded. Missing source fields remain unknown.</p><div className="overview-steps">{[['01','Collect','Connect Wazuh or import source events.'],['02','Validate','Inspect digests and source context.'],['03','Correlate','Review rules-based findings and gaps.'],['04','Decide','Use a saved case for guarded Wazuh approval and verification.']].map(x=><div key={x[0]}><span>{x[0]}</span><strong>{x[1]}</strong><small>{x[2]}</small></div>)}</div></div>}
-        {selected==='evidence'&&<div className="panel"><div className="panel-heading"><div><div className="panel-kicker">Evidence ledger</div><h2>Artifacts & integrity</h2></div><div className="actions"><button className="mini-btn" onClick={() => { void verifyIntegrity(); }} disabled={!evidence.length || busy}>Verify integrity</button><button className="mini-btn" onClick={exportEvidence} disabled={!evidence.length}>Export evidence JSON ↓</button><span className="pill">{persistentCaseId?'SAVED CASE':importName||'UNSAVED EVIDENCE'}</span></div></div>{!evidence.length?<p className="empty-state">No evidence loaded. Fetch a configured Wazuh alert page or import a JSON/CSV file with source timestamps and summaries. No sample events are loaded.</p>:<><div className="table-wrap"><table className="evidence-table"><thead><tr><th>Artifact</th><th>Source / time</th><th>Observation</th><th>Integrity</th><th/></tr></thead><tbody>{evidence.map(item=><tr key={item.id}><td><strong>{item.id}</strong><small>{item.metadata?.identity_origin === 'local_import_digest' ? 'Local import identifier · ' : ''}{item.kind}</small></td><td>{item.source}<small title={item.time}>{new Date(item.time).toLocaleString('en-IN',{dateStyle:'medium',timeStyle:'short'})}</small></td><td>{item.summary}<small className="digest">{item.digest}</small></td><td><span className={item.tampered === true?'risk-chip':item.tampered === false?'safe-chip':'review-chip'}>{item.tampered === true?'MISMATCH':item.tampered === false?'MATCH':'DIGEST STORED'}</span></td><td>{typeof item.metadata?.source_object_path === 'string' && <button className="mini-btn" disabled={!persistentCaseId} onClick={()=>void downloadWazuhSource(item)}>Download source</button>}</td></tr>)}</tbody></table></div></>}</div>}
-        {selected==='findings'&&<div className="panel"><div className="panel-kicker">Deterministic correlation</div><h2>Findings & evidence gaps</h2><p>{localMode.active ? 'Local browser analysis is available for a saved case. It uses deterministic rules and stores its result with this device workspace.' : 'Run the canonical Python investigation engine through the shared API.'}</p>{caseOpen&&evidence.length>0&&<FindingsInsights findings={findings} evidence={evidence}/>}{!caseOpen?<p className="empty-state">Load a case to generate findings.</p>:localMode.active?<a className="btn btn-primary" href="#persistent-workspace">Open saved case tools to run local investigation →</a>:<button className="btn btn-primary" onClick={runSharedInvestigation} disabled={serverBusy}>{serverBusy?'Running shared investigation…':'Run shared Python investigation'}</button>}{notice&&<div className="notice-panel" role="status">{notice}</div>}{quarantinedEvidenceCount>0&&<div className="notice-panel" role="alert">{quarantinedEvidenceCount} evidence record(s) have a hash mismatch and are quarantined from local findings.</div>}{serverInvestigation&&<><div className="gap-card"><strong>Shared engine integrity result</strong><p>{serverInvestigation.integrity_summary.verified} verified · {serverInvestigation.integrity_summary.mismatched} mismatched · {serverInvestigation.integrity_summary.total} total records</p><p>Engine mode: {serverInvestigation.investigation.orchestrator.mode}. Independent model agents are not enabled.</p></div>{serverInvestigation.investigation.findings.map((f:any,i:number)=><article className="finding-card" key={f.finding_id}><div className="finding-number">{String(i+1).padStart(2,'0')}</div><div><div className="finding-title-row"><h3>{f.title}</h3><span className={f.severity==='high'?'risk-chip':'review-chip'}>{f.severity}</span></div><p>{f.explanation}</p><div className="reference-list">Evidence references: {f.evidence_ids.length?f.evidence_ids.join(', '):'No integrity-verified references'}</div>{Array.isArray(f.attack_context)&&f.attack_context.length>0&&<div className="reference-list">MITRE ATT&CK® context (not a verdict): {f.attack_context.map((item:any)=>`${item.id} · ${item.name}`).join(' · ')}</div>}<small>State: {f.state} · Confidence: {f.confidence}</small></div></article>)}<div className="gap-card"><strong>Investigation stage trace</strong>{serverInvestigation.investigation.agent_trace.map((agent:any)=><p key={agent.agent_id}><b>{agent.name}</b> · {agent.status} · {agent.inputs} input(s) → {agent.outputs} output(s)<br/><small>{agent.summary}</small></p>)}</div><div className="gap-card"><strong>Evidence gaps</strong><ul>{serverInvestigation.investigation.gaps.map((gap:string)=><li key={gap}>{gap}</li>)}</ul></div></>}{!serverInvestigation&&caseOpen&&trustedEvidence.length>0&&(findings.length?findings.map((f,i)=><article className="finding-card" key={f.title}><div className="finding-number">{String(i+1).padStart(2,'0')}</div><div><div className="finding-title-row"><h3>{f.title}</h3><span className={f.severity==='High'?'risk-chip':'review-chip'}>{f.severity}</span></div><p>{f.detail}</p><div className="reference-list">Evidence references: {f.refs.length?f.refs.join(', '):'No direct references'}</div>{f.attack_context?.length>0&&<div className="reference-list">MITRE ATT&CK® context (not a verdict): {f.attack_context.map((item:any)=>`${item.id} · ${item.name}`).join(' · ')}</div>}</div></article>):<p className="empty-state">No local pattern matched. This does not prove the incident is benign.</p>)}{!serverInvestigation&&caseOpen&&trustedEvidence.length===0&&<p className="empty-state">No integrity-verified evidence is available. Findings are withheld until evidence is restored or re-collected.</p>}<div className="gap-card"><strong>Evidence gaps to resolve</strong><ul><li>Confirm the source system and collection time for each artifact.</li><li>Independently validate sign-in IP, device, and user context.</li><li>Verify any destination domain through a trusted channel.</li><li>Preserve originals and document external corroboration.</li></ul></div></div>}
+        {selected==='overview'&&<div className="panel"><div className="panel-kicker">Case overview</div><h2>Establish the timeline before deciding.</h2><p>Enroll a first-party Linux sensor or import a permitted JSON/CSV artifact. Records are normalized and hashed locally; this hash is not an external timestamp or proof of source authenticity. No sample data is loaded. Missing source fields remain unknown.</p><div className="overview-steps">{[['01','Collect','Enroll a native Linux sensor or import source events.'],['02','Validate','Inspect digests and source context.'],['03','Correlate','Review rules-based findings and gaps.'],['04','Decide','Use a saved case for guarded native response approval and verification.']].map(x=><div key={x[0]}><span>{x[0]}</span><strong>{x[1]}</strong><small>{x[2]}</small></div>)}</div></div>}
+        {selected==='evidence'&&<div className="panel"><div className="panel-heading"><div><div className="panel-kicker">Evidence ledger</div><h2>Artifacts & integrity</h2></div><div className="actions"><button className="mini-btn" onClick={() => { void verifyIntegrity(); }} disabled={!evidence.length || busy}>Verify integrity</button><button className="mini-btn" onClick={exportEvidence} disabled={!evidence.length}>Export evidence JSON ↓</button><span className="pill">{persistentCaseId?'SAVED CASE':importName||'UNSAVED EVIDENCE'}</span></div></div>{!evidence.length?<p className="empty-state">No evidence loaded. Import a JSON/CSV file with source timestamps and summaries, or enroll a Linux sensor in the saved case. No sample events are loaded.</p>:<><div className="table-wrap"><table className="evidence-table"><thead><tr><th>Artifact</th><th>Source / time</th><th>Observation</th><th>Integrity</th><th/></tr></thead><tbody>{evidence.map(item=><tr key={item.id}><td><strong>{item.id}</strong><small>{item.metadata?.identity_origin === 'local_import_digest' ? 'Local import identifier · ' : ''}{item.kind}</small></td><td>{item.source}<small title={item.time}>{new Date(item.time).toLocaleString('en-IN',{dateStyle:'medium',timeStyle:'short'})}</small></td><td>{item.summary}<small className="digest">{item.digest}</small></td><td><span className={item.tampered === true?'risk-chip':item.tampered === false?'safe-chip':'review-chip'}>{item.tampered === true?'MISMATCH':item.tampered === false?'MATCH':'DIGEST STORED'}</span></td></tr>)}</tbody></table></div></>}</div>}
+        {selected==='findings'&&<div className="panel"><div className="panel-kicker">Deterministic correlation</div><h2>Findings & evidence gaps</h2><p>{localMode.active ? 'Local browser analysis is available for a saved case. It uses deterministic rules and stores its result with this device workspace.' : 'Run the correlation investigation engine across verified evidence.'}</p>{caseOpen&&evidence.length>0&&<FindingsInsights findings={findings} evidence={evidence}/>}{!caseOpen?<p className="empty-state">Load a case to generate findings.</p>:localMode.active?<a className="btn btn-primary" href="#persistent-workspace">Open saved case tools to run local investigation →</a>:<button className="btn btn-primary" onClick={runSharedInvestigation} disabled={serverBusy}>{serverBusy?'Running investigation…':'Run correlation investigation'}</button>}{notice&&<div className="notice-panel" role="status">{notice}</div>}{quarantinedEvidenceCount>0&&<div className="notice-panel" role="alert">{quarantinedEvidenceCount} evidence record(s) have a hash mismatch and are quarantined from local findings.</div>}{serverInvestigation&&<><div className="gap-card"><strong>Shared engine integrity result</strong><p>{serverInvestigation.integrity_summary.verified} verified · {serverInvestigation.integrity_summary.mismatched} mismatched · {serverInvestigation.integrity_summary.total} total records</p><p>Engine mode: {serverInvestigation.investigation.orchestrator.mode}. Independent model agents are not enabled.</p></div>{serverInvestigation.investigation.findings.map((f:any,i:number)=><article className="finding-card" key={f.finding_id}><div className="finding-number">{String(i+1).padStart(2,'0')}</div><div><div className="finding-title-row"><h3>{f.title}</h3><span className={f.severity==='high'?'risk-chip':'review-chip'}>{f.severity}</span></div><p>{f.explanation}</p><div className="reference-list">Evidence references: {f.evidence_ids.length?f.evidence_ids.join(', '):'No integrity-verified references'}</div><small>State: {f.state} · Confidence: {f.confidence}</small></div></article>)}<div className="gap-card"><strong>Investigation stage trace</strong>{serverInvestigation.investigation.agent_trace.map((agent:any)=><p key={agent.agent_id}><b>{agent.name}</b> · {agent.status} · {agent.inputs} input(s) → {agent.outputs} output(s)<br/><small>{agent.summary}</small></p>)}</div><div className="gap-card"><strong>Evidence gaps</strong><ul>{serverInvestigation.investigation.gaps.map((gap:string)=><li key={gap}>{gap}</li>)}</ul></div></>}{!serverInvestigation&&caseOpen&&trustedEvidence.length>0&&(findings.length?findings.map((f,i)=><article className="finding-card" key={f.title}><div className="finding-number">{String(i+1).padStart(2,'0')}</div><div><div className="finding-title-row"><h3>{f.title}</h3><span className={f.severity==='High'?'risk-chip':'review-chip'}>{f.severity}</span></div><p>{f.detail}</p><div className="reference-list">Evidence references: {f.refs.length?f.refs.join(', '):'No direct references'}</div></div></article>):<p className="empty-state">No local pattern matched. This does not prove the incident is benign.</p>)}{!serverInvestigation&&caseOpen&&trustedEvidence.length===0&&<p className="empty-state">No integrity-verified evidence is available. Findings are withheld until evidence is restored or re-collected.</p>}<div className="gap-card"><strong>Evidence gaps to resolve</strong><ul><li>Confirm the source system and collection time for each artifact.</li><li>Independently validate sign-in IP, device, and user context.</li><li>Verify any destination domain through a trusted channel.</li><li>Preserve originals and document external corroboration.</li></ul></div></div>}
         {selected==='timeline'&&<div className="panel"><div className="panel-kicker">Event reconstruction</div><h2>Put observations in context.</h2>{timeline.length>0&&<EventTracker timeline={timeline} findings={findings}/>}{!timeline.length?<p className="empty-state">No timeline yet. Load real source events or import a permitted artifact.</p>:<div className="timeline-list">{timeline.map((item,i)=><div className={'timeline-item'+(item.tampered?' is-tampered':'')} key={item.id}><div className="timeline-rail"><span/></div><div className="timeline-time">{new Date(item.time).toLocaleString('en-IN',{dateStyle:'medium',timeStyle:'short'})}</div><strong>{item.kind.replaceAll('_',' ')}</strong><p>{item.summary}</p><small>{item.source} · {item.id}</small></div>)}</div>}</div>}
-        {selected==='response'&&<div className="panel"><div className="panel-kicker">Human decision gate</div><h2>Review before you respond.</h2><p>Real endpoint response is available from a saved case in the persistent workspace. It requires a configured private Wazuh Manager, an allowlisted lab agent, a separate requester, approver and executor, exact-target confirmation, and independent verification. It remains disabled when the server feature flag or lab credentials are absent.</p><div className="actions"><a className="btn btn-primary" href="#persistent-workspace">{persistentCaseId?'Open saved case response controls':'Save or load a case to access guarded response'} →</a></div><div className="gap-card"><strong>Response execution boundary</strong><p>Only the guarded live-response workflow in a saved case can request or execute an action. It requires a private Wazuh Manager, an explicit agent allowlist, distinct requester, approver and executor identities, exact-target confirmation, and independent verification. If the lab is not configured, response controls remain unavailable.</p></div>{(() => {
+        {selected==='response'&&<div className="panel"><div className="panel-kicker">Human decision gate</div><h2>Review before you respond.</h2><p>Real endpoint response is available from a saved case in the persistent workspace. It requires an enrolled Linux sensor, protected-network exclusions, a separate requester, approver and executor, exact-target confirmation, and independent endpoint verification. It remains disabled by default.</p><div className="actions"><a className="btn btn-primary" href="#persistent-workspace">{persistentCaseId?'Open saved case response controls':'Save or load a case to access guarded response'} →</a></div><div className="gap-card"><strong>Response execution boundary</strong><p>Only the guarded live-response workflow in a saved case can request or execute an action. It requires a native Linux sensor, protected-network exclusions, distinct requester, approver and executor identities, exact-target confirmation, and independent verification. If not configured, response controls remain unavailable.</p></div>{(() => {
           const ips = Array.from(new Set(trustedEvidence.flatMap(e => (e.summary.match(/\b(?:\d{1,3}\.){3}\d{1,3}\b/g) || [])))).slice(0, 8);
           return (
             <div className="gap-card" style={{ marginTop: '14px' }}>
-              <strong>Offline containment playbooks (no Wazuh server required)</strong>
+              <strong>Offline response and recovery playbooks</strong>
               <p>{ips.length ? `Extracted ${ips.length} IPv4 indicator(s) from verified evidence. Review before running any host command manually:` : 'Import or load evidence with IPv4 indicators to generate copy-ready host containment commands.'}</p>
               {ips.length > 0 && (
                 <pre style={{ marginTop: '8px', padding: '10px', borderRadius: '6px', background: 'var(--surface-inset)', border: '1px solid var(--border)' }}>
