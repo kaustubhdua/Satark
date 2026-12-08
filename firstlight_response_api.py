@@ -17,14 +17,10 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from firstlight_response_executor import ResponseApproval, ResponseExecutionError, ResponseLedger
-from integrations.response_actions import (
-    ResponseIntegrationError,
-    available_response_actions,
-    execute_wazuh_response,
-    preflight_live_response,
-    live_response_enabled,
+from integrations.native_response import (
+    NativeResponseError, available_response_actions, preflight_live_response, live_response_enabled,
 )
-from satark_backend import Case, User, db_session, current_user, require_membership
+from satark_backend import Case, NativeSensor, User, db_session, current_user, require_membership
 
 router = APIRouter(prefix="/api/firstlight/live-response", tags=["FIRSTLIGHT guarded response"])
 
@@ -108,7 +104,7 @@ def response_status(
     return {
         "enabled": live_response_enabled(),
         "credentials_configured": bool(actions),
-        "provider": "Wazuh Active Response",
+        "provider": "FIRSTLIGHT Native Linux Response",
         "actions": actions,
         "execution_policy": "four-eyes approval, separate executor, exact target confirmation, at-most-once",
         "default_mode": "disabled",
@@ -136,7 +132,18 @@ def request_response_approval(
 ):
     _case_access(db, user, body.tenant_id, body.case_id, {"owner", "responder", "analyst"})
     if body.action not in available_response_actions():
-        raise HTTPException(409, "The requested Wazuh response action is not configured for an allowlisted lab agent.")
+        raise HTTPException(409, "The requested native response action is not enabled or configured.")
+    sensor_id = body.payload.get("sensor_id") if isinstance(body.payload, dict) else None
+    sensor = db.get(NativeSensor, sensor_id) if isinstance(sensor_id, str) else None
+    if not sensor or sensor.status != "active" or sensor.revoked_at is not None:
+        raise HTTPException(404, "An active enrolled native sensor is required.")
+    if sensor.tenant_id != body.tenant_id or sensor.case_id != body.case_id or body.target != sensor.id:
+        raise HTTPException(403, "Response target must be the enrolled sensor assigned to this tenant and case.")
+    try:
+        preflight_live_response(body.action, sensor, body.payload, "")
+    except NativeResponseError as exc:
+        if "Explicit confirmation required" not in str(exc):
+            raise HTTPException(422, str(exc)) from None
     with _ledger_scope() as ledger:
         try:
             item = ledger.create_approval(
@@ -183,20 +190,23 @@ def execute_response(
             approval = ledger.get_approval(body.approval_id, tenant_id=body.tenant_id, case_id=body.case_id)
             if user.id in {approval.requested_by, approval.approved_by}:
                 raise HTTPException(403, "A separate third operator must execute the approved response.")
+            sensor_id = approval.payload.get("sensor_id")
+            sensor = db.get(NativeSensor, sensor_id) if isinstance(sensor_id, str) else None
+            if not sensor or sensor.tenant_id != body.tenant_id or sensor.case_id != body.case_id:
+                raise HTTPException(409, "The enrolled native sensor no longer matches this approval.")
             try:
-                preflight_live_response(approval.action, approval.target, body.confirmation)
-            except ResponseIntegrationError as exc:
+                preflight_live_response(approval.action, sensor, dict(approval.payload), body.confirmation)
+            except NativeResponseError as exc:
                 raise HTTPException(503, str(exc)) from None
 
             def handler(item: ResponseApproval) -> dict[str, Any]:
-                result = execute_wazuh_response(
-                    item.action,
-                    item.target,
-                    item.payload,
-                    confirmation=body.confirmation,
-                    reason=item.reason,
+                command_id = ledger.enqueue_native_command(
+                    item, sensor_id=sensor_id, executor_id=user.id,
                 )
-                return asdict(result)
+                return {
+                    "status": "submitted", "provider_reference": command_id,
+                    "detail": "Command queued for the enrolled native sensor. Endpoint receipt and independent verification are still pending.",
+                }
 
             outcome = ledger.execute_approved(
                 body.approval_id, tenant_id=body.tenant_id, case_id=body.case_id,
@@ -208,7 +218,7 @@ def execute_response(
             raise HTTPException(409, str(exc)) from None
     return {
         "outcome": asdict(outcome),
-        "message": "Provider submission is not proof of completed containment. Obtain independent provider-side verification.",
+        "message": "The command is queued for the enrolled endpoint. A sensor result is not independent proof of containment; obtain separate operator verification.",
     }
 
 
@@ -231,7 +241,7 @@ def verify_response(
     return {
         "approval": _approval_json(item),
         "verification_kind": "independent_operator_attestation",
-        "note": "The operator must first verify the result in the provider console. SATARK records the attestation; it does not infer provider state.",
+        "note": "The operator must independently inspect the endpoint and record the result. SATARK does not infer containment from a sensor acknowledgement.",
     }
 
 
