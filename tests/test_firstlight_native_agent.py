@@ -100,19 +100,30 @@ class NativeAgentTests(unittest.TestCase):
             "payload": {"sensor_id": sensor_id, "ip_address": "8.8.8.8"},
             "expires_at": (datetime.now(timezone.utc) + timedelta(minutes=2)).isoformat(),
         }
-        completed = type("Completed", (), {
-            "returncode": 0,
-            "stdout": json.dumps({"status": "applied", "address": "8.8.8.8", "ttl_seconds": 300}),
-        })()
-        with patch("firstlight_native_agent.subprocess.run", return_value=completed) as run:
+        class FakeSocket:
+            def __init__(self):
+                self.path = None
+                self.payload = None
+            def __enter__(self): return self
+            def __exit__(self, *_args): return False
+            def settimeout(self, _seconds): pass
+            def connect(self, path): self.path = path
+            def sendall(self, raw): self.payload = json.loads(raw.decode("utf-8"))
+            def recv(self, _limit):
+                return (json.dumps({
+                    "status": "applied", "command_id": command["command_id"],
+                    "address": "8.8.8.8", "ttl_seconds": 300,
+                }) + "\\n").encode("utf-8")
+        fake = FakeSocket()
+        with patch("firstlight_native_agent.socket.socket", return_value=fake) as connect:
             result = _execute_native_command(command, sensor_id)
         self.assertEqual(result["status"], "applied")
-        args = run.call_args.args[0]
-        # The helper is invoked directly: CAP_NET_ADMIN is delegated by the response systemd unit,
-        # not by sudo, so no sudo/shell wrapper may appear in the command.
-        self.assertEqual(args, ["/usr/local/sbin/satark-firstlight-response", "block-ip", "--address", "8.8.8.8"])
-        self.assertNotIn("sudo", args)
-        self.assertFalse(run.call_args.kwargs.get("shell", False))
+        self.assertEqual(fake.path, "/run/satark-firstlight-response/control.sock")
+        self.assertEqual(fake.payload, {
+            "action": "block_ip", "address": "8.8.8.8",
+            "ttl_seconds": 300, "command_id": command["command_id"],
+        })
+        connect.assert_called_once()
 
     def test_native_response_agent_rejects_private_target_before_helper(self):
         sensor_id = "44444444-4444-4444-8444-444444444444"
@@ -123,10 +134,10 @@ class NativeAgentTests(unittest.TestCase):
             "payload": {"sensor_id": sensor_id, "ip_address": "10.0.0.1"},
             "expires_at": (datetime.now(timezone.utc) + timedelta(minutes=2)).isoformat(),
         }
-        with patch("firstlight_native_agent.subprocess.run") as run:
+        with patch("firstlight_native_agent.socket.socket") as connect:
             result = _execute_native_command(command, sensor_id)
         self.assertEqual(result["status"], "failed")
-        run.assert_not_called()
+        connect.assert_not_called()
 
     def test_upload_rejects_plain_http_and_wrong_route(self):
         with self.assertRaisesRegex(ValueError, "HTTPS"):
