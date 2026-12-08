@@ -302,21 +302,21 @@ def investigate_case(case: dict[str, Any], evidence: list[dict[str, Any]]) -> di
         success = str(details.get("result", "")).lower() in {"success", "successful", "succeeded"}
 
         raw_source_level = details.get("rule_level")
-        if details.get("provider") == "wazuh-indexer" and isinstance(raw_source_level, (int, str)) and not isinstance(raw_wazuh_level, bool):
+        if details.get("provider") == "source-native" and isinstance(raw_source_level, (int, str)) and not isinstance(raw_source_level, bool):
             try:
-                wazuh_level = int(raw_wazuh_level)
+                source_level = int(raw_source_level)
             except (TypeError, ValueError):
-                wazuh_level = -1
-            if 7 <= wazuh_level <= 16:
-                severity = "critical" if wazuh_level >= 12 else "high" if wazuh_level >= 10 else "medium"
+                source_level = -1
+            if 7 <= source_level <= 16:
+                severity = "critical" if source_level >= 12 else "high" if source_level >= 10 else "medium"
                 add_rule_finding(
                     "Source-native detection alert",
-                    f"The source-native record carries upstream rule level {wazuh_level}. This preserves the upstream detector's severity context; it is not an independently calibrated probability or proof of compromise. Corroborate the underlying event and host context.",
-                    severity, [evidence_id], "medium" if wazuh_level >= 10 else "low",
+                    f"The source-native record carries upstream rule level {source_level}. This preserves the upstream detector's severity context; it is not an independently calibrated probability or proof of compromise. Corroborate the underlying event and host context.",
+                    severity, [evidence_id], "medium" if source_level >= 10 else "low",
                 )
                 # Keep vendor severity distinct from the conservative rule severity.
                 findings[-1]["source_severity"] = severity
-                findings[-1]["source_rule_level"] = wazuh_level
+                findings[-1]["source_rule_level"] = source_level
 
         if (kind in {"authentication", "login", "sign_in"} or "login" in searchable or "sign-in" in searchable) and (
             details.get("novel_source") is True
