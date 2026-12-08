@@ -6127,6 +6127,30 @@
     "tests/test_firstlight_rules.py"
    ]
   },
+  "Outbound connection to a commonly abused service port": {
+   "attack_context": [],
+   "attack_techniques": [],
+   "description": "Flags native sensor observations of outbound connections to public IPs on a small set of commonly abused service ports.",
+   "false_positive_notes": [
+    "Legitimate remote administration, custom services, labs, and application protocols may use these ports."
+   ],
+   "limitations": [
+    "Port and destination metadata alone do not establish command and control, process intent, or malicious payload."
+   ],
+   "logic_type": "network_port_heuristic",
+   "rule_author": "SATARK maintainers",
+   "rule_id": "FL-NATIVE-NET-001",
+   "rule_limitations": [
+    "Port and destination metadata alone do not establish command and control, process intent, or malicious payload."
+   ],
+   "rule_review_date": "2026-12-08",
+   "rule_source": "FIRSTLIGHT",
+   "rule_version": "1.1.0",
+   "severity": "medium",
+   "test_fixture_refs": [
+    "tests/test_firstlight_engine.py::test_native_outbound_abused_port"
+   ]
+  },
   "Possible data staging": {
    "attack_context": [
     {
@@ -6223,6 +6247,78 @@
     "tests/test_firstlight_rules.py"
    ]
   },
+  "Repeated failed endpoint authentications": {
+   "attack_context": [
+    {
+     "description": "Adversaries may repeatedly attempt to guess credentials. Failed authentication bursts can also arise from misconfiguration, stale clients, or legitimate recovery activity.",
+     "id": "T1110",
+     "name": "Brute Force",
+     "tactics": [
+      "credential-access"
+     ],
+     "url": "https://attack.mitre.org/techniques/T1110/"
+    }
+   ],
+   "attack_techniques": [
+    "T1110"
+   ],
+   "description": "Flags at least five failed authentication events from one source IP within five minutes on a native sensor.",
+   "false_positive_notes": [
+    "Shared NAT, scanners, misconfigured clients, and mistyped credentials can produce bursts."
+   ],
+   "limitations": [
+    "A failure burst does not prove password guessing, account compromise, or intent."
+   ],
+   "logic_type": "time_window_threshold",
+   "rule_author": "SATARK maintainers",
+   "rule_id": "FL-NATIVE-AUTH-001",
+   "rule_limitations": [
+    "A failure burst does not prove password guessing, account compromise, or intent."
+   ],
+   "rule_review_date": "2026-12-08",
+   "rule_source": "FIRSTLIGHT",
+   "rule_version": "1.1.0",
+   "severity": "high",
+   "test_fixture_refs": [
+    "tests/test_firstlight_engine.py::test_native_auth_failure_burst"
+   ]
+  },
+  "Script-capable process launched from a temporary directory": {
+   "attack_context": [
+    {
+     "description": "Adversaries may abuse command or scripting interpreters to execute commands and scripts. Process ancestry and command content require endpoint corroboration.",
+     "id": "T1059",
+     "name": "Command and Scripting Interpreter",
+     "tactics": [
+      "execution"
+     ],
+     "url": "https://attack.mitre.org/techniques/T1059/"
+    }
+   ],
+   "attack_techniques": [
+    "T1059"
+   ],
+   "description": "Flags script-capable processes whose executable path is under a temporary or shared-memory directory.",
+   "false_positive_notes": [
+    "Installers, package managers, test runners, and legitimate temporary scripts can match."
+   ],
+   "limitations": [
+    "The rule does not inspect script contents, parent process, command line, or execution intent."
+   ],
+   "logic_type": "process_path_heuristic",
+   "rule_author": "SATARK maintainers",
+   "rule_id": "FL-NATIVE-PROC-001",
+   "rule_limitations": [
+    "The rule does not inspect script contents, parent process, command line, or execution intent."
+   ],
+   "rule_review_date": "2026-12-08",
+   "rule_source": "FIRSTLIGHT",
+   "rule_version": "1.1.0",
+   "severity": "high",
+   "test_fixture_refs": [
+    "tests/test_firstlight_engine.py::test_native_temp_directory_script_process"
+   ]
+  },
   "Social-engineering indicators": {
    "attack_context": [
     {
@@ -6257,6 +6353,55 @@
    "severity": "medium",
    "test_fixture_refs": [
     "tests/test_firstlight_rules.py"
+   ]
+  },
+  "Successful authentication after a failure burst": {
+   "attack_context": [
+    {
+     "description": "Adversaries may repeatedly attempt to guess credentials. Failed authentication bursts can also arise from misconfiguration, stale clients, or legitimate recovery activity.",
+     "id": "T1110",
+     "name": "Brute Force",
+     "tactics": [
+      "credential-access"
+     ],
+     "url": "https://attack.mitre.org/techniques/T1110/"
+    },
+    {
+     "description": "Adversaries may use legitimate account credentials to gain access, maintain access, or elevate privileges. A login event alone does not establish malicious use.",
+     "id": "T1078",
+     "name": "Valid Accounts",
+     "tactics": [
+      "initial-access",
+      "defense-evasion",
+      "persistence",
+      "privilege-escalation"
+     ],
+     "url": "https://attack.mitre.org/techniques/T1078/"
+    }
+   ],
+   "attack_techniques": [
+    "T1110",
+    "T1078"
+   ],
+   "description": "Flags a successful authentication from the same source IP within thirty minutes after a five-failure burst.",
+   "false_positive_notes": [
+    "Shared NAT, scanners, password resets, and legitimate users retrying credentials can produce this sequence."
+   ],
+   "limitations": [
+    "The sequence is a triage signal and does not establish that credentials were guessed or used by an adversary."
+   ],
+   "logic_type": "sequence_correlation",
+   "rule_author": "SATARK maintainers",
+   "rule_id": "FL-NATIVE-AUTH-002",
+   "rule_limitations": [
+    "The sequence is a triage signal and does not establish that credentials were guessed or used by an adversary."
+   ],
+   "rule_review_date": "2026-12-08",
+   "rule_source": "FIRSTLIGHT",
+   "rule_version": "1.1.0",
+   "severity": "critical",
+   "test_fixture_refs": [
+    "tests/test_firstlight_engine.py::test_native_auth_success_after_failure_burst"
    ]
   },
   "Unfamiliar successful login": {
