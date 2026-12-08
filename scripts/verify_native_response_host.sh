@@ -11,7 +11,7 @@ if not address.is_global:
 PY
 if [[ "$ADDRESS" == *:* ]]; then SET_NAME=blocked_ipv6; else SET_NAME=blocked_ipv4; fi
 OUTPUT="$(nft -j list set inet satark_firstlight "$SET_NAME")"
-python3 - "$ADDRESS" "$SET_NAME" <<'PY' <<<"$OUTPUT"
+PYTHON_CODE="$(cat <<'PY'
 import json, sys
 address, set_name = sys.argv[1:]
 payload = json.load(sys.stdin)
@@ -28,3 +28,5 @@ for row in payload.get("nftables", []):
             raise SystemExit(0)
 raise SystemExit(f"NOT VERIFIED: {address} is not present with a valid temporary expiry.")
 PY
+)"
+printf '%s' "$OUTPUT" | python3 -c "$PYTHON_CODE" "$ADDRESS" "$SET_NAME"
