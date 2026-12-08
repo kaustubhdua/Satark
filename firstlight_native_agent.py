@@ -12,7 +12,7 @@ import json
 import os
 import re
 import stat
-import subprocess
+import socket
 import sys
 import secrets
 import time
@@ -216,23 +216,31 @@ def _execute_native_command(command: dict, agent_id: str) -> dict:
             return {"status": "failed", "detail": "Command expired before execution; no action was executed."}
     except (KeyError, TypeError, ValueError):
         return {"status": "failed", "detail": "Command expiry is invalid; no action was executed."}
+    command_id = command.get("command_id")
+    if not isinstance(command_id, str) or not re.fullmatch(r"[0-9a-f-]{36}", command_id, re.I):
+        return {"status": "failed", "detail": "Command ID is invalid; no action was executed."}
+    request_payload = canonical_json({
+        "action": "block_ip",
+        "address": str(address),
+        "ttl_seconds": 300,
+        "command_id": command_id,
+    }) + b"\\n"
     try:
-        completed = subprocess.run(
-            ["/usr/local/sbin/satark-firstlight-response",
-             "block-ip", "--address", str(address)],
-            capture_output=True, text=True, timeout=30, check=False,
-        )
-    except (OSError, subprocess.SubprocessError) as exc:
-        return {"status": "unknown", "detail": f"Fixed response helper could not be confirmed ({type(exc).__name__})."}
-    if completed.returncode != 0:
-        return {"status": "unknown", "detail": "Response helper failed or timed out; inspect endpoint firewall state before retrying."}
-    try:
-        result = json.loads(completed.stdout)
-    except json.JSONDecodeError:
-        return {"status": "unknown", "detail": "Response helper returned invalid output; inspect endpoint firewall state."}
-    if not isinstance(result, dict) or result.get("status") != "applied" or result.get("address") != str(address):
-        return {"status": "unknown", "detail": "Response helper result did not match the approved target."}
-    return {"status": "applied", "detail": f"Temporary nftables block applied to {address} for {result.get('ttl_seconds')} seconds."}
+        with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as client:
+            client.settimeout(15)
+            client.connect("/run/satark-firstlight-response/control.sock")
+            client.sendall(request_payload)
+            raw = client.recv(16 * 1024 + 1)
+            if len(raw) > 16 * 1024 or not raw.endswith(b"\\n"):
+                raise ValueError("privileged response helper returned an oversized or incomplete result")
+        result = json.loads(raw[:-1].decode("utf-8"))
+    except (OSError, ValueError, UnicodeDecodeError, json.JSONDecodeError) as exc:
+        return {"status": "unknown", "detail": f"Privileged response IPC could not be confirmed ({type(exc).__name__}); inspect firewall state before retrying."}
+    if (not isinstance(result, dict) or result.get("status") != "applied"
+            or result.get("address") != str(address) or result.get("command_id") != command_id
+            or result.get("ttl_seconds") != 300):
+        return {"status": "unknown", "detail": "Privileged response result did not match the approved target; inspect firewall state."}
+    return {"status": "applied", "detail": f"Temporary nftables block independently verified for {address} (300 seconds)."}
 
 
 def respond_once(url: str, agent_id: str, key: bytes, receipt_file: Path) -> dict:
