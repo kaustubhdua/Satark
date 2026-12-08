@@ -284,11 +284,38 @@ def scan_files(paths: list[Path], max_files: int = MAX_FILES) -> dict[str, dict[
     manifest["_scan_complete"] = {"complete": complete}
     return manifest
 
+def advance_file_observation(previous: dict[str, Any], current: dict[str, Any]) -> tuple[str, int]:
+    """Persist an observation epoch and monotonic generation with the FIM manifest.
+
+    The epoch changes if the local state file is lost or replaced. A generation
+    identifies one collection cycle and remains stable if journal append succeeds
+    but the state write must be retried.
+    """
+    epoch = previous.get("_observation_epoch")
+    if not isinstance(epoch, str) or not re.fullmatch(r"[0-9a-f]{32}", epoch):
+        epoch = secrets.token_hex(16)
+    generation = previous.get("_observation_generation", 0)
+    if isinstance(generation, bool) or not isinstance(generation, int) or generation < 0:
+        raise ValueError("file-integrity observation generation is invalid")
+    generation += 1
+    current["_observation_epoch"] = epoch
+    current["_observation_generation"] = generation
+    return epoch, generation
+
+
 def integrity_events(previous: dict[str, Any], current: dict[str, Any], observed_at: int | None = None) -> list[dict[str, Any]]:
     previous_complete = isinstance(previous.get("_scan_complete"), dict) and previous["_scan_complete"].get("complete") is True
     current_complete = isinstance(current.get("_scan_complete"), dict) and current["_scan_complete"].get("complete") is True
-    previous_records = {key: value for key, value in previous.items() if key != "_scan_complete"}
-    current_records = {key: value for key, value in current.items() if key != "_scan_complete"}
+    metadata = {"_scan_complete", "_observation_epoch", "_observation_generation"}
+    previous_records = {key: value for key, value in previous.items() if key not in metadata}
+    current_records = {key: value for key, value in current.items() if key not in metadata}
+    epoch = current.get("_observation_epoch")
+    generation = current.get("_observation_generation")
+    if not isinstance(epoch, str) or not re.fullmatch(r"[0-9a-f]{32}", epoch):
+        raise ValueError("file-integrity observation epoch is missing or invalid")
+    if isinstance(generation, bool) or not isinstance(generation, int) or generation < 1:
+        raise ValueError("file-integrity observation generation is missing or invalid")
+    observation_cursor = f"fim:{epoch}:{generation}"
     events = []
     for path in sorted(current_records):
         old, new = previous_records.get(path), current_records[path]
@@ -299,7 +326,7 @@ def integrity_events(previous: dict[str, Any], current: dict[str, Any], observed
         else:
             continue
         raw = json.dumps({"path": path, "old": old, "new": new}, sort_keys=True, separators=(",", ":")).encode()
-        record = event_record("file_integrity:" + path, event_type, raw, observed_at)
+        record = event_record("file_integrity:" + path, event_type, raw, observed_at, cursor=observation_cursor)
         record["severity"] = "medium" if event_type == "file_modified" else "low"
         record["path"] = path
         record["previous_sha256"] = old.get("sha256") if old else None
@@ -308,7 +335,7 @@ def integrity_events(previous: dict[str, Any], current: dict[str, Any], observed
     if previous_complete and current_complete:
         for path in sorted(set(previous_records) - set(current_records)):
             raw = json.dumps({"path": path, "old": previous_records[path], "new": None}, sort_keys=True).encode()
-            record = event_record("file_integrity:" + path, "file_missing", raw, observed_at)
+            record = event_record("file_integrity:" + path, "file_missing", raw, observed_at, cursor=observation_cursor)
             record["severity"] = "medium"
             record["path"] = path
             record["previous_sha256"] = previous_records[path].get("sha256")
@@ -742,6 +769,7 @@ def main(argv: list[str] | None = None) -> int:
         elif args.command == "file-scan":
             previous = load_json(args.state)
             current = scan_files(args.paths)
+            advance_file_observation(previous, current)
             events = integrity_events(previous, current)
             count = append_hash_chain(args.journal, events)
             args.state.parent.mkdir(parents=True, exist_ok=True)
@@ -759,6 +787,7 @@ def main(argv: list[str] | None = None) -> int:
             auth_events, auth_cursor = parse_auth_log_incremental(args.auth_log, args.auth_state)
             previous_files = load_json(args.file_state)
             current_files = scan_files(args.paths)
+            advance_file_observation(previous_files, current_files)
             file_changes = integrity_events(previous_files, current_files)
             previous_processes = load_json(args.process_state)
             current_processes = scan_processes()
