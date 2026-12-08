@@ -3,7 +3,7 @@
 SATARK is organized into two distinct product offerings under one security platform:
 
 1. **SATARK File Guard** — Offline-first Android and browser-local file, URL, QR, PDF, image, and media inspection. No server upload is required for local checks.
-2. **FIRSTLIGHT** — Self-hosted multi-tenant security investigation workspace backed by FastAPI, PostgreSQL with Row-Level Security (`satark_runtime`, `satark_worker`, `satark_ingest`, `satark_backup`, `satark_rls_definer`), durable workers, S3/filesystem evidence storage, Wazuh ingestion, and guarded response approvals.
+2. **FIRSTLIGHT** — Self-hosted multi-tenant security investigation workspace backed by FastAPI, PostgreSQL with Row-Level Security (`satark_runtime`, `satark_worker`, `satark_backup`, `satark_rls_definer`), durable workers, S3/filesystem evidence storage, first-party native Linux sensor ingestion, and guarded response approvals.
 
 ## Product & Architecture
 - [Architecture](ARCHITECTURE.md) — System boundaries, trust zones, and data flows.
@@ -24,7 +24,7 @@ SATARK is organized into two distinct product offerings under one security platf
 - [Self-Hosted Backend](SELF_HOSTED_BACKEND.md) — FastAPI, PostgreSQL roles, and worker setup.
 - [Hosted & Production Deployment](PRODUCTION_DEPLOYMENT.md) — Docker Compose, TLS, and environment configuration.
 - [Local-Only Deployment](LOCAL_ONLY_DEPLOYMENT.md) — Running the web workspace in browser-only mode.
-- [Wazuh Integration](FIRSTLIGHT_WAZUH_INTEGRATION.md) — Alert ingestion, checkpoints, and guarded response.
+- [Native endpoint sensor](NATIVE_ENDPOINT_SENSOR.md) — First-party Linux telemetry, enrollment, privilege-separated response.
 - [Backup & Restore](PRODUCTION_BACKUPS.md) — Encrypted/verified PostgreSQL + evidence backup and recovery.
 
 ## Models, Security, & Release

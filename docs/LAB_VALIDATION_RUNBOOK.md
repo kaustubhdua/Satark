@@ -43,7 +43,7 @@ Follow [FIRSTLIGHT_RESPONSE_EXECUTOR.md](FIRSTLIGHT_RESPONSE_EXECUTOR.md) and [F
 - Install the endpoint TTL watchdog on the disposable agent.
 - Use a dedicated, controlled test-client source IP and prove it is safe to block for the short TTL. Do not block a public resolver, shared NAT, admin or production IP.
 - Use four distinct identities for requester, approver, executor and verifier.
-- Verify actual firewall state, client connectivity, automatic TTL reversal, manual reversal, watchdog restart recovery and Wazuh logs.
+- Verify actual firewall state, client connectivity, automatic TTL reversal, manual reversal, helper socket restart recovery and journal logs.
 - Record provider references and the durable ledger. API submission is not endpoint verification.
 - Keep live response disabled unless an independent lab reviewer signs the TTL/reversal evidence.
 

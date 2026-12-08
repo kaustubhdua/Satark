@@ -1,3 +1,5 @@
+> **Historical record (pre-native architecture).** This sign-off describes an earlier Wazuh-based design that is no longer part of the runtime. See RELEASE_ACCEPTANCE_MATRIX.md for the current gates.
+
 # SATARK / FIRSTLIGHT deployment sign-off
 
 Last reviewed: 2026-10-20 UTC

@@ -25,7 +25,7 @@ Review these boundaries separately:
 3. Authentication, tenant membership, role authorization and session lifecycle.
 4. PostgreSQL runtime role, migrations and backup role.
 5. Evidence metadata database, private object storage and presigned transfer.
-6. Wazuh Manager API, Indexer, worker, response executor, watchdog and human approval identities.
+6. Native sensor agent, privileged response helper socket, response executor and human approval identities.
 7. Android SAF/content URIs, temporary files, WorkManager, local database and bundled intelligence.
 
 ## Mandatory review areas
@@ -49,8 +49,8 @@ Review these boundaries separately:
 - Verify no network traffic during offline scan and no original bytes or extracted content in reports/logs.
 - Verify supported ABI/API levels and dependency provenance.
 
-### FIRSTLIGHT/Wazuh response
-- Verify Wazuh API TLS, least privilege, manager version pin, exact agent allowlist and protected-network denylist.
+### FIRSTLIGHT native response
+- Verify the agent holds no capabilities, the helper socket is sensor-user-only, the helper validates strict schema, protected networks and existing nftables state, and verification reads the firewall back.
 - Test request binding, requester/approver/executor/verifier separation, expiry, replay, concurrency, unknown outcome, manual reconciliation and endpoint TTL reversal.
 - Confirm API submission is not reported as verified containment.
 - Verify response is disabled by default and remains disabled in production absent independent lab approval.

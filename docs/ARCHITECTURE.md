@@ -1,10 +1,10 @@
-# SATARK architecture and threat model
+# SATARK architecture
 
 ## Product boundary
 
 SATARK File Guard is the primary product: a native Android application with a Python inspection engine embedded through Chaquopy. Its security-critical workflow is local and offline. The Android app does not require Supabase, a hosted backend, a cloud AI provider, a threat-intelligence API, an API key, or an Internet permission.
 
-The older Next.js, Streamlit, FIRSTLIGHT and self-hosted case-management components remain optional legacy/supporting tools in this repository. They are not required to install, scan files, store scan history, import historical intelligence or run scheduled folder scans on Android.
+The Next.js web app, Streamlit UI and the FIRSTLIGHT backend are a separate second product (see *FIRSTLIGHT* below); they are not required by the Android app. They are not required to install, scan files, store scan history, import historical intelligence or run scheduled folder scans on Android.
 
 ## Android components
 
@@ -66,6 +66,42 @@ EMBER2024 is a research feature dataset with SHA-256 labels and metadata for Win
 The repository includes an original local starter rule pack for PowerShell download/execute combinations, PDF active-content markers, OLE macro automation, JavaScript obfuscation clusters and standalone DEX dynamic-loading patterns. These are review heuristics, not definitive malware signatures. Their false-positive notes and synthetic regression corpus are documented in [LOCAL_YARA_RULES.md](LOCAL_YARA_RULES.md).
 
 The desktop Python workflow can use optional `yara-python`. The Android APK does not currently bundle the native YARA engine; mobile detection uses SHA-256, fixed format signatures, conservative built-in byte-pattern heuristics, extension checks and filename heuristics. Do not claim mobile YARA support until a native Android ABI build and physical-device tests pass.
+
+## FIRSTLIGHT (hosted investigation platform)
+
+FIRSTLIGHT is first-party: SATARK's own Linux sensor, signed ingestion API, investigation engine and guarded response. No third-party EDR/SIEM is a runtime dependency (`scripts/check_no_wazuh_runtime.py` enforces this in CI). Its acceptance is independent of File Guard. Threats and mitigations are in [THREAT_MODEL.md](THREAT_MODEL.md); gates are in [RELEASE_ACCEPTANCE_MATRIX.md](RELEASE_ACCEPTANCE_MATRIX.md); sensor details are in [NATIVE_ENDPOINT_SENSOR.md](NATIVE_ENDPOINT_SENSOR.md).
+
+### Components
+
+| Component | Responsibility |
+|---|---|
+| `web/` (Next.js) | UI. Browser-only mode runs the deterministic engine locally through a fetch shim; hosted mode proxies to the API. |
+| `satark_backend.py`, `firstlight_*_api.py` (FastAPI) | Auth, MFA, tenants, cases, evidence, sensor enrollment/ingestion, response approvals. |
+| PostgreSQL 16 | System of record. Forced row-level security for tenant tables; separate `satark_runtime`, `satark_worker` and `satark_backup` roles; a NOLOGIN `satark_rls_definer` owns the membership helper. SQLite is for local/test use only. |
+| Evidence store | Private filesystem volume or S3-compatible bucket; objects are content-hashed and immutable. |
+| `firstlight_investigation_worker.py` | Leases queued investigation jobs from PostgreSQL. |
+| Native sensor (`satark_native_sensor.py`, `firstlight_native_agent.py`) | Collects auth-log, process, socket and file-integrity observations into a local hash-chained journal and uploads signed batches. |
+| Response helper (`scripts/satark_firstlight_response.py`) | Root, socket-activated, `CAP_NET_ADMIN` only; applies and verifies one fixed nftables action. |
+
+### Telemetry data flow
+
+1. The sensor appends observations to the local journal (bounded, anchored compaction).
+2. The agent signs a batch (HMAC-SHA256, timestamp, nonce) and POSTs over HTTPS without following redirects.
+3. The API resolves the sensor to its server-side tenant, case and actor, rechecks membership, records the nonce, and for each event writes an evidence object and, in one transaction, an evidence row plus a `firstlight_native_events` registry row. The unique `(sensor_id, event_id)` constraint decides duplicates.
+4. The journal checkpoint advances only after the API acknowledges the batch.
+5. The worker and engine evaluate persisted evidence; findings reference evidence IDs. A finding is a lead, not a verdict.
+
+### Response data flow
+
+Operator request, then a different approver, then a different executor; the API queues a signed, expiring, sensor-bound command. The unprivileged agent polls, validates and records a receipt before acting, then asks the helper over a uid-checked Unix socket to apply the block and reads it back. An unknown outcome is never retried automatically. A separate human records independent verification. The response ledger is a local SQLite file, so the supported topology is a single API host with a persistent volume, not an HA cluster.
+
+### Trust boundaries
+
+Browser to API (session auth, CSRF origin check); API to PostgreSQL (non-superuser role, RLS); API to evidence store; endpoint to API (per-sensor HMAC, not proof the endpoint is uncompromised); agent to helper (private socket, SO_PEERCRED, fixed schema); helper to kernel firewall.
+
+### Deployment topology
+
+Single API host (or several API/worker hosts sharing PostgreSQL and the evidence store) behind a TLS reverse proxy; PostgreSQL with a separate backup role and an off-host encrypted backup repository; one stable `FIRSTLIGHT_SENSOR_ENCRYPTION_KEY` shared by all API instances. The response ledger forces a single API host while response is enabled.
 
 ## Supabase-free supporting web backend
 

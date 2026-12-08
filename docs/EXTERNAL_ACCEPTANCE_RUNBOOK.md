@@ -79,7 +79,7 @@ Use [PRODUCTION_DEPLOYMENT.md](PRODUCTION_DEPLOYMENT.md) and [PRODUCTION_BACKUPS
 
 1. Select a host, domain, region, data residency, retention policy, budget and responsible operator. Confirm costs before provisioning.
 2. Deploy the exact candidate SHA on an owner-controlled Linux host. Configure TLS, SMTP, PostgreSQL, private evidence storage, persistent response ledger, workers and redacted observability.
-3. Use separate runtime and backup database roles. Restrict network access; never expose PostgreSQL or Wazuh Manager API publicly.
+3. Use separate runtime and backup database roles. Restrict network access; never expose PostgreSQL or the response helper socket publicly.
 4. Provision an independent S3-compatible backup destination. Generate a Restic password and store it separately in an approved password manager/offline recovery vault. Never commit credentials.
 5. Initialize Restic, start the backup scheduler, and verify a real encrypted snapshot in the remote repository.
 6. On a separate recovery host, restore to an empty isolated database and evidence directory. Verify PostgreSQL rows/migrations, all evidence hashes, response ledger integrity/audit chain, tenant boundaries and authenticated application readback.

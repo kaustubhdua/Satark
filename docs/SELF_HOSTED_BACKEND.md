@@ -51,7 +51,7 @@ Use separate IAM identities/policies where possible:
 
 Compose reads the optional per-service credential files only when present; otherwise the AWS SDK can use the host/container workload identity. Never use one broad administrator credential for every service. POSIX storage is written with 0700 directories and 0600 files. On Windows, writes apply and verify a protected ACL for the service SID, SYSTEM, and Administrators; storage fails closed if `icacls` cannot establish that ACL or a broader principal remains. Set `SATARK_EVIDENCE_WINDOWS_SID` to the common service SID when the API and worker need to run under a dedicated Windows service identity. Use a managed secret store for database credentials. Configure TLS to PostgreSQL, least-privilege database roles, backups, restore drills, retention/deletion, and monitoring.
 
-SQLite is intended for local development and single-host use, not horizontally scaled production. PostgreSQL is required for multiple API/worker instances because queue claims, Wazuh checkpoint writes and tenant audit appends use transactional row/advisory locks. `/api/health/storage` fails closed unless the expected Alembic revision, forced tenant RLS policies, role attributes, role memberships and exact worker grants are safe.
+SQLite is intended for local development and single-host use, not horizontally scaled production. PostgreSQL is required for multiple API/worker instances because queue claims, ingestion checkpoint writes and tenant audit appends use transactional row/advisory locks. `/api/health/storage` fails closed unless the expected Alembic revision, forced tenant RLS policies, role attributes, role memberships and exact worker grants are safe.
 
 ## Authentication and authorization
 

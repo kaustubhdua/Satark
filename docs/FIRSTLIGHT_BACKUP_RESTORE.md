@@ -4,8 +4,8 @@ This runbook covers the self-hosted SATARK/FIRSTLIGHT persistence planes. It is 
 
 ## Persistence planes
 
-1. **SATARK database:** users, sessions, workspaces, memberships, cases, notes, evidence metadata, findings, reports, audit events, approvals, Wazuh checkpoints and durable investigation jobs. Configured with `SATARK_DATABASE_URL` (PostgreSQL recommended for production; SQLite for local development).
-2. **Evidence objects:** private original uploads and Wazuh source snapshots under `SATARK_EVIDENCE_DIR`.
+1. **SATARK database:** users, sessions, workspaces, memberships, cases, notes, evidence metadata, findings, reports, audit events, approvals, ingestion checkpoints, the native event registry and durable investigation jobs. Configured with `SATARK_DATABASE_URL` (PostgreSQL recommended for production; SQLite for local development).
+2. **Evidence objects:** private original uploads and native sensor event snapshots under `SATARK_EVIDENCE_DIR`.
 3. **Live-response ledger:** append-only response approvals and action audit chain in `FIRSTLIGHT_RESPONSE_DB`.
 4. **Optional model assets:** local Ollama model store, if the operator uses model-assisted advisory analysis. This is not required for deterministic operation.
 

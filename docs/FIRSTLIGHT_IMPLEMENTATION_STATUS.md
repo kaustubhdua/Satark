@@ -8,7 +8,7 @@
 - First-party Linux sensor protocol with per-sensor HMAC authentication, timestamp validation, persistent nonce replay protection and bounded event batches.
 - Database-backed sensor enrollment, one-time key delivery, encrypted secret storage, key rotation and revocation.
 - Linux authentication-log cursor, bounded process snapshots, outbound TCP/UDP socket metadata and selected-path file-integrity snapshots.
-- Local hash-chained event journal, durable upload checkpoint and scheduled systemd collection/upload units.
+- Local hash-chained event journal (64 MiB cap, anchored compaction), durable upload checkpoint, stable event IDs and DB-enforced idempotency, and scheduled systemd collection/upload units.
 - Deterministic native-event triage and evidence-linked findings.
 - Guarded native response queue with separate requester/approver/executor roles, signed at-most-once delivery and endpoint receipts.
 - One fixed response action: a five-minute nftables block for a globally routable address, disabled by default and protected by explicit network exclusions.
