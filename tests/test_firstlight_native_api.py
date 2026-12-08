@@ -8,7 +8,7 @@ from cryptography.fernet import Fernet
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from firstlight_native_api import _sensor_cipher, router
+from firstlight_native_api import _sensor_cipher, _set_one_time_secret_headers, router
 from satark_backend import db_session
 
 
@@ -49,6 +49,32 @@ def test_sensor_cipher_requires_a_stable_encryption_key(monkeypatch):
         assert False, "missing encryption key must fail closed"
     except Exception as exc:
         assert "not configured" in str(exc).lower()
+
+
+def test_sensor_cipher_keyring_decrypts_previous_key_and_encrypts_with_active_key(monkeypatch):
+    active = Fernet.generate_key()
+    previous = Fernet.generate_key()
+    old_token = Fernet(previous).encrypt(b"sensor-secret")
+    monkeypatch.setenv(
+        "FIRSTLIGHT_SENSOR_ENCRYPTION_KEYS",
+        f"{active.decode()},{previous.decode()}",
+    )
+    monkeypatch.delenv("FIRSTLIGHT_SENSOR_ENCRYPTION_KEY", raising=False)
+    cipher = _sensor_cipher()
+    assert cipher.decrypt(old_token) == b"sensor-secret"
+    rotated = cipher.encrypt(b"new-sensor-secret")
+    assert Fernet(active).decrypt(rotated) == b"new-sensor-secret"
+
+
+def test_one_time_secret_response_headers_are_never_cacheable():
+    from fastapi import Response
+
+    response = Response()
+    _set_one_time_secret_headers(response)
+    assert "no-store" in response.headers["cache-control"]
+    assert "no-cache" in response.headers["cache-control"]
+    assert response.headers["pragma"] == "no-cache"
+    assert response.headers["expires"] == "0"
 
 
 def test_sensor_cipher_rejects_invalid_fernet_key(monkeypatch):
