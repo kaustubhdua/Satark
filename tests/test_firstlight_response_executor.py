@@ -128,7 +128,7 @@ class ResponseLedgerTests(unittest.TestCase):
         with self.assertRaisesRegex(ResponseExecutionError, "idempotency"):
             self.ledger.create_approval(tenant_id="tenant-a", case_id="case-a", requested_by="analyst-a",
                 action="native.block_ip", target=self.SENSOR_ID, reason="reason", payload={"sensor_id": self.SENSOR_ID, "ip_address": "8.8.8.8"},
-                idempotency_key="test-idempotency-key-006")
+                idempotency_key="test-idempotency-key-001")
 
     def test_expired_approval_cannot_execute(self):
         self.approve()
