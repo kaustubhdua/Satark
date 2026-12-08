@@ -20,7 +20,7 @@ from typing import Any
 from fastapi import APIRouter, Depends, Header, HTTPException, Request, Query
 from fastapi.responses import Response
 from pydantic import BaseModel, Field
-from cryptography.fernet import Fernet
+from cryptography.fernet import Fernet, MultiFernet
 from sqlalchemy import delete, or_, select, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -89,14 +89,33 @@ class SensorEnrollmentInput(BaseModel):
     name: str = Field(min_length=2, max_length=120)
 
 
-def _sensor_cipher() -> Fernet:
-    key = os.getenv("FIRSTLIGHT_SENSOR_ENCRYPTION_KEY", "")
-    if not key:
+def _sensor_cipher() -> MultiFernet:
+    """Encrypt with the first configured key; decrypt with current and retained keys.
+
+    Set FIRSTLIGHT_SENSOR_ENCRYPTION_KEYS to a comma-separated keyring with the
+    active key first and previous keys after it. Keep previous keys until all
+    stored sensor credentials have been re-encrypted. The legacy singular
+    variable remains supported for single-key deployments.
+    """
+    configured = os.getenv("FIRSTLIGHT_SENSOR_ENCRYPTION_KEYS", "").strip()
+    if configured:
+        raw_keys = [item.strip() for item in configured.split(",") if item.strip()]
+    else:
+        legacy = os.getenv("FIRSTLIGHT_SENSOR_ENCRYPTION_KEY", "").strip()
+        raw_keys = [legacy] if legacy else []
+    if not raw_keys:
         raise HTTPException(503, "FIRSTLIGHT sensor key encryption is not configured.")
     try:
-        return Fernet(key.encode("ascii"))
+        return MultiFernet([Fernet(key.encode("ascii")) for key in raw_keys])
     except (ValueError, UnicodeEncodeError):
         raise HTTPException(503, "FIRSTLIGHT sensor key encryption configuration is invalid.") from None
+
+
+def _set_one_time_secret_headers(response: Response) -> None:
+    response.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, private"
+    response.headers["Pragma"] = "no-cache"
+    response.headers["Expires"] = "0"
+    response.headers["Vary"] = "Cookie, Authorization"
 
 
 def _sensor_json(row: NativeSensor) -> dict[str, Any]:
@@ -125,9 +144,11 @@ def list_sensor_enrollments(
 @router.post("/enrollments", status_code=201)
 def enroll_native_sensor(
     body: SensorEnrollmentInput,
+    response: Response,
     user: User = Depends(current_user),
     db: Session = Depends(db_session),
 ):
+    _set_one_time_secret_headers(response)
     require_membership(db, user, body.tenant_id, {"owner", "analyst"})
     case = db.scalar(select(Case).where(Case.id == body.case_id, Case.tenant_id == body.tenant_id))
     if not case:
@@ -154,9 +175,11 @@ def enroll_native_sensor(
 @router.post("/enrollments/{sensor_id}/rotate")
 def rotate_native_sensor_key(
     sensor_id: str,
+    response: Response,
     user: User = Depends(current_user),
     db: Session = Depends(db_session),
 ):
+    _set_one_time_secret_headers(response)
     row = db.get(NativeSensor, sensor_id)
     if not row:
         raise HTTPException(404, "Sensor not found.")
