@@ -3,7 +3,7 @@
 
 Historical migration notes may explain the removal, but application code,
 configuration, dependencies, containers and workflow definitions must remain
-provider-independent. Wazuh is the supported endpoint integration.
+provider-independent. FIRSTLIGHT endpoint telemetry and response are first-party.
 """
 from __future__ import annotations
 

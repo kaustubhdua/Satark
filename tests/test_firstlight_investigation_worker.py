@@ -163,24 +163,24 @@ def test_worker_keeps_deterministic_result_when_local_agents_fail(database, monk
     db.close()
 
 
-def test_worker_uses_normalized_wazuh_metadata_to_create_evidence_linked_findings(database):
+def test_worker_uses_normalized_sensor_metadata_to_create_evidence_linked_findings(database):
     tenant_id, case_id, user_id, job_id = seed_job()
     root = Path(os.environ["SATARK_EVIDENCE_DIR"])
-    object_dir = root / tenant_id / case_id / "wazuh"
+    object_dir = root / tenant_id / case_id / "sensor"
     object_dir.mkdir(parents=True, exist_ok=True)
-    raw = b'{"@timestamp":"2026-11-09T10:00:00Z","rule":{"id":"5710","level":8}}'
+    raw = b'{"observed":"2026-11-09T10:00:00Z","process":"powershell.exe","parent":"outlook.exe"}'
     evidence_id = "44444444-4444-4444-8444-444444444444"
-    object_path = object_dir / "wazuh-source.json"
+    object_path = object_dir / "sensor-source.json"
     object_path.write_bytes(raw)
     db = backend.SessionLocal()
     db.add(backend.Evidence(
         id=evidence_id, tenant_id=tenant_id, case_id=case_id, object_key=str(object_path),
-        source_label="Wazuh", event_kind="security_alert",
-        observed_at=backend.utcnow(), summary="Wazuh authentication alert",
+        source_label="Native Sensor", event_kind="process",
+        observed_at=backend.utcnow(), summary="Script interpreter launched by mail client",
         source_sha256=hashlib.sha256(raw).hexdigest(), size_bytes=len(raw),
-        content_type="application/json", original_filename="wazuh-source.json",
-        metadata_json={"provider": "wazuh-indexer", "rule_level": 8,
-                       "rule_groups": ["authentication_failed"], "agent_id": "004"},
+        content_type="application/json", original_filename="sensor-source.json",
+        metadata_json={"provider": "firstlight-native-sensor", "rule": "unusual_parent_child",
+                       "process": "powershell.exe", "parent": "outlook.exe", "host": "LAB-01"},
         created_by=user_id,
     ))
     db.commit()
@@ -194,7 +194,7 @@ def test_worker_uses_normalized_wazuh_metadata_to_create_evidence_linked_finding
     )).all()
     assert job.result["investigation"]["findings"]
     assert any(evidence_id in row.evidence_refs for row in findings)
-    assert any("Wazuh" in row.title for row in findings)
+    assert any("process ancestry" in row.title for row in findings)
     db.close()
 
 

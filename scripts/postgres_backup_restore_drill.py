@@ -76,7 +76,7 @@ def main() -> int:
     case_id = "case-restore-drill"
     object_relative = Path(tenant_id) / case_id / "source-alert.json"
     marker = uuid.uuid4().hex
-    object_payload = ('{"source":"wazuh-lab-drill","marker":"' + marker + '"}\\n').encode()
+    object_payload = ('{"source":"restore-drill","marker":"' + marker + '"}\\n').encode()
     expected_object_hash = hashlib.sha256(object_payload).hexdigest()
 
     try:

@@ -82,7 +82,7 @@ export default function Home() {
           <div className="sentinel-hero-copy">
             <a className="shiny-pill sentinel-kicker" href="/firstlight"><b>FIRSTLIGHT</b><span className="shiny-text">Evidence-led incident workspace</span><ChevronRight size={14} aria-hidden="true" /></a>
             <h1 id="hero-title">Pause the panic.<span className="dawn-text">Find the signal.</span></h1>
-            <p className="sentinel-lede">Investigate suspicious messages, links and files with explainable checks. When an incident goes deeper, FIRSTLIGHT helps reconstruct the timeline, verify evidence and coordinate a human-approved response. Wazuh is the open-source endpoint response path; live actions stay disabled until an authorized lab is configured.</p>
+            <p className="sentinel-lede">Investigate suspicious messages, links and files with explainable checks. When an incident goes deeper, FIRSTLIGHT helps reconstruct the timeline, verify evidence and coordinate a human-approved response. Endpoint telemetry comes from SATARK's own Linux sensor; live response is off by default.</p>
             <div className="sentinel-hero-actions">
               <a className="sentinel-primary" href="/investigate"><ScanSearch size={16} aria-hidden="true" /> Start an investigation</a>
               <a className="sentinel-secondary" href="/firstlight">Open FIRSTLIGHT</a>
@@ -91,7 +91,7 @@ export default function Home() {
               <span><LockKeyhole size={14} aria-hidden="true" /> Links are never opened for you</span>
               <span><UserCheck size={14} aria-hidden="true" /> Human control over response decisions</span>
             </div>
-            <p className="field-note sentinel-privacy-note">Local deterministic checks by default. No third-party AI key is required. SATARK File Guard works offline; FIRSTLIGHT investigations and endpoint response run on your self-hosted Wazuh stack.</p>
+            <p className="field-note sentinel-privacy-note">Local deterministic checks by default. No third-party AI key is required. SATARK File Guard works offline; FIRSTLIGHT investigations and endpoint response run on your self-hosted SATARK backend with the native Linux sensor.</p>
           </div>
           <IntegrityLedger />
         </section>

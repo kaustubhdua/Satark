@@ -54,11 +54,6 @@ def build_cases():
         env("E11", "process", "EDR", "Rule hit", "2025-03-01T09:22:00Z", {"rule": "unusual_parent_child"}),
         env("E12", "network", "Proxy", "Request logged", "2025-03-01T09:31:00Z", {"disposition": "suspicious"}),
     ]
-    wazuh = []
-    for index, level in enumerate([6, 7, 9, 10, 11, 12, 16, 17, "12", " 8 ", "x", True, 8.5, None, 0]):
-        wazuh.append(env(f"W{index}", "log", "Wazuh", f"Alert {index}", "2025-04-01T00:00:00Z",
-                         {"provider": "wazuh-indexer", "rule_level": level, "rule_groups": ["authentication_failed", 5, "MFA"]}))
-    wazuh.append(env("W-other", "log", "Wazuh", "Other provider", "2025-04-01T00:00:00Z", {"provider": "elastic", "rule_level": 14}))
     timestamps = [
         env("T1", "authentication", "IdP", "Successful login unfamiliar", "2025-05-01T10:00:00", {"account": "bo", "result": "Success"}),
         env("T2", "session", "IdP", "Session", "2025-05-01T12:30:00+02:00", {"account": "bo"}),
@@ -86,7 +81,6 @@ def build_cases():
     swapped["evidence_id"] = "S-other"
     cases = {
         "account-takeover-chain": chain,
-        "wazuh-levels": wazuh,
         "timestamps-and-correlation": timestamps,
         "unicode-and-key-ordering": unicode_case,
         "no-rule-matched": [env("N1", "note", "Analyst", "Routine maintenance window", "2025-09-01T00:00:00Z")],

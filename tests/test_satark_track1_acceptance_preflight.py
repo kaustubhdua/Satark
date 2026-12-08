@@ -30,24 +30,6 @@ class AcceptancePreflightTests(unittest.TestCase):
         env["SATARK_TEST_TENANT_B_ID"] = env["SATARK_TEST_TENANT_A_ID"]
         self.assertTrue(any("must be distinct" in e for e in validate("tenant", env)))
 
-    def test_wazuh_write_confirmation_and_target_binding_are_mandatory(self):
-        env = {
-            "FIRSTLIGHT_WAZUH_INDEXER_URL": "https://wazuh.example.test",
-            "FIRSTLIGHT_WAZUH_INDEXER_USERNAME": "readonly",
-            "FIRSTLIGHT_WAZUH_INDEXER_PASSWORD": "not-logged",
-            "FIRSTLIGHT_WAZUH_ALLOWED_AGENT_IDS": "004,005",
-            "FIRSTLIGHT_WAZUH_INITIAL_SINCE": "2026-10-20T07:00:00Z",
-            "FIRSTLIGHT_WAZUH_TENANT_ID": "tenant-a",
-            "FIRSTLIGHT_WAZUH_CASE_ID": "case-a",
-            "FIRSTLIGHT_WAZUH_ACCEPTANCE_CONFIRM_TENANT_ID": "tenant-b",
-            "FIRSTLIGHT_WAZUH_ACCEPTANCE_CONFIRM_CASE_ID": "case-a",
-            "FIRSTLIGHT_WAZUH_ACCEPTANCE_ALLOW_WRITES": "I_AUTHORIZE_WRITES_TO_THIS_TEST_CASE",
-        }
-        errors = validate("wazuh", env)
-        self.assertTrue(any("must exactly match" in e for e in errors))
-        env["FIRSTLIGHT_WAZUH_ACCEPTANCE_CONFIRM_TENANT_ID"] = "tenant-a"
-        self.assertEqual(validate("wazuh", env), [])
-
     def test_response_preflight_does_not_enable_live_response(self):
         env = {
             "FIRSTLIGHT_RESPONSE_ACCEPTANCE_ENABLED": "true",

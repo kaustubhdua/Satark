@@ -17,7 +17,7 @@ class FirstlightCorrelationTests(unittest.TestCase):
         e2 = seal_evidence({
             "event_id": "EV-2",
             "timestamp": "2026-12-06T10:05:00Z",
-            "source": "wazuh",
+            "source": "native-sensor",
             "kind": "connection",
             "summary": "Outbound connection to 203.0.113.42",
             "details": {"domain": "login-verify.example.test", "agent_id": "001"},
