@@ -58,7 +58,7 @@ def available_response_actions() -> list[str]:
         keyring = os.getenv("FIRSTLIGHT_SENSOR_ENCRYPTION_KEYS", "").strip()
         active_key = keyring.split(",", 1)[0].strip() if keyring else os.getenv("FIRSTLIGHT_SENSOR_ENCRYPTION_KEY", "").strip()
         Fernet(active_key.encode("ascii"))
-    except NativeResponseError:
+    except (NativeResponseError, ValueError, UnicodeEncodeError):
         return []
     return ["native.block_ip"]
 
