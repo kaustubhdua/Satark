@@ -32,7 +32,7 @@ install -o root -g root -m 0755 "$SOURCE_DIR/scripts/satark_firstlight_response.
 rm -f /etc/sudoers.d/satark-firstlight-response
 python3 -m venv /opt/satark-firstlight/venv
 
-for unit in satark-firstlight-collect.service satark-firstlight-collect.timer satark-firstlight-upload.service satark-firstlight-upload.timer satark-firstlight-response.service satark-firstlight-response.timer; do
+for unit in satark-firstlight-collect.service satark-firstlight-collect.timer satark-firstlight-upload.service satark-firstlight-upload.timer satark-firstlight-response.service satark-firstlight-response.timer satark-firstlight-response-helper.socket satark-firstlight-response-helper@.service; do
   install -o root -g root -m 0644 "$SOURCE_DIR/deploy/firstlight/$unit" "/etc/systemd/system/$unit"
 done
 
@@ -47,4 +47,5 @@ fi
 echo "Install complete. Configure /etc/satark-firstlight/agent.env and install the one-time sensor key at /etc/satark-firstlight/sensor.key (root:root, mode 0600)."
 echo "If your distribution uses /var/log/secure, edit satark-firstlight-collect.service before enabling it."
 echo "Before enabling response polling, edit /etc/satark-firstlight/protected-networks.txt with every protected management/API/VPN CIDR (root:root, mode 0600). Empty or invalid exclusions make endpoint response fail closed."
+echo "Response is OFF until you also run: systemctl enable --now satark-firstlight-response-helper.socket satark-firstlight-response.timer"
 echo "Then run: systemctl daemon-reload && systemctl enable --now satark-firstlight-collect.timer satark-firstlight-upload.timer"

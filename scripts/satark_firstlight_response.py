@@ -1,10 +1,15 @@
 #!/usr/bin/env python3
-"""Narrow root helper for FIRSTLIGHT's temporary Linux nftables IP block.
+"""Narrow privileged helper for FIRSTLIGHT's temporary Linux nftables IP block.
 
-This helper accepts no shell fragments, arbitrary commands, rule expressions or
-user-controlled timeouts. It supports one fixed action and a fixed five-minute
-automatic expiry. It must hold only CAP_NET_ADMIN, delegated by the dedicated
-satark-firstlight-response systemd unit; there is no sudoers grant.
+Privilege boundary: the network-facing agent runs as the unprivileged
+``satark-sensor`` user with no capabilities. This helper is the only component
+that can change the firewall. It is started per connection by a systemd socket
+unit (Accept=yes), runs as root with its capability bounding set reduced to
+CAP_NET_ADMIN, and accepts one strict JSON request line over the socket from the
+sensor user only (SO_PEERCRED is checked). It accepts no shell fragments,
+arbitrary commands, rule expressions or caller-chosen timeouts. Supported
+operations: ``block-ip`` (fixed five-minute expiry) and read-only
+``verify-block``. Protected networks come from a root-owned 0600 policy file.
 """
 from __future__ import annotations
 
@@ -13,7 +18,10 @@ import ipaddress
 import json
 import os
 import stat
+import pwd
 import shutil
+import socket
+import struct
 import subprocess
 import sys
 
@@ -21,10 +29,13 @@ import sys
 TABLE = "satark_firstlight"
 TTL_SECONDS = 300
 PROTECTED_NETWORKS_FILE = "/etc/satark-firstlight/protected-networks.txt"
+CLIENT_USER = "satark-sensor"
+MAX_REQUEST_BYTES = 512
 MAX_PROTECTED_NETWORKS_BYTES = 16 * 1024
 
 
-def load_protected_networks(path: str = PROTECTED_NETWORKS_FILE) -> list[ipaddress.IPv4Network | ipaddress.IPv6Network]:
+def load_protected_networks(path: str | None = None) -> list[ipaddress.IPv4Network | ipaddress.IPv6Network]:
+    path = PROTECTED_NETWORKS_FILE if path is None else path
     flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)
     try:
         fd = os.open(path, flags)
@@ -87,6 +98,8 @@ def ensure_block_set(family: str, set_name: str, address_type: str, expression: 
         run_nft(
             f"add set inet {TABLE} {set_name} {{ type {address_type}; flags timeout; timeout {TTL_SECONDS}s; }}\n"
         )
+    elif f"type {address_type}" not in listed.stdout or "timeout" not in listed.stdout:
+        raise RuntimeError("existing FIRSTLIGHT nftables set has an unexpected definition; refusing to modify it")
     chain = subprocess.run(
         ["nft", "list", "chain", "inet", TABLE, "input"],
         capture_output=True, text=True, timeout=5, check=False,
@@ -96,6 +109,8 @@ def ensure_block_set(family: str, set_name: str, address_type: str, expression: 
         chain_text = ""
     else:
         chain_text = chain.stdout
+        if "hook input" not in chain_text or "policy accept" not in chain_text:
+            raise RuntimeError("existing FIRSTLIGHT nftables chain has an unexpected definition; refusing to modify it")
     rule = f"{expression} @{set_name} drop"
     if rule not in chain_text:
         run_nft(f"add rule inet {TABLE} input {rule}\n")
@@ -129,29 +144,93 @@ def has_net_admin_capability() -> bool:
         with open("/proc/self/status", "r", encoding="ascii") as handle:
             for line in handle:
                 if line.startswith("CapEff:"):
-                    effective = int(line.split(":", 1)[1].strip(), 16)
-                    return bool(effective & (1 << 12))  # CAP_NET_ADMIN
+                    return bool(int(line.split(":", 1)[1].strip(), 16) & (1 << 12))  # CAP_NET_ADMIN
     except (OSError, ValueError):
         return False
     return False
 
 
+def verify_block(value: str) -> dict:
+    """Read-only: is the address currently in the FIRSTLIGHT block set, and for how long?"""
+    try:
+        address = ipaddress.ip_address(value)
+    except ValueError:
+        raise ValueError("target must be a valid IP address") from None
+    set_name = "blocked_ipv4" if address.version == 4 else "blocked_ipv6"
+    listed = subprocess.run(["nft", "-j", "list", "set", "inet", TABLE, set_name],
+                            capture_output=True, text=True, timeout=5, check=False)
+    if listed.returncode:
+        return {"status": "verified", "action": "verify-block", "address": str(address), "present": False}
+    try:
+        elements = json.loads(listed.stdout)["nftables"]
+    except (json.JSONDecodeError, KeyError, TypeError):
+        raise RuntimeError("nftables returned unreadable set state") from None
+    present, remaining = False, None
+    for item in elements:
+        for element in (item.get("set") or {}).get("elem", []) or []:
+            entry = element.get("elem", element) if isinstance(element, dict) else {"val": element}
+            if entry.get("val") == str(address):
+                present, remaining = True, entry.get("expires")
+    return {"status": "verified", "action": "verify-block", "address": str(address),
+            "present": present, "expires_in_seconds": remaining}
+
+
+def handle_request(raw: bytes, peer_uid: int, allowed_uid: int, *, block=None, verify=None) -> dict:
+    """Validate one request line against the fixed schema and run the matching operation."""
+    block = block or block_ip
+    verify = verify or verify_block
+    if peer_uid != allowed_uid:
+        return {"status": "failed", "detail": "peer is not the FIRSTLIGHT sensor user"}
+    if len(raw) > MAX_REQUEST_BYTES:
+        return {"status": "failed", "detail": "request is oversized"}
+    try:
+        request = json.loads(raw.decode("utf-8"))
+    except (UnicodeDecodeError, json.JSONDecodeError):
+        return {"status": "failed", "detail": "request is not valid JSON"}
+    if not isinstance(request, dict) or set(request) != {"action", "address"} or not isinstance(request["address"], str):
+        return {"status": "failed", "detail": "request does not match the fixed schema"}
+    try:
+        if request["action"] == "block-ip":
+            return block(request["address"])
+        if request["action"] == "verify-block":
+            return verify(request["address"])
+    except ValueError as exc:
+        return {"status": "failed", "detail": str(exc)[:200]}
+    except (OSError, RuntimeError, subprocess.SubprocessError) as exc:
+        return {"status": "unknown", "detail": str(exc)[:200]}
+    return {"status": "failed", "detail": "unsupported action"}
+
+
+def serve_connection(connection: socket.socket, allowed_uid: int, **handlers) -> dict:
+    connection.settimeout(10)
+    credentials = connection.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, struct.calcsize("3i"))
+    _, peer_uid, _ = struct.unpack("3i", credentials)
+    data = b""
+    while b"\n" not in data and len(data) <= MAX_REQUEST_BYTES:
+        chunk = connection.recv(256)
+        if not chunk:
+            break
+        data += chunk
+    result = handle_request(data.split(b"\n", 1)[0], peer_uid, allowed_uid, **handlers)
+    connection.sendall(json.dumps(result, separators=(",", ":")).encode() + b"\n")
+    return result
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest="action", required=True)
-    block = sub.add_parser("block-ip")
-    block.add_argument("--address", required=True)
+    sub.add_parser("serve-stdio", help="serve one request on the systemd-provided connected socket (fd 0)")
     args = parser.parse_args(argv)
-    if not has_net_admin_capability():
-        print(json.dumps({"status": "failed", "detail": "response helper requires CAP_NET_ADMIN"}), file=sys.stderr)
-        return 2
-    try:
-        result = block_ip(args.address)
-        print(json.dumps(result, separators=(",", ":")))
-        return 0
-    except (OSError, RuntimeError, ValueError, subprocess.SubprocessError) as exc:
-        print(json.dumps({"status": "unknown", "detail": str(exc)[:400]}), file=sys.stderr)
-        return 2
+    if args.action == "serve-stdio":
+        try:
+            allowed_uid = pwd.getpwnam(CLIENT_USER).pw_uid
+            connection = socket.socket(fileno=os.dup(0))
+            serve_connection(connection, allowed_uid)
+            return 0
+        except (KeyError, OSError) as exc:
+            print(json.dumps({"status": "failed", "detail": f"helper could not serve ({type(exc).__name__})"}), file=sys.stderr)
+            return 2
+    return 2
 
 
 if __name__ == "__main__":

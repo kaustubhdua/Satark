@@ -1,0 +1,28 @@
+[Unit]
+Description=FIRSTLIGHT privileged response helper (one request)
+Documentation=https://github.com/kaustubhdua/Satark/blob/main/docs/NATIVE_ENDPOINT_SENSOR.md
+
+[Service]
+Type=simple
+User=root
+StandardInput=socket
+StandardOutput=journal
+ExecStart=/usr/bin/python3 -I /usr/local/sbin/satark-firstlight-response serve-stdio
+CapabilityBoundingSet=CAP_NET_ADMIN
+AmbientCapabilities=
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+ReadOnlyPaths=/etc/satark-firstlight
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+RestrictAddressFamilies=AF_UNIX AF_NETLINK
+LockPersonality=true
+MemoryDenyWriteExecute=true
+SystemCallArchitectures=native
+TimeoutStartSec=45
+UMask=0077
