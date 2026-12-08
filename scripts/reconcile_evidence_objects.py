@@ -162,6 +162,7 @@ def main(argv: list[str] | None = None) -> int:
         filesystem_report["referenced_but_missing"]
         or s3.get("referenced_but_missing")
         or s3.get("invalid_references")
+        or s3.get("unrecognized_objects")
         or s3.get("delete_failures")
     )
     return 1 if failed else 0
