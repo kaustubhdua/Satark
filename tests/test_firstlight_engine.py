@@ -93,12 +93,11 @@ class FirstlightEngineTests(unittest.TestCase):
             },
         })
         result = investigate_case(self.case, [seal_evidence(event) for event in events])
-        titles = {finding["title"] for finding in result["findings"]}
-        self.assertIn("Repeated failed endpoint authentications", titles)
-        self.assertIn("Successful authentication after a failure burst", titles)
-        for finding in result["findings"]:
-            if finding["title"] in titles:
-                self.assertTrue(finding["evidence_ids"])
+        by_title = {finding["title"]: finding for finding in result["findings"]}
+        self.assertEqual(by_title["Repeated failed endpoint authentications"]["rule_id"], "FL-NATIVE-AUTH-001")
+        self.assertEqual(by_title["Successful authentication after a failure burst"]["rule_id"], "FL-NATIVE-AUTH-002")
+        for title in ("Repeated failed endpoint authentications", "Successful authentication after a failure burst"):
+            self.assertTrue(by_title[title]["evidence_ids"])
 
     def test_native_sensor_flags_script_interpreter_from_temporary_path(self):
         event = {
@@ -121,6 +120,7 @@ class FirstlightEngineTests(unittest.TestCase):
             if item["title"] == "Script-capable process launched from a temporary directory"
         )
         self.assertEqual(finding["evidence_ids"], ["NATIVE-PROC-001"])
+        self.assertEqual(finding["rule_id"], "FL-NATIVE-PROC-001")
 
     def test_native_sensor_flags_public_connection_to_common_remote_control_port(self):
         event = {
@@ -144,6 +144,7 @@ class FirstlightEngineTests(unittest.TestCase):
         )
         self.assertEqual(finding["severity"], "medium")
         self.assertEqual(finding["evidence_ids"], ["NATIVE-NET-001"])
+        self.assertEqual(finding["rule_id"], "FL-NATIVE-NET-001")
 
     def test_timeline_sorts_by_instant_across_timezones(self):
         events = [dict(event) for event in self.events]
