@@ -30,6 +30,8 @@ install -o root -g root -m 0755 "$SOURCE_DIR/firstlight_native_agent.py" /opt/sa
 install -o root -g root -m 0644 "$SOURCE_DIR/firstlight_native_protocol.py" /opt/satark-firstlight/
 install -d -o root -g root -m 0755 /usr/local/libexec
 install -o root -g root -m 0755 "$SOURCE_DIR/scripts/satark_firstlight_response.py" /usr/local/libexec/satark-firstlight-response-daemon
+# Remove legacy sudoers/direct-helper grants from previous native response installers.
+rm -f /etc/sudoers.d/satark-firstlight-response /usr/local/sbin/satark-firstlight-response
 python3 -m venv /opt/satark-firstlight/venv
 
 for unit in satark-firstlight-collect.service satark-firstlight-collect.timer satark-firstlight-upload.service satark-firstlight-upload.timer satark-firstlight-response.service satark-firstlight-response.timer satark-firstlight-firewall.service; do
