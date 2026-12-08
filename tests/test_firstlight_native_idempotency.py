@@ -60,6 +60,13 @@ def env(monkeypatch, tmp_path):
                     ELSE
                         ALTER ROLE satark_runtime LOGIN NOSUPERUSER NOBYPASSRLS PASSWORD 'satark-runtime-test-password';
                     END IF;
+                    IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'satark_backup') THEN
+                        CREATE ROLE satark_backup LOGIN NOINHERIT NOSUPERUSER NOCREATEDB
+                            NOCREATEROLE NOREPLICATION BYPASSRLS PASSWORD 'satark-backup-test-password';
+                    ELSE
+                        ALTER ROLE satark_backup LOGIN NOINHERIT NOSUPERUSER NOCREATEDB
+                            NOCREATEROLE NOREPLICATION BYPASSRLS PASSWORD 'satark-backup-test-password';
+                    END IF;
                     IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'satark_rls_definer') THEN
                         CREATE ROLE satark_rls_definer NOLOGIN NOSUPERUSER NOBYPASSRLS;
                     END IF;
