@@ -11,6 +11,7 @@ import os
 import re
 from typing import Any
 
+from cryptography.fernet import Fernet
 from satark_backend import NativeSensor
 
 
@@ -54,8 +55,9 @@ def available_response_actions() -> list[str]:
         return []
     try:
         protected_networks()
-        if len(os.getenv("FIRSTLIGHT_SENSOR_ENCRYPTION_KEY", "")) < 40:
-            return []
+        keyring = os.getenv("FIRSTLIGHT_SENSOR_ENCRYPTION_KEYS", "").strip()
+        active_key = keyring.split(",", 1)[0].strip() if keyring else os.getenv("FIRSTLIGHT_SENSOR_ENCRYPTION_KEY", "").strip()
+        Fernet(active_key.encode("ascii"))
     except NativeResponseError:
         return []
     return ["native.block_ip"]
