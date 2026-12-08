@@ -6,6 +6,7 @@ from pathlib import Path
 
 from satark_native_sensor import (
     append_hash_chain,
+    advance_file_observation,
     classify_auth_line,
     integrity_events,
     load_json,
@@ -135,11 +136,42 @@ class NativeSensorTests(unittest.TestCase):
             a.write_text("two")
             b.write_text("new")
             after = scan_files([a, b])
+            advance_file_observation(before, after)
             events = integrity_events(before, after, observed_at=100)
             self.assertEqual({e["event_type"] for e in events}, {"file_modified", "file_added"})
-            events = integrity_events(after, scan_files([]), observed_at=101)
+            missing = scan_files([])
+            advance_file_observation(after, missing)
+            events = integrity_events(after, missing, observed_at=101)
             self.assertTrue(events)
             self.assertTrue(all(e["event_type"] == "file_missing" for e in events))
+
+    def test_recreated_file_observations_have_distinct_stable_event_ids(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            item = root / "policy.conf"
+            item.write_text("same content", encoding="utf-8")
+
+            empty = {}
+            first = scan_files([item])
+            first_epoch, first_generation = advance_file_observation(empty, first)
+            first_events = integrity_events(empty, first, observed_at=100)
+            self.assertEqual(len(first_events), 1)
+            self.assertEqual(first_generation, 1)
+
+            missing = scan_files([])
+            advance_file_observation(first, missing)
+            missing_events = integrity_events(first, missing, observed_at=101)
+            self.assertEqual([event["event_type"] for event in missing_events], ["file_missing"])
+
+            recreated = scan_files([item])
+            recreated_epoch, recreated_generation = advance_file_observation(missing, recreated)
+            recreated_events = integrity_events(missing, recreated, observed_at=102)
+            retry_events = integrity_events(missing, recreated, observed_at=102)
+
+            self.assertEqual(first_epoch, recreated_epoch)
+            self.assertEqual(recreated_generation, 3)
+            self.assertNotEqual(first_events[0]["event_id"], recreated_events[0]["event_id"])
+            self.assertEqual(recreated_events[0]["event_id"], retry_events[0]["event_id"])
 
     def test_incomplete_file_scan_never_infers_mass_deletion(self):
         with tempfile.TemporaryDirectory() as td:
@@ -150,6 +182,7 @@ class NativeSensorTests(unittest.TestCase):
             item.write_text("present", encoding="utf-8")
             previous = scan_files([tracked])
             incomplete = scan_files([root / "missing-mount"])
+            advance_file_observation(previous, incomplete)
             self.assertFalse(incomplete["_scan_complete"]["complete"])
             events = integrity_events(previous, incomplete, observed_at=101)
             self.assertFalse(any(event["event_type"] == "file_missing" for event in events))
