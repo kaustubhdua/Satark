@@ -30,10 +30,9 @@ function capability(id, name, configured, details, configuredStatus = 'configure
 export function buildCapabilityRegistry(env = {}) {
   const storageConfigured = isSelfHostedApiUrl(env.SATARK_API_INTERNAL_URL, env.VERCEL !== '1');
   const firstlightConfigured = storageConfigured;
-  const wazuhConfigured = hasValue(env.FIRSTLIGHT_WAZUH_INDEXER_URL) &&
-    hasValue(env.FIRSTLIGHT_WAZUH_INDEXER_USERNAME) &&
-    hasValue(env.FIRSTLIGHT_WAZUH_INDEXER_PASSWORD) &&
-    hasValue(env.FIRSTLIGHT_WAZUH_ALLOWED_AGENT_IDS);
+  const nativeSensorConfigured = firstlightConfigured && (hasValue(env.FIRSTLIGHT_SENSOR_ENCRYPTION_KEYS) || hasValue(env.FIRSTLIGHT_SENSOR_ENCRYPTION_KEY));
+  const nativeResponseConfigured = env.SATARK_ENABLE_LIVE_RESPONSE === 'true' &&
+    nativeSensorConfigured && hasValue(env.FIRSTLIGHT_NATIVE_PROTECTED_NETWORKS);
   const redisConfigured = isAcceptableRedisRestUrl(env.UPSTASH_REDIS_REST_URL) && hasValue(env.UPSTASH_REDIS_REST_TOKEN);
   const modelConfigured = hasValue(env.SATARK_OLLAMA_BASE_URL) && hasValue(env.SATARK_OLLAMA_MODEL);
   const capabilities = [
@@ -55,16 +54,16 @@ export function buildCapabilityRegistry(env = {}) {
       firstlightConfigured ? 'SATARK-owned investigation API is configured; reachability and execution are unverified.'
         : 'Runs in this browser with the same deterministic engine ("Run full investigation"). A connected API adds durable server-side jobs.',
       'configured', 'local'),
-    capability('telemetry.wazuh', 'Wazuh telemetry connector', wazuhConfigured,
-      wazuhConfigured ? 'Wazuh settings are present. The connection is tested only when you load alerts.'
-        : 'Optional: needs a self-hosted backend and a Wazuh Indexer URL, credentials and allowed agent IDs. You can still import logs and CSV files by hand.',
-      'configured', 'optional'),
+    capability('telemetry.native', 'FIRSTLIGHT native Linux telemetry', nativeSensorConfigured,
+      nativeSensorConfigured ? 'Sensor key encryption is configured; endpoint enrollment, upload freshness, Linux coverage and hosted persistence remain unverified.'
+        : 'Optional: configure the self-hosted API and FIRSTLIGHT_SENSOR_ENCRYPTION_KEYS (or the legacy singular key), then enroll a Linux endpoint.', 'configured', 'optional'),
     capability('detection.rules', 'Deterministic detection rules', true,
-      'Built-in rules run in your browser on logs and imported evidence. Nothing is sent out.', 'unverified'),
-    capability('response.live', 'Live response / containment', false,
-      'Off by default. Live response needs a private, allow-listed Wazuh lab. In the browser it can only be simulated.'),
+      'Rule code exists; live coverage, regression corpus and alert delivery are unverified.', 'unverified'),
+    capability('response.live', 'Native Linux response', nativeResponseConfigured,
+      nativeResponseConfigured ? 'Feature flag, sensor encryption and protected-network exclusions are configured; nftables behavior and endpoint-side acceptance are still unverified.'
+        : 'Disabled by default. Requires explicit enablement, sensor encryption and protected management-network exclusions.'),
     capability('notifications.delivery', 'Alert notification delivery', false,
-      'SATARK does not send alert e-mails or messages. Review alerts in the app.'),
+      'No verified notification-provider delivery acknowledgement is represented.'),
   ];
   return {
     schemaVersion: 1,
