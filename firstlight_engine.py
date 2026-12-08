@@ -3,19 +3,17 @@
 Provides deterministic evidence integrity checks, evidence-linked findings,
 timeline reconstruction, prioritization and a verifiable local audit chain.
 It does not seed sample incidents or propose/execute endpoint response actions.
-Native Linux response is a separate, explicitly guarded endpoint subsystem.
+Live response is a separate, explicitly guarded Wazuh subsystem.
 """
 from __future__ import annotations
 
 from copy import deepcopy
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
 import hashlib
-import ipaddress
 import json
 import uuid
 from typing import Any
 
-from firstlight_correlation import correlate_indicators
 from firstlight_rules import RULE_VERSION, rule_metadata
 
 
@@ -125,14 +123,14 @@ def prioritize_evidence(evidence: list[dict[str, Any]], now: datetime | None = N
 
         relevance_score = 20 if any(term in searchable for term in relevance_terms) else 8
         source_level = details.get("rule_level")
-        if details.get("provider") == "source-native" and isinstance(source_level, (int, str)) and not isinstance(source_level, bool):
+        if details.get("provider") == "wazuh-indexer" and isinstance(source_level, (int, str)) and not isinstance(source_level, bool):
             try:
                 parsed_level = int(source_level)
             except (TypeError, ValueError):
                 parsed_level = -1
             if 0 <= parsed_level <= 16:
                 relevance_score = max(relevance_score, 25 if parsed_level >= 12 else 20 if parsed_level >= 10 else 15 if parsed_level >= 7 else 8)
-                reasons.append(f"Upstream source rule level {parsed_level} (vendor severity context, not a probability)")
+                reasons.append(f"Wazuh source rule level {parsed_level} (vendor severity context, not a probability)")
         reasons.append(f"Investigation relevance heuristic (+{relevance_score})")
 
         if integrity["valid"]:
@@ -301,22 +299,22 @@ def investigate_case(case: dict[str, Any], evidence: list[dict[str, Any]]) -> di
         searchable = " ".join((kind, source, summary, str(details.get("rule", "")).lower(), str(details.get("rule_id", "")).lower(), groups_text))
         success = str(details.get("result", "")).lower() in {"success", "successful", "succeeded"}
 
-        raw_source_level = details.get("rule_level")
-        if details.get("provider") == "source-native" and isinstance(raw_source_level, (int, str)) and not isinstance(raw_source_level, bool):
+        raw_wazuh_level = details.get("rule_level")
+        if details.get("provider") == "wazuh-indexer" and isinstance(raw_wazuh_level, (int, str)) and not isinstance(raw_wazuh_level, bool):
             try:
-                source_level = int(raw_source_level)
+                wazuh_level = int(raw_wazuh_level)
             except (TypeError, ValueError):
-                source_level = -1
-            if 7 <= source_level <= 16:
-                severity = "critical" if source_level >= 12 else "high" if source_level >= 10 else "medium"
+                wazuh_level = -1
+            if 7 <= wazuh_level <= 16:
+                severity = "critical" if wazuh_level >= 12 else "high" if wazuh_level >= 10 else "medium"
                 add_rule_finding(
-                    "Source-native detection alert",
-                    f"The source-native record carries upstream rule level {source_level}. This preserves the upstream detector's severity context; it is not an independently calibrated probability or proof of compromise. Corroborate the underlying event and host context.",
-                    severity, [evidence_id], "medium" if source_level >= 10 else "low",
+                    "Wazuh source detection alert",
+                    f"The Wazuh Indexer record carries source rule level {wazuh_level}. This preserves the source detector's severity context; it is not an independently calibrated probability or proof of compromise. Corroborate the underlying event and host context.",
+                    severity, [evidence_id], "medium" if wazuh_level >= 10 else "low",
                 )
                 # Keep vendor severity distinct from the conservative rule severity.
                 findings[-1]["source_severity"] = severity
-                findings[-1]["source_rule_level"] = source_level
+                findings[-1]["source_rule_level"] = wazuh_level
 
         if (kind in {"authentication", "login", "sign_in"} or "login" in searchable or "sign-in" in searchable) and (
             details.get("novel_source") is True
@@ -356,32 +354,10 @@ def investigate_case(case: dict[str, Any], evidence: list[dict[str, Any]]) -> di
                 "medium", [evidence_id], "low",
             )
 
-        process_context = details.get("details") if details.get("provider") == "firstlight-native-sensor" and isinstance(details.get("details"), dict) else details
-        parent = str(process_context.get("parent", "")).lower()
-        process = str(process_context.get("process", "")).lower()
+        parent = str(details.get("parent", "")).lower()
+        process = str(details.get("process", "")).lower()
         unusual_parent = any(term in parent for term in ("outlook", "winword", "excel", "browser", "email"))
         script_process = any(term in process for term in ("powershell", "wscript", "cscript", "cmd.exe", "bash", "python"))
-        executable = str(process_context.get("executable", "")).lower()
-        if kind == "network_connection" and details.get("provider") == "firstlight-native-sensor":
-            network_context = details.get("details") if isinstance(details.get("details"), dict) else {}
-            remote_ip = str(network_context.get("remote_ip", ""))
-            try:
-                public_destination = ipaddress.ip_address(remote_ip).is_global
-            except ValueError:
-                public_destination = False
-            remote_port = network_context.get("remote_port")
-            if public_destination and remote_port in {1337, 2323, 4444, 5555, 6667, 31337}:
-                add_rule_finding(
-                    "Outbound connection to a commonly abused service port",
-                    "The native Linux sensor observed an outbound connection to a public address on a port sometimes associated with remote-control or botnet services. Port usage alone is not proof of compromise; validate the destination, process owner and business context.",
-                    "medium", [evidence_id], "low",
-                )
-        if kind == "process_start" and script_process and executable.startswith(("/tmp/", "/var/tmp/", "/dev/shm/")):
-            add_rule_finding(
-                "Script-capable process launched from a temporary directory",
-                "The native Linux sensor observed a script-capable executable running from a temporary or shared-memory directory. This location is unusual but not proof of malicious execution; validate package provenance, owner and process ancestry.",
-                "high", [evidence_id], "medium",
-            )
         if kind == "process" and (details.get("rule") == "unusual_parent_child" or (unusual_parent and script_process)):
             add_rule_finding(
                 "Unusual process ancestry",
@@ -443,55 +419,6 @@ def investigate_case(case: dict[str, Any], evidence: list[dict[str, Any]]) -> di
                     "Follow-on identity session",
                     "A session record follows an authentication event for the same account or an unspecified account. Confirm session provenance before taking action.",
                     "medium", [prior_auth[-1][0], evidence_id], "medium",
-                )
-
-    # First-party native Linux authentication detections. These rules operate
-    # only on structured source_ip fields supplied by the native sensor; missing
-    # source context is not guessed from arbitrary event text.
-    native_auth: dict[str, list[tuple[datetime, str, str]]] = {}
-    for evidence_id, record in records:
-        details = record.get("details") if isinstance(record.get("details"), dict) else {}
-        if details.get("provider") != "firstlight-native-sensor":
-            continue
-        kind = str(record.get("kind", "")).lower()
-        event_details = details.get("details") if isinstance(details.get("details"), dict) else {}
-        source_ip = event_details.get("source_ip")
-        if kind not in {"auth_failed", "auth_success"} or not isinstance(source_ip, str) or not source_ip:
-            continue
-        observed = _timeline_sort_key(record.get("timestamp"))
-        if observed == datetime.max.replace(tzinfo=timezone.utc):
-            continue
-        native_auth.setdefault(source_ip, []).append((observed, evidence_id, kind))
-
-    for source_ip, auth_events in native_auth.items():
-        auth_events.sort(key=lambda item: item[0])
-        failures = [item for item in auth_events if item[2] == "auth_failed"]
-        start = 0
-        burst_refs: list[str] = []
-        burst_end: datetime | None = None
-        for end, current in enumerate(failures):
-            while start < end and current[0] - failures[start][0] > timedelta(minutes=5):
-                start += 1
-            if end - start + 1 >= 5:
-                burst = failures[start:end + 1]
-                burst_refs = [item[1] for item in burst[-20:]]
-                burst_end = current[0]
-                break
-        if burst_end is not None:
-            add_rule_finding(
-                "Repeated failed endpoint authentications",
-                f"At least five failed authentication events from source {source_ip} occurred within five minutes on a FIRSTLIGHT native-sensor endpoint. Shared NAT, scanners and mistyped credentials can produce similar patterns; validate the endpoint and source context.",
-                "high", burst_refs, "medium",
-            )
-            later_success = next((
-                item for item in auth_events
-                if item[2] == "auth_success" and burst_end <= item[0] <= burst_end + timedelta(minutes=30)
-            ), None)
-            if later_success:
-                add_rule_finding(
-                    "Successful authentication after a failure burst",
-                    f"A successful authentication from {source_ip} followed a five-failure burst within 30 minutes. This sequence is a triage signal, not proof that credentials were guessed.",
-                    "critical", burst_refs[-5:] + [later_success[1]], "medium",
                 )
 
     if not findings:
@@ -620,7 +547,6 @@ def investigate_case(case: dict[str, Any], evidence: list[dict[str, Any]]) -> di
         "agents": agent_trace,
         "agent_trace": agent_trace,
         "findings": findings,
-        "correlations": correlate_indicators(records),
         "evidence_priorities": evidence_priorities,
         "timeline": timeline,
         "gaps": gaps,
