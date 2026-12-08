@@ -54,7 +54,7 @@ def _load_sensor_auth(db: Session, agent: str):
     try:
         key = _sensor_cipher().decrypt(sensor_auth.key_encrypted.encode("ascii"))
     except Exception:
-        raise HTTPException(503, "Enrolled sensor key cannot be decrypted; restore FIRSTLIGHT_SENSOR_ENCRYPTION_KEY before retrying.") from None
+        raise HTTPException(503, "Enrolled sensor key cannot be decrypted; restore the active/previous FIRSTLIGHT_SENSOR_ENCRYPTION_KEYS keyring before retrying.") from None
     return sensor_auth, key
 
 
