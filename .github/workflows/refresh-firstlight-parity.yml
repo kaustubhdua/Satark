@@ -9,7 +9,7 @@ permissions:
   contents: write
 jobs:
   refresh:
-    if: github.event.head_commit.message != 'chore(firstlight): refresh parity fixture from native Python engine'
+    if: "!contains(github.event.head_commit.message, 'refresh parity fixture from native Python engine')"
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
