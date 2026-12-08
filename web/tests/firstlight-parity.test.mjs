@@ -12,7 +12,7 @@ test('rule metadata matches the Python registry', () => {
     assert.deepEqual(ruleMetadata(title === '__unmapped__' ? 'not a registered rule' : title), expected, title);
   }
   assert.equal(RULE_VERSION, fixture.rules['Unfamiliar successful login'].rule_version);
-  assert.equal(ruleTitles().length, 10);
+  assert.equal(ruleTitles().length, 14);
 });
 
 for (const c of fixture.cases) {
