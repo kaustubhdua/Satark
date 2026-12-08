@@ -266,8 +266,8 @@ jobs:
 
       - name: Enforce Microsoft-free runtime provider boundary
         run: python scripts/check_no_microsoft_runtime.py
-      - name: Enforce Wazuh-free runtime
-        run: python scripts/check_no_wazuh_runtime.py
+      - name: Enforce first-party provider boundary
+        run: python scripts/check_first_party_runtime.py
 
       - name: Validate backup scheduler shell
         run: sh -n scripts/run_satark_backup.sh
