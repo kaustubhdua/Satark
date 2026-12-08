@@ -67,8 +67,8 @@ print(json.dumps(result, separators=(",", ":")))
 PY
 }
 
-FIRST="$(send_request)"
 CREATED=1
+FIRST="$(send_request)"
 python3 - "$FIRST" "$COMMAND_ID" "$TARGET_IP" <<'PY'
 import json, sys
 value = json.loads(sys.argv[1])
