@@ -146,7 +146,7 @@ _RULES: dict[str, dict[str, Any]] = {
         "rule_id": "FL-NATIVE-NET-001",
         "description": "Flags native sensor observations of outbound connections to public IPs on a small set of commonly abused service ports.",
         "severity": "medium",
-        "attack_techniques": ["T1571"],
+        "attack_techniques": [],
         "logic_type": "network_port_heuristic",
         "limitations": ["Port and destination metadata alone do not establish command and control, process intent, or malicious payload."],
         "false_positive_notes": ["Legitimate remote administration, custom services, labs, and application protocols may use these ports."],
