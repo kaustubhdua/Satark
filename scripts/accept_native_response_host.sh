@@ -57,10 +57,10 @@ payload = {
 client = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
 client.settimeout(10)
 client.connect("/run/satark-firstlight-response/control.sock")
-client.sendall(json.dumps(payload, separators=(",", ":")).encode() + b"\\n")
+client.sendall(json.dumps(payload, separators=(",", ":")).encode() + b"\n")
 raw = client.recv(16385)
 client.close()
-if len(raw) > 16384 or not raw.endswith(b"\\n"):
+if len(raw) > 16384 or not raw.endswith(b"\n"):
     raise SystemExit("invalid helper response framing")
 result = json.loads(raw[:-1].decode())
 print(json.dumps(result, separators=(",", ":")))
