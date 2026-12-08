@@ -12,7 +12,7 @@ FIRSTLIGHT now uses a SATARK-owned Linux sensor, enrollment registry, signed ing
 4. **Authentication:** `firstlight_native_agent.py` signs exact request bytes with HMAC-SHA256, a timestamp and a random nonce. The API rejects HTTP, redirects, stale timestamps, reused nonces, malformed batches and oversized bodies.
 5. **Authorization and persistence:** the API maps the sensor ID to its server-side tenant, case and actor. Clients cannot choose their persistence scope. Membership and case access are rechecked; source events are stored as private evidence objects and audited.
 6. **Investigation:** FIRSTLIGHT's deterministic investigation engine evaluates persisted events. Sensor observations are evidence, not an automatic verdict.
-7. **Response:** a separately approved operator may queue one fixed five-minute nftables IP block for a specific enrolled Linux sensor. The endpoint validates the signed command, records an at-most-once receipt, checks its own root-owned protected-network exclusion file, and invokes a fixed helper. No arbitrary command or shell text is accepted.
+7. **Response:** a separately approved operator may queue one fixed five-minute nftables IP block for a specific enrolled Linux sensor. The unprivileged agent validates the signed command and sends fixed-schema JSON over a local UNIX socket. A separate root-owned helper daemon authenticates the peer UID, checks a local enable switch and protected-network policy, records a durable at-most-once receipt, validates the dedicated nftables table/chain/set state, applies the fixed action and independently verifies the expiring set element. The collector/uploader/command agent receives no `CAP_NET_ADMIN`.
 
 ## Enroll a sensor
 
@@ -44,11 +44,11 @@ Use an authorized disposable Linux host first. From a checked-out release commit
 sudo scripts/install_firstlight_native_sensor.sh "$PWD"
 ```
 
-The installer creates the unprivileged `satark-sensor` account, private state directory, systemd collection/upload/response units, a Python virtual environment, a root-owned response helper and a response-only systemd capability grant (`CAP_NET_ADMIN`). The collector and uploader remain unprivileged; the response service is also unprivileged and receives only the capability needed for nftables.
+The installer creates the unprivileged `satark-sensor` account, private state directory, systemd collection/upload/response units, a Python virtual environment, and a separate root-owned firewall executor. Only `satark-firstlight-firewall.service` receives `CAP_NET_ADMIN`; it accepts a fixed-schema request over a root-created UNIX socket from the `satark-sensor` UID. The collector, uploader and command-polling agent have an empty capability bounding set and `NoNewPrivileges=true`. No sudoers wildcard or arbitrary command interface is installed.
 
 Configure `/etc/satark-firstlight/agent.env` with the HTTPS events URL and enrolled sensor UUID. Install the one-time key at `/etc/satark-firstlight/sensor.key` (root-owned, mode `0600`).
 
-Configure endpoint-side exclusions in `/etc/satark-firstlight/protected-networks.txt`. It must be a root-owned regular file with mode `0600`, containing every management, API, VPN, bastion and critical infrastructure CIDR, one per line. Empty, missing, invalid, symlinked or broadly readable files make the response helper fail closed. The endpoint exclusions must be at least as broad as `FIRSTLIGHT_NATIVE_PROTECTED_NETWORKS` on the API.
+Configure endpoint-side exclusions in `/etc/satark-firstlight/protected-networks.txt`. It must be a root-owned regular file with mode `0600`, containing every management, API, VPN, bastion and critical infrastructure CIDR, one per line. Empty, missing, invalid, symlinked or broadly readable files make the response helper fail closed. The endpoint exclusions must be at least as broad as `FIRSTLIGHT_NATIVE_PROTECTED_NETWORKS` on the API. The installer creates `/etc/satark-firstlight/response-enabled` with `disabled`; the local helper will reject all actions until an operator explicitly changes it to `enabled` after acceptance.
 
 ```text
 10.20.0.0/16
@@ -63,11 +63,13 @@ After configuration:
 ```bash
 sudo systemctl daemon-reload
 sudo systemctl enable --now satark-firstlight-collect.timer satark-firstlight-upload.timer
+# Only after reviewing the isolated helper and protected-network policy:
+sudo systemctl enable --now satark-firstlight-firewall.service
 systemctl list-timers 'satark-firstlight-*'
 journalctl -u satark-firstlight-collect.service -u satark-firstlight-upload.service
 ```
 
-Enable `satark-firstlight-response.timer` only after the disposable endpoint response acceptance run passes. It polls every 30 seconds.
+Run `sudo bash scripts/accept_native_response_host.sh` on a disposable Linux host after installing the units, configuring protected networks and explicitly enabling the local response switch. The script refuses to touch a pre-existing FIRSTLIGHT nftables table and cleans up its test table. Enable `satark-firstlight-response.timer` only after that external acceptance run passes. It polls every 30 seconds. To enable the local switch, write exactly `enabled` to `/etc/satark-firstlight/response-enabled` as root with mode `0600`; this is separate from the API-side feature flag.
 
 ## Collection scope and limitations
 
@@ -81,7 +83,7 @@ Enable `satark-firstlight-response.timer` only after the disposable endpoint res
 
 The only supported native response action is a five-minute nftables block for a globally routable IPv4/IPv6 address. Account disabling, process termination, host isolation and arbitrary command execution are not supported.
 
-Response is disabled by default. To make the action available, an administrator must explicitly set `SATARK_ENABLE_LIVE_RESPONSE=true`, configure `FIRSTLIGHT_NATIVE_PROTECTED_NETWORKS` on the API, and provision the root-owned endpoint exclusions file. The API and endpoint independently reject protected or non-global targets. The action also requires a different requester, approver and executor, exact confirmation, signed delivery and a separate human verifier.
+Response is disabled by default at two independent boundaries. To make the action available, an administrator must explicitly set `SATARK_ENABLE_LIVE_RESPONSE=true`, configure `FIRSTLIGHT_NATIVE_PROTECTED_NETWORKS` on the API, provision the root-owned endpoint exclusions file, and change the local `/etc/satark-firstlight/response-enabled` switch from `disabled` to `enabled` only after endpoint acceptance. The API and privileged endpoint helper independently reject protected or non-global targets. The action also requires a different requester, approver and executor, exact confirmation, signed delivery and a separate human verifier.
 
 A sensor acknowledgement is not proof that the firewall rule is active. The verifier must inspect endpoint state independently. If a command is delivered but the endpoint does not acknowledge it, the agent records an unknown result and never automatically executes it again.
 
