@@ -50,6 +50,19 @@ test('native process and network heuristics preserve their limitations and rule 
   }
 });
 
+test('native port heuristic rejects private and reserved destinations', async () => {
+  const evidence = [
+    await nativeEvent('network-private', 'network_connection', {
+      remote_ip: '10.0.0.5', remote_port: 4444, protocol: 'tcp',
+    }, 12),
+    await nativeEvent('network-documentation', 'network_connection', {
+      remote_ip: '203.0.113.10', remote_port: 4444, protocol: 'tcp',
+    }, 13),
+  ];
+  const result = await investigateCase(caseRecord, evidence);
+  assert.equal(result.findings.some(item => item.rule_id === 'FL-NATIVE-NET-001'), false);
+});
+
 test('native authentication heuristic does not fire below its five-event threshold', async () => {
   const evidence = [];
   for (let i = 0; i < 4; i++) {
