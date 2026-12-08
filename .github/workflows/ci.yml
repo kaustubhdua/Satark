@@ -135,14 +135,18 @@ jobs:
           grep -Fq 'def test_postgres_signup_tenant_evidence_idempotent_job_and_worker' tests/test_satark_postgres.py
           for step_name in \
             "Run FIRSTLIGHT engine, API, response and worker tests" \
+            "Verify PostgreSQL runtime role is DML-only" \
             "Perform isolated PostgreSQL backup and restore drill" \
             "Enforce Supabase-free application runtime" \
             "Enforce Microsoft-free runtime provider boundary" \
+            "Enforce first-party provider boundary" \
             "Validate backup scheduler shell" \
             "Validate PostgreSQL role bootstrap shell" \
+            "Validate native response scripts and systemd units" \
             "Validate local self-hosted Compose configuration" \
             "Validate production PostgreSQL and TLS Compose stack" \
-            "Build API and worker images"; do
+            "Build API, investigation worker and backup images" \
+            "Smoke-test API and worker imports"; do
             grep -Fq "$step_name" "$api_workflow"
             grep -Fq "$step_name" "$release_gate"
           done
