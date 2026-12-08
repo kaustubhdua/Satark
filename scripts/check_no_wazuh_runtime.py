@@ -15,8 +15,17 @@ ROOT = Path(__file__).resolve().parents[1]
 RUNTIME_FILES = [
     "requirements.txt",
     "firstlight-api-requirements.txt",
+    "requirements-dev.txt",
+    "pyproject.toml",
+    "Pipfile",
     "package.json",
+    "package-lock.json",
+    "pnpm-lock.yaml",
+    "yarn.lock",
     "web/package.json",
+    "web/package-lock.json",
+    ".env.example",
+    "deploy/production.env.example",
     "firstlight_api.py",
     "firstlight_response_api.py",
     "firstlight_native_api.py",
@@ -42,6 +51,7 @@ LEGACY_PARSER_ALLOWLIST = {
 }
 FORBIDDEN_PATHS = [
     "firstlight_wazuh.py",
+    "firstlight_wazuh.py",
     "firstlight_wazuh_worker.py",
     "Dockerfile.firstlight-worker",
     "scripts/wazuh_indexer_standin.py",
@@ -64,6 +74,8 @@ def main() -> int:
         directory = ROOT / relative
         if directory.exists():
             candidates.update(path for path in directory.rglob("*") if path.is_file())
+    for pattern in ("requirements*.txt", "Dockerfile*", "docker-compose*.yml", "docker-compose*.yaml"):
+        candidates.update(path for path in ROOT.glob(pattern) if path.is_file())
 
     for path in sorted(candidates):
         relative = path.relative_to(ROOT).as_posix()
