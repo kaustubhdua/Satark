@@ -98,7 +98,7 @@ def validate_request(value: Any) -> tuple[str, str]:
         raise ResponsePolicyError("only globally routable IP addresses can be blocked")
     if any(address.version == network.version and address in network for network in load_protected_networks()):
         raise ResponsePolicyError("target is within a protected management or infrastructure network")
-    return str(address), command_id
+    return str(address), str(uuid.UUID(command_id))
 
 
 def atomic_write_json(path: Path, payload: dict) -> None:
@@ -239,10 +239,13 @@ def ensure_firewall_layout() -> None:
                 address = ipaddress.ip_address(value)
             except ValueError:
                 raise ResponsePolicyError("dedicated FIRSTLIGHT nftables set contains an invalid address") from None
+            timeout = entry.get("timeout") if isinstance(entry, dict) else None
             if ((name == "blocked_ipv4" and address.version != 4)
                     or (name == "blocked_ipv6" and address.version != 6)
-                    or not address.is_global):
-                raise ResponsePolicyError("dedicated FIRSTLIGHT nftables set contains an out-of-policy address")
+                    or not address.is_global
+                    or (timeout is not None and (not isinstance(timeout, (int, float))
+                                                  or timeout <= 0 or timeout > TTL_SECONDS * 1000 + 5000))):
+                raise ResponsePolicyError("dedicated FIRSTLIGHT nftables set contains an out-of-policy address or expiry")
     found_rules = [_rule_set_name(rule) for rule in rules]
     if any(name is None for name in found_rules) or len(set(found_rules)) != len(found_rules):
         raise ResponsePolicyError("dedicated FIRSTLIGHT nftables chain contains an unexpected or duplicate rule")
