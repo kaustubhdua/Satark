@@ -103,6 +103,9 @@ def validate_request(value: Any) -> tuple[str, str]:
 
 def atomic_write_json(path: Path, payload: dict) -> None:
     path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+    directory_info = os.stat(path.parent, follow_symlinks=False)
+    if not stat.S_ISDIR(directory_info.st_mode) or directory_info.st_uid != 0 or stat.S_IMODE(directory_info.st_mode) & 0o077:
+        raise ResponsePolicyError("privileged response state directory must be root-owned and mode 0700")
     fd, temporary = tempfile.mkstemp(prefix=".response-", dir=path.parent)
     try:
         os.fchmod(fd, 0o600)
@@ -154,7 +157,7 @@ def _objects(table_json: dict) -> list[dict]:
     rows = table_json.get("nftables")
     if not isinstance(rows, list):
         raise ResponsePolicyError("nftables returned an invalid table description")
-    return [row for row in rows if isinstance(row, dict) and not any(k in row for k in ("metainfo", "counter"))]
+    return [row for row in rows if isinstance(row, dict) and "metainfo" not in row]
 
 
 def _rule_set_name(rule: dict) -> str | None:
@@ -217,7 +220,7 @@ def ensure_firewall_layout() -> None:
     expected_sets = {"blocked_ipv4": "ipv4_addr", "blocked_ipv6": "ipv6_addr"}
     for item in sets:
         name = item.get("name")
-        if name not in expected_sets or item.get("type") != expected_sets[name] or "timeout" not in item.get("flags", []):
+        if name not in expected_sets or item.get("type") != expected_sets[name] or "timeout" not in item.get("flags", [])\n                or item.get("timeout", TTL_SECONDS * 1000) > TTL_SECONDS * 1000:
             raise ResponsePolicyError("dedicated FIRSTLIGHT nftables set has unexpected type or flags")
     found_rules = [_rule_set_name(rule) for rule in rules]
     if any(name is None for name in found_rules) or len(set(found_rules)) != len(found_rules):
@@ -289,6 +292,12 @@ def handle_request(payload: dict, *, peer_uid: int, expected_uid: int) -> dict:
         if isinstance(prior, dict) and prior.get("status") == "applied" and isinstance(prior.get("result"), dict):
             return prior["result"]
         return {"status": "unknown", "command_id": command_id, "detail": "Previous helper execution is unresolved; automatic re-execution is forbidden."}
+    if len(receipts) >= 5000:
+        applied = [key for key, value in receipts.items() if isinstance(value, dict) and value.get("status") == "applied"]
+        for old_id in applied[:max(0, len(receipts) - 4999)]:
+            receipts.pop(old_id, None)
+        if len(receipts) >= 5000:
+            raise ResponsePolicyError("privileged receipt ledger is full of unresolved actions; manual reconciliation is required")
     receipts[command_id] = {"status": "started", "address": address, "started_at": int(time.time())}
     atomic_write_json(RECEIPTS_PATH, {"receipts": receipts})
     try:
