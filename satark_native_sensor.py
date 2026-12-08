@@ -417,7 +417,7 @@ def scan_network_connections(proc_root: Path = Path("/proc"), max_connections: i
 def network_connection_events(previous: dict[str, Any], current: dict[str, Any],
                               observed_at: int | None = None) -> list[dict[str, Any]]:
     """Emit new outbound connection observations; this is not packet inspection."""
-    previous_records = {key: value for key, value in previous.items() if key != "_scan_complete"}
+    previous_records = {key: value for key, value in previous.items() if key not in {"_scan_complete", "_observation_epoch", "_observation_generation"}}
     current_records = {key: value for key, value in current.items() if key != "_scan_complete"}
     events: list[dict[str, Any]] = []
     for identity in sorted(set(current_records) - set(previous_records)):
