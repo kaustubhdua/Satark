@@ -145,3 +145,15 @@ Open an issue or pull request. Run the Python and web tests above first and keep
 ## Licence
 
 AGPL-3.0, see [`LICENSE`](LICENSE). Third-party notices and dataset licences are in [`NOTICE.md`](NOTICE.md).
+
+
+## Documentation and acceptance
+
+- [Architecture and data flows](docs/ARCHITECTURE.md)
+- [Threat model and residual risks](docs/THREAT_MODEL.md)
+- [FIRSTLIGHT native Linux sensor guide](docs/NATIVE_ENDPOINT_SENSOR.md)
+- [FIRSTLIGHT and File Guard release acceptance matrix](docs/RELEASE_ACCEPTANCE_MATRIX.md)
+- [SATARK File Guard Android acceptance runbook](docs/FILE_GUARD_ACCEPTANCE.md)
+- [Final repository completion audit](docs/FINAL_COMPLETION_AUDIT.md)
+
+File Guard and FIRSTLIGHT have separate release decisions. CI results do not replace physical Android-device, disposable Linux endpoint, hosted identity, real object-store or off-host recovery acceptance.
