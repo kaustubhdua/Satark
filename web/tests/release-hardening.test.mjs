@@ -200,16 +200,24 @@ test('local analysis rate limits include a standards-based retry hint without en
 });
 
 const approvalsBackend = readFileSync(new URL('../../satark_backend.py', import.meta.url), 'utf8');
-test('simulation-only approval endpoints are retired from the production API', () => {
+const nativeResponseApi = readFileSync(new URL('../../firstlight_response_api.py', import.meta.url), 'utf8');
+const nativeResponseHelper = readFileSync(new URL('../../scripts/satark_firstlight_response.py', import.meta.url), 'utf8');
+const responseAgentUnit = readFileSync(new URL('../../deploy/firstlight/satark-firstlight-response.service', import.meta.url), 'utf8');
+const firewallHelperUnit = readFileSync(new URL('../../deploy/firstlight/satark-firstlight-firewall.service', import.meta.url), 'utf8');
+test('native response routes use a separate privileged helper boundary', () => {
   assert.doesNotMatch(approvalsBackend, /firstlight\/approvals/);
-  assert.match(approvalsBackend, /guarded Wazuh response routes/);
+  assert.match(nativeResponseApi, /available_response_actions/);
+  assert.match(nativeResponseHelper, /SO_PEERCRED/);
+  assert.match(nativeResponseHelper, /response-enabled/);
+  assert.match(firewallHelperUnit, /AmbientCapabilities=CAP_NET_ADMIN/);
+  assert.doesNotMatch(responseAgentUnit, /CAP_NET_ADMIN/);
 });
 
 test('homepage describes the actual deterministic stages and guarded response boundary', () => {
   assert.match(homePage, /Five investigation stages, one decision for you/);
   assert.doesNotMatch(homePage, /Response planning|response actions stay simulations|six independent AI agents/i);
-  assert.match(homePage, /Live response is a separate saved-case Wazuh workflow/);
-  assert.match(homePage, /private allowlisted lab is configured/);
+  assert.match(homePage, /Native response is a separate saved-case workflow/);
+  assert.match(homePage, /endpoint acceptance and local policy configuration/);
 });
 
 test('homepage stage count matches the deterministic FIRSTLIGHT engine contract', () => {
