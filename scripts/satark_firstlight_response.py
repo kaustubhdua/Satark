@@ -220,7 +220,8 @@ def ensure_firewall_layout() -> None:
     expected_sets = {"blocked_ipv4": "ipv4_addr", "blocked_ipv6": "ipv6_addr"}
     for item in sets:
         name = item.get("name")
-        if name not in expected_sets or item.get("type") != expected_sets[name] or "timeout" not in item.get("flags", [])\n                or item.get("timeout", TTL_SECONDS * 1000) > TTL_SECONDS * 1000:
+        if name not in expected_sets or item.get("type") != expected_sets[name] or "timeout" not in item.get("flags", [])
+                or item.get("timeout", TTL_SECONDS * 1000) > TTL_SECONDS * 1000:
             raise ResponsePolicyError("dedicated FIRSTLIGHT nftables set has unexpected type or flags")
     found_rules = [_rule_set_name(rule) for rule in rules]
     if any(name is None for name in found_rules) or len(set(found_rules)) != len(found_rules):
