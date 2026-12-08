@@ -1,52 +1,23 @@
-# Exact-SHA release evidence
+# Exact-SHA release gate
 
-This file is an operator record, not a substitute for GitHub Actions evidence.
-
-## Release candidate
-
-- Repository: `kaustubhdua/Satark`
 - Candidate branch: `codex/satark-mainline-integration`
-- Candidate commit: update after the final code/documentation commit.
-- Production deployed SHA: NOT DEPLOYED / NOT VERIFIED.
-- Approval: repository owner sign-off required.
+- Review PR: [#283](https://github.com/kaustubhdua/Satark/pull/283)
+- Base: `main` at `c667c73bd280d9f4b8605824cc7957ef81c04164`
+- Candidate SHA: the current PR #283 head; the final handover records the exact SHA after all documentation changes.
+- Production deployment: **NOT PERFORMED**
+- Merge status: **DRAFT / NOT MERGED**
 
-## Required workflows
+## Required exact-SHA checks
 
-For the exact candidate SHA, verify completed success for:
+Before owner approval, verify that all applicable runs below have `head_sha` equal to the current PR head:
 
-1. CI
-2. FIRSTLIGHT API CI
-3. Web CI
-4. Android File Guard
-5. CodeQL
-6. Dependency/security audit
-7. Production smoke (only when that exact SHA is deployed to the approved environment)
+1. CI and release-gate consistency.
+2. FIRSTLIGHT API CI, including PostgreSQL migration/RLS, idempotency, response, key rotation, backup/restore, systemd and container checks.
+3. Web CI, including typecheck, native rule parity, browser regression, production build and route smoke.
+4. Android File Guard CI, including merged-manifest privacy check, APK build, signer record and Android emulator install/launch.
+5. Security/dependency audit, CodeQL, DAST and production smoke.
+6. Native sensor regression tests.
 
-Record each workflow run URL and `head_sha`. A green workflow for an earlier commit does not satisfy this gate.
+A green run on an earlier SHA is historical evidence only. If any code or workflow changes after a green run, rerun the affected gate on the new PR head. External acceptance remains required as specified in [the acceptance matrix](../docs/RELEASE_ACCEPTANCE_MATRIX.md).
 
-## Separate external evidence
-
-### File Guard
-- Release APK SHA-256 and signer:
-- Device model / Android version:
-- Offline/privacy and network inspection:
-- SAF / Sharesheet / folder grants:
-- Scan cancellation / recovery:
-- Dataset provenance and held-out evaluation:
-
-### FIRSTLIGHT
-- PostgreSQL migration and RLS:
-- Multiple-tenant negative tests:
-- Real Linux sensor enrollment and telemetry:
-- Native response systemd/nftables acceptance:
-- Evidence object-store persistence and reconciliation:
-- Worker restart / retry / dead-letter:
-- Hosted login / MFA:
-- Off-host backup and isolated restore:
-- Production deployment identity and rollback:
-
-## Release decision
-
-- File Guard: NOT ACCEPTED until its independent evidence is complete.
-- FIRSTLIGHT: NOT ACCEPTED until its independent evidence is complete.
-- Production deployment: requires explicit repository-owner approval.
+Do not merge or deploy from this document. The repository owner must explicitly approve those actions.
