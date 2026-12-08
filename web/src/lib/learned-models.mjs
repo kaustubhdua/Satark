@@ -1,9 +1,9 @@
 // Inference for SATARK's trained models (see ml/; each model file carries its held-out metrics). Dependency-free and
 // bit-for-bit compatible with the Python reference (ml/train_*.py); parity is enforced by tests.
-import urlModel from './models/url-host-v1.json' with { type: 'json' };
+import urlModel from './models/url-host-v2.json' with { type: 'json' };
 import messageModel from './models/message-v1.json' with { type: 'json' };
-import emailModel from './models/email-v1.json' with { type: 'json' };
-import pdfModel from './models/pdf-v1.json' with { type: 'json' };
+import emailModel from './models/email-v2.json' with { type: 'json' };
+import pdfModel from './models/pdf-v2.json' with { type: 'json' };
 import imageModel from './models/image-v1.json' with { type: 'json' };
 
 export const MODELS = { url: urlModel, message: messageModel, email: emailModel, pdf: pdfModel, image: imageModel };
