@@ -21,7 +21,7 @@ Security objectives are confidentiality between tenants, integrity and provenanc
 | Android file input | Malformed or oversized file exploits parser or exhausts memory | User-selected files, bounded inspection paths, offline processing | Fuzzing, large-file and physical-device tests still required |
 | Browser to API | Session theft, CSRF, cross-tenant access | Authenticated proxy, session handling, server-side membership checks | Hosted login/MFA and production browser acceptance remain external gates |
 | API to PostgreSQL | Runtime superuser or BYPASSRLS bypasses tenant policies | Dedicated runtime role, role-hardening script, RLS and readiness assertions | Must pass exact-SHA PostgreSQL integration and production-role checks |
-| API to object store | Path traversal, object substitution, partial writes or orphan objects | Server-generated keys, digest verification, bounded content types and reconciliation tooling | S3-specific fault injection and production bucket acceptance remain required |
+| API to object store | Path traversal, object substitution, partial writes or orphan objects | Server-generated keys, digest verification, bounded content types and reconciliation tooling | S3 fake-client reconciliation tests run in CI; real bucket fault injection and production bucket acceptance remain required |
 | Sensor to API | Forged telemetry, replay, oversized batches, cross-tenant writes | HMAC-SHA256, timestamp, nonce registry, strict schema and server-side tenant/case mapping | Compromised sensor key can forge telemetry for that sensor; revoke/rotate promptly |
 | Local sensor journal | Local tampering, truncation, disk exhaustion, crash during checkpoint | Hash-chain journal, bounded spool, atomic state writes and checkpoint-after-ack | A root-compromised endpoint can rewrite collector and journal; hash chain is not tamper-proof |
 | Investigation worker | Duplicate delivery, lease loss, cross-tenant job reads | Durable job rows, leases/retries, dedicated worker DB role and tenant policies | Multi-replica restart and dead-letter acceptance still required |
@@ -35,6 +35,8 @@ Security objectives are confidentiality between tenants, integrity and provenanc
 ### Tenant escape
 Every sensor event derives tenant, case and actor from the enrolled sensor record. Client-supplied tenant/case fields do not establish ownership. PostgreSQL RLS is required in production and the API refuses unsafe runtime roles. Negative tests must use multiple tenants and the actual non-superuser runtime role.
 
+RLS residual: the API sets actor context transaction-locally through a custom PostgreSQL setting while using a shared, non-superuser runtime login. The runtime role has no SUPERUSER or BYPASSRLS privilege, and RLS protects against omitted tenant filters and ordinary query mistakes. A fully compromised API process that holds the runtime credential can still set another actor context; RLS is not a boundary against complete API-process compromise. Parameterized queries, API authorization, least privilege and process isolation remain required.
+
 ### Sensor replay and identity collision
 The protocol authenticates timestamp, nonce and exact body bytes. Event identity includes sensor identity and source-specific cursor/observation identity. A unique database constraint on `(sensor_id, event_id)` is authoritative; concurrent duplicate requests must not create duplicate evidence.
 
@@ -42,7 +44,7 @@ The protocol authenticates timestamp, nonce and exact body bytes. Event identity
 The stored digest detects byte changes relative to the recorded digest. It does not independently prove that a source was authentic, that the endpoint was uncompromised, or that a local collector did not falsify an observation.
 
 ### Privileged response
-The agent cannot invoke a shell or arbitrary nftables expression. The helper accepts only a fixed five-minute block action for a public IP outside root-owned protected CIDRs. It records a durable command ID before execution; an interrupted `started` receipt becomes `unknown` and is never automatically re-executed. The helper independently checks the dedicated table and verifies the expiring set entry.
+The agent cannot invoke a shell or arbitrary nftables expression. The helper accepts only a fixed five-minute block action for a public IP outside root-owned protected CIDRs. It records a durable command ID before execution; an interrupted `started` receipt becomes `unknown` and is never automatically re-executed. The helper reads back its dedicated table and verifies the expiring set entry. A separate operator script, `scripts/verify_native_response_host.sh`, provides independent endpoint verification.
 
 ## Operational requirements
 
