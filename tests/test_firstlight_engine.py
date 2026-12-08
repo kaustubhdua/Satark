@@ -146,6 +146,23 @@ class FirstlightEngineTests(unittest.TestCase):
         self.assertEqual(finding["evidence_ids"], ["NATIVE-NET-001"])
         self.assertEqual(finding["rule_id"], "FL-NATIVE-NET-001")
 
+    def test_native_sensor_does_not_flag_private_destination_on_abused_port(self):
+        event = {
+            "event_id": "NATIVE-NET-PRIVATE",
+            "timestamp": "2026-10-10T09:15:00Z",
+            "source": "FIRSTLIGHT Native Sensor",
+            "kind": "network_connection",
+            "summary": "Outbound socket observed",
+            "details": {
+                "provider": "firstlight-native-sensor",
+                "details": {"remote_ip": "10.0.0.5", "remote_port": 4444, "protocol": "tcp"},
+            },
+        }
+        result = investigate_case(self.case, [seal_evidence(event)])
+        self.assertFalse(any(
+            finding["rule_id"] == "FL-NATIVE-NET-001" for finding in result["findings"]
+        ))
+
     def test_timeline_sorts_by_instant_across_timezones(self):
         events = [dict(event) for event in self.events]
         events[0]["timestamp"] = "2026-10-10T09:00:00+02:00"
