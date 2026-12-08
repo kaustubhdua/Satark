@@ -88,3 +88,9 @@ Evidence storage supports local filesystem and optional S3-compatible configurat
 6. Operator to response: requester, approver and executor separation, explicit confirmation, expiry and separate verification.
 
 See [THREAT_MODEL.md](THREAT_MODEL.md), [NATIVE_ENDPOINT_SENSOR.md](NATIVE_ENDPOINT_SENSOR.md) and [RELEASE_ACCEPTANCE_MATRIX.md](RELEASE_ACCEPTANCE_MATRIX.md).
+
+## Detection registry and compatibility boundary
+
+The deterministic registry is version 1.1.0 and contains the existing investigation rules plus four first-party native-sensor rules: failed-authentication burst, successful authentication after a burst, public-destination/common-port observation, and script-capable process execution from temporary directories. Each rule has a stable ID, review date, severity/confidence semantics, evidence references, false-positive notes and limitations. Findings remain triage leads, not verdicts; no precision/recall claim is made without an independently labelled holdout corpus.
+
+The active runtime, dependency manifests, deployment configuration, workers, routes and UI do not depend on Wazuh. A narrow deterministic parser remains allowlisted only to interpret historical imported source-severity records; it has no API client, indexer, worker, package, service, environment variable or deployment role. The automated first-party runtime guard enforces this boundary.
