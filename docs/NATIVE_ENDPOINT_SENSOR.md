@@ -81,7 +81,7 @@ On a disposable Linux host only, temporarily write exactly `enabled` to `/etc/sa
 
 ## Response scope and safety
 
-The only supported native response action is a five-minute nftables block for a globally routable IPv4/IPv6 address. Account disabling, process termination, host isolation and arbitrary command execution are not supported.
+The only supported native response action is a five-minute nftables block for a globally routable IPv4/IPv6 address. Account disabling, process termination, host isolation and arbitrary command execution are not supported. After the agent reports an applied result, a separate operator must run `sudo bash scripts/verify_native_response_host.sh <public-ip>` from an independent shell and preserve the output as acceptance evidence. The helper's own verification and an agent acknowledgement do not replace this separate operator check.
 
 Response is disabled by default at two independent boundaries. To make the action available, an administrator must explicitly set `SATARK_ENABLE_LIVE_RESPONSE=true`, configure `FIRSTLIGHT_NATIVE_PROTECTED_NETWORKS` on the API, provision the root-owned endpoint exclusions file, and change the local `/etc/satark-firstlight/response-enabled` switch from `disabled` to `enabled` only after endpoint acceptance. The API and privileged endpoint helper independently reject protected or non-global targets. The action also requires a different requester, approver and executor, exact confirmation, signed delivery and a separate human verifier.
 
