@@ -27,7 +27,7 @@ class ResponseLedgerTests(unittest.TestCase):
             tenant_id="tenant-a", case_id="case-a", requested_by="analyst-a",
             action="native.block_ip", target=self.SENSOR_ID,
             reason="Case case-a: verified suspicious activity", payload={"sensor_id": self.SENSOR_ID, "ip_address": "8.8.8.8"},
-            idempotency_key="idem-0000000000000001", expires_in_seconds=600,
+            idempotency_key="test-idempotency-key-001", expires_in_seconds=600,
         )
 
     def tearDown(self):
@@ -44,7 +44,7 @@ class ResponseLedgerTests(unittest.TestCase):
             action="native.block_ip", target=sensor_id,
             reason="Block confirmed malicious external source",
             payload={"sensor_id": sensor_id, "ip_address": "8.8.8.8"},
-            idempotency_key="native-command-00000001", expires_in_seconds=600,
+            idempotency_key="test-idempotency-key-002", expires_in_seconds=600,
         )
         self.ledger.decide(
             approval.approval_id, tenant_id="tenant-a", case_id="case-a",
@@ -89,7 +89,7 @@ class ResponseLedgerTests(unittest.TestCase):
                     tenant_id="tenant-a", case_id="case-a", requested_by="analyst-a",
                     action="native.block_ip", target=self.SENSOR_ID, reason="test",
                     payload={"sensor_id": self.SENSOR_ID, "ip_address": "8.8.8.8"},
-                    idempotency_key="private-ledger-permissions-01",
+                    idempotency_key="test-idempotency-key-003",
                 )
                 if os.name != "nt":
                     self.assertEqual(stat.S_IMODE(directory.stat().st_mode), 0o700)
@@ -119,16 +119,16 @@ class ResponseLedgerTests(unittest.TestCase):
         with self.assertRaisesRegex(ResponseExecutionError, "not allowlisted"):
             self.ledger.create_approval(tenant_id="tenant-a", case_id="case-a", requested_by="analyst-a",
                 action="shell.execute", target=self.SENSOR_ID, reason="reason", payload={"shell": "bad"},
-                idempotency_key="idem-0000000000000002")
+                idempotency_key="test-idempotency-key-004")
         with self.assertRaisesRegex(ResponseExecutionError, "payload"):
             self.ledger.create_approval(tenant_id="tenant-a", case_id="case-a", requested_by="analyst-a",
                 action="native.block_ip", target=self.SENSOR_ID, reason="reason",
                 payload={"sensor_id": self.SENSOR_ID, "ip_address": "8.8.8.8", "shell": "bad"},
-                idempotency_key="idem-0000000000000003")
+                idempotency_key="test-idempotency-key-005")
         with self.assertRaisesRegex(ResponseExecutionError, "idempotency"):
             self.ledger.create_approval(tenant_id="tenant-a", case_id="case-a", requested_by="analyst-a",
                 action="native.block_ip", target=self.SENSOR_ID, reason="reason", payload={"sensor_id": self.SENSOR_ID, "ip_address": "8.8.8.8"},
-                idempotency_key="idem-0000000000000001")
+                idempotency_key="test-idempotency-key-006")
 
     def test_expired_approval_cannot_execute(self):
         self.approve()
