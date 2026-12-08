@@ -113,7 +113,7 @@ class NativeAgentTests(unittest.TestCase):
                 return (json.dumps({
                     "status": "applied", "command_id": command["command_id"],
                     "address": "8.8.8.8", "ttl_seconds": 300,
-                }) + "\\n").encode("utf-8")
+                }) + "\n").encode("utf-8")
         fake = FakeSocket()
         with patch("firstlight_native_agent.socket.socket", return_value=fake) as connect:
             result = _execute_native_command(command, sensor_id)
