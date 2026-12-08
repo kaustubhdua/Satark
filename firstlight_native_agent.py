@@ -224,14 +224,14 @@ def _execute_native_command(command: dict, agent_id: str) -> dict:
         "address": str(address),
         "ttl_seconds": 300,
         "command_id": command_id,
-    }) + b"\\n"
+    }) + b"\n"
     try:
         with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as client:
             client.settimeout(15)
             client.connect("/run/satark-firstlight-response/control.sock")
             client.sendall(request_payload)
             raw = client.recv(16 * 1024 + 1)
-            if len(raw) > 16 * 1024 or not raw.endswith(b"\\n"):
+            if len(raw) > 16 * 1024 or not raw.endswith(b"\n"):
                 raise ValueError("privileged response helper returned an oversized or incomplete result")
         result = json.loads(raw[:-1].decode("utf-8"))
     except (OSError, ValueError, UnicodeDecodeError, json.JSONDecodeError) as exc:
