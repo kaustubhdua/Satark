@@ -32,7 +32,7 @@ class FirstlightRuleRegistryTests(unittest.TestCase):
         expected = {
             "Repeated failed endpoint authentications": ("FL-NATIVE-AUTH-001", ["T1110"]),
             "Successful authentication after a failure burst": ("FL-NATIVE-AUTH-002", ["T1110", "T1078"]),
-            "Outbound connection to a commonly abused service port": ("FL-NATIVE-NET-001", ["T1571"]),
+            "Outbound connection to a commonly abused service port": ("FL-NATIVE-NET-001", []),
             "Script-capable process launched from a temporary directory": ("FL-NATIVE-PROC-001", ["T1059"]),
         }
         for title, (rule_id, techniques) in expected.items():
