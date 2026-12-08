@@ -70,7 +70,9 @@ Run these tests on at least one supported 64-bit ARM device for each Android maj
 
 ## Dataset and detection limitations
 
-The Android build packages a checksum-verified EMBER2024 APK hash snapshot. It does not bundle malware binaries. The intelligence database is a historical hash lookup, not a continuously updated threat feed. A hash miss is not a safe verdict. Structural and byte-pattern checks are triage signals, not a certified antivirus engine.
+The Android build packages a checksum-verified EMBER2024 APK hash snapshot; it does not bundle malware binaries. Provenance is pinned to Hugging Face dataset `joyce8/EMBER2024`, revision `8cc201a3d2a1cb2957123eb5ad996d5a3178bbcc`. The dataset card at that exact revision declares Apache-2.0 ([pinned source revision](https://huggingface.co/datasets/joyce8/EMBER2024/tree/8cc201a3d2a1cb2957123eb5ad996d5a3178bbcc)). The downloader records archive SHA-256 and byte-size pins for the APK splits used by the Android snapshot; the unpinned challenge archive is not accepted as a release source. The app packages hash metadata and labels only, not the source APK binaries.
+
+The intelligence database is a historical hash lookup, not a continuously updated threat feed. A hash miss is not a safe verdict. Structural and byte-pattern checks are triage signals, not a certified antivirus engine. The repository does not currently publish independently measured precision, recall, false-positive rate or false-negative rate for the Android app.
 
 The Android app does not bundle native YARA. Desktop-only YARA rules are not an Android capability. Keep the source revision, source archive digest, conversion manifest, CSV part digests, label mapping and import counts with every dataset release. Do not represent synthetic or unlabelled data as real-world malware evaluation.
 
@@ -89,4 +91,4 @@ The Android app does not bundle native YARA. Desktop-only YARA rules are not an 
 - Dataset source revision, license and checksums:
 - Operator and date:
 
-**Release status remains NOT ACCEPTED until physical-device and dataset evidence is recorded.**
+**Release status remains NOT ACCEPTED until physical-device acceptance is recorded.** Dataset source revision, license metadata and archive checksum provenance are recorded above; this does not constitute a detection-accuracy evaluation.
