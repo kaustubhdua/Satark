@@ -69,7 +69,7 @@ systemctl list-timers 'satark-firstlight-*'
 journalctl -u satark-firstlight-collect.service -u satark-firstlight-upload.service
 ```
 
-Run `sudo bash scripts/accept_native_response_host.sh` on a disposable Linux host after installing the units, configuring protected networks and explicitly enabling the local response switch. The script refuses to touch a pre-existing FIRSTLIGHT nftables table and cleans up its test table. Enable `satark-firstlight-response.timer` only after that external acceptance run passes. It polls every 30 seconds. To enable the local switch, write exactly `enabled` to `/etc/satark-firstlight/response-enabled` as root with mode `0600`; this is separate from the API-side feature flag.
+On a disposable Linux host only, temporarily write exactly `enabled` to `/etc/satark-firstlight/response-enabled` as root with mode `0600`, then run `sudo bash scripts/accept_native_response_host.sh`. The script refuses to touch a pre-existing FIRSTLIGHT nftables table and cleans up its test table. Immediately restore the local switch to `disabled` after the test unless a separate operator has approved ongoing response. Enable `satark-firstlight-response.timer` only after the external acceptance run passes; it polls every 30 seconds. Ongoing response requires both the API-side feature flag and the independent local switch.
 
 ## Collection scope and limitations
 
