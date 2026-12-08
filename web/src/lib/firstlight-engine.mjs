@@ -467,7 +467,7 @@ export async function investigateCase(caseObj, evidence, options = {}) {
 function isGlobalIp(value) {
   if (typeof value !== 'string') return false;
   const parts = value.split('.');
-  if (parts.length === 4 && parts.every(part => /^\\d{1,3}$/.test(part) && Number(part) <= 255)) {
+  if (parts.length === 4 && parts.every(part => /^\d{1,3}$/.test(part) && Number(part) <= 255)) {
     const [a, b, c] = parts.map(Number);
     if (a === 0 || a === 10 || a === 127 || a >= 224 || (a === 169 && b === 254) ||
         (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) ||
