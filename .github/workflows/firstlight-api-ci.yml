@@ -276,7 +276,13 @@ jobs:
         run: sh -n deploy/postgres-init/01-create-roles.sh
       - name: Validate native response scripts and systemd units
         run: |
+          set -euo pipefail
           bash -n scripts/accept_native_response_host.sh scripts/verify_native_response_host.sh scripts/install_firstlight_native_sensor.sh
+          # systemd-analyze checks ExecStart paths; stage the same interpreter/script
+          # locations the endpoint installer creates, without executing the helper.
+          sudo install -d -m 0755 /opt/satark-firstlight/venv/bin /opt/satark-firstlight/scripts
+          sudo ln -sfn "$(command -v python3)" /opt/satark-firstlight/venv/bin/python
+          sudo install -m 0644 scripts/satark_firstlight_response.py /opt/satark-firstlight/scripts/satark_firstlight_response.py
           systemd-analyze verify deploy/firstlight/satark-firstlight-response.service deploy/firstlight/satark-firstlight-firewall.service deploy/firstlight/satark-firstlight-response.timer
 
       - name: Validate local self-hosted Compose configuration
