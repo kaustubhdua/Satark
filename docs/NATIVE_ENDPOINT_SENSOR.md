@@ -79,6 +79,17 @@ On a disposable Linux host only, temporarily write exactly `enabled` to `/etc/sa
 - File integrity: metadata and hashes for explicitly selected paths. It does not upload file contents. Incomplete scans suppress deletion inference.
 - Platform: Linux only. No Windows/macOS agent, kernel/eBPF telemetry, kernel audit stream, tamper-resistant self-protection, remote configuration management or vulnerability management.
 
+## Native detection rules
+
+The deterministic engine is version 1.1.0. Four first-party native-sensor rules are registered with stable IDs, individual review dates, limitations, false-positive notes and evidence references (reviewed 8 December 2026):
+
+- `FL-NATIVE-AUTH-001` — at least five failed authentication events from one source IP within five minutes (ATT&CK T1110).
+- `FL-NATIVE-AUTH-002` — a successful authentication from that source within 30 minutes after the failure burst (ATT&CK T1110 and T1078).
+- `FL-NATIVE-NET-001` — outbound connection to a public address on a small fixed set of commonly abused ports. This is a low-confidence port heuristic with no ATT&CK mapping; it does not establish C2 or malicious payload.
+- `FL-NATIVE-PROC-001` — a script-capable process launched from `/tmp`, `/var/tmp` or `/dev/shm` (ATT&CK T1059).
+
+Findings cite the supporting event IDs and carry severity, confidence, rule version, provenance and limitations. These are investigation leads, not verdicts. The test corpus verifies rule behavior and benign thresholds; it is not an independently labelled holdout evaluation. Precision, recall, false-positive rate and detection latency have not been established.
+
 ## Response scope and safety
 
 The only supported native response action is a five-minute nftables block for a globally routable IPv4/IPv6 address. Account disabling, process termination, host isolation and arbitrary command execution are not supported. After the agent reports an applied result, a separate operator must run `sudo bash scripts/verify_native_response_host.sh <public-ip>` from an independent shell and preserve the output as acceptance evidence. The helper's own verification and an agent acknowledgement do not replace this separate operator check.
