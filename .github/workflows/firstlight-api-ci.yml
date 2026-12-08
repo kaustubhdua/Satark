@@ -163,6 +163,7 @@ jobs:
             tests/test_firstlight_native_protocol.py \
             tests/test_firstlight_native_agent.py \
             tests/test_firstlight_native_api.py \
+            tests/test_firstlight_sensor_key_rotation.py \
             tests/test_firstlight_native_idempotency.py \
             tests/test_native_journal_spool.py \
             tests/test_firstlight_native_response.py \
