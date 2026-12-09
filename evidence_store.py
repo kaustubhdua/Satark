@@ -161,3 +161,26 @@ def delete_object(object_key: str) -> None:
     except Exception:
         # An orphan is recoverable; never mask the original request error.
         pass
+
+
+def list_objects() -> list[tuple[str, Any]]:
+    """Return ``(object_key, last_modified)`` for every object under the configured prefix."""
+    bucket, prefix = _config()
+    client = client_factory()
+    found: list[tuple[str, Any]] = []
+    token: str | None = None
+    try:
+        while True:
+            kwargs: dict[str, Any] = {"Bucket": bucket, "Prefix": prefix}
+            if token:
+                kwargs["ContinuationToken"] = token
+            page = client.list_objects_v2(**kwargs)
+            for item in page.get("Contents", []):
+                found.append((S3Location(bucket, item["Key"]).uri(), item["LastModified"]))
+            if not page.get("IsTruncated"):
+                return found
+            token = page["NextContinuationToken"]
+    except EvidenceStoreError:
+        raise
+    except Exception as exc:
+        raise EvidenceStoreError("S3 evidence storage is unavailable.") from exc

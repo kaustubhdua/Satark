@@ -7,7 +7,9 @@ commit. Objects younger than --grace-seconds are never touched because an in-fli
 request may not have committed yet. Referenced objects are never deleted; evidence
 rows whose object is missing are reported as an integrity problem.
 
-Only the filesystem backend is supported. S3 reconciliation is NOT implemented.
+Both backends are supported. For S3 the bucket and prefix come from SATARK_S3_*
+and the object's LastModified time is used for the grace period. Run it with
+credentials that may list and delete only that prefix; the default is report-only.
 """
 from __future__ import annotations
 
@@ -68,6 +70,46 @@ def reconcile(db, root: Path, *, grace_seconds: int = 3600, delete_orphans: bool
     }
 
 
+def reconcile_s3(db, *, grace_seconds: int = 3600, delete_orphans: bool = False, now: float | None = None) -> dict:
+    """Compare the configured S3 prefix with committed evidence rows."""
+    import evidence_store
+    import satark_backend as backend
+
+    now = time.time() if now is None else now
+    referenced = {
+        key: evidence_id
+        for evidence_id, key in db.execute(select(backend.Evidence.id, backend.Evidence.object_key))
+        if evidence_store.is_s3_key(str(key))
+    }
+    bucket, prefix = evidence_store._config()
+    in_scope = {key: evidence_id for key, evidence_id in referenced.items()
+                if key.startswith(f"s3://{bucket}/{prefix}")}
+    listed = evidence_store.list_objects()
+    listed_keys = {key for key, _ in listed}
+    orphans, deleted, too_new = [], [], 0
+    client = evidence_store.client_factory() if delete_orphans else None
+    for key, modified in listed:
+        if key in in_scope:
+            continue
+        tail = key[len(f"s3://{bucket}/{prefix}"):].split("/")
+        if len(tail) != 3 or not all(UUID_RE.fullmatch(part) for part in tail):
+            continue  # not an evidence object this system wrote
+        modified_ts = modified.timestamp() if hasattr(modified, "timestamp") else float(modified)
+        if now - modified_ts < grace_seconds:
+            too_new += 1
+            continue
+        orphans.append(key)
+        if delete_orphans:
+            location = evidence_store.parse_location(key)
+            client.delete_object(Bucket=location.bucket, Key=location.key)
+            deleted.append(key)
+    missing = sorted(evidence_id for key, evidence_id in in_scope.items() if key not in listed_keys)
+    return {
+        "orphan_objects": orphans, "deleted": deleted, "skipped_recent": too_new,
+        "stale_partial_files": [], "referenced_but_missing": missing,
+    }
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--grace-seconds", type=int, default=3600)
@@ -75,12 +117,16 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     import satark_backend as backend
 
-    if os.getenv("SATARK_EVIDENCE_BACKEND", "filesystem").lower() != "filesystem":
-        print("only the filesystem evidence backend can be reconciled", file=sys.stderr)
+    selected = os.getenv("SATARK_EVIDENCE_BACKEND", "filesystem").lower()
+    if selected not in {"filesystem", "s3"}:
+        print("SATARK_EVIDENCE_BACKEND must be filesystem or s3", file=sys.stderr)
         return 2
     with backend.SessionLocal() as db:
-        report = reconcile(db, Path(os.getenv("SATARK_EVIDENCE_DIR", "./data/evidence")),
-                           grace_seconds=args.grace_seconds, delete_orphans=args.delete_orphans)
+        if selected == "s3":
+            report = reconcile_s3(db, grace_seconds=args.grace_seconds, delete_orphans=args.delete_orphans)
+        else:
+            report = reconcile(db, Path(os.getenv("SATARK_EVIDENCE_DIR", "./data/evidence")),
+                               grace_seconds=args.grace_seconds, delete_orphans=args.delete_orphans)
     print(json.dumps(report, indent=2))
     return 1 if report["referenced_but_missing"] else 0
 
