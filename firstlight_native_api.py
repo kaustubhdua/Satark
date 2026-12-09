@@ -125,10 +125,13 @@ def list_sensor_enrollments(
 @router.post("/enrollments", status_code=201)
 def enroll_native_sensor(
     body: SensorEnrollmentInput,
+    response: Response,
     user: User = Depends(current_user),
     db: Session = Depends(db_session),
 ):
     require_membership(db, user, body.tenant_id, {"owner", "analyst"})
+    response.headers["Cache-Control"] = "no-store"
+    response.headers["Pragma"] = "no-cache"
     case = db.scalar(select(Case).where(Case.id == body.case_id, Case.tenant_id == body.tenant_id))
     if not case:
         raise HTTPException(404, "Case not found.")
@@ -154,6 +157,7 @@ def enroll_native_sensor(
 @router.post("/enrollments/{sensor_id}/rotate")
 def rotate_native_sensor_key(
     sensor_id: str,
+    response: Response,
     user: User = Depends(current_user),
     db: Session = Depends(db_session),
 ):
@@ -163,6 +167,8 @@ def rotate_native_sensor_key(
     require_membership(db, user, row.tenant_id, {"owner", "analyst"})
     if row.status != "active":
         raise HTTPException(409, "Only active sensors can rotate their keys.")
+    response.headers["Cache-Control"] = "no-store"
+    response.headers["Pragma"] = "no-cache"
     sensor_key = secrets.token_bytes(32)
     row.key_encrypted = _sensor_cipher().encrypt(sensor_key).decode("ascii")
     row.key_fingerprint = hashlib.sha256(sensor_key).hexdigest()
