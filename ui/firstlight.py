@@ -16,14 +16,14 @@ def render_firstlight() -> None:
         '<p style="color:var(--text-secondary,#94a3b8);max-width:850px">'
         'The legacy Streamlit incident prototype has been retired. The operational '
         'workspace uses authenticated case storage, source-backed evidence and a '
-        'separate guarded Wazuh integration.</p>',
+        'separate guarded native response workflow.</p>',
         unsafe_allow_html=True,
     )
     st.info("This legacy page does not load training incidents, fabricate alerts, persist evidence, or simulate response actions.")
     st.warning("Do not use this page for operational incident handling. The authenticated FIRSTLIGHT backend must be configured and verified before real case data is submitted.")
     st.markdown("### Current integration boundary")
     st.markdown(
-        "- Wazuh alert ingestion is optional and requires a private, trusted Indexer connection."
+        "- Native Linux sensor telemetry is optional and needs an enrolled sensor and the self-hosted API."
         "\n- Persistent cases and evidence require the self-hosted API, PostgreSQL and private evidence storage."
         "\n- Live response remains disabled by default and requires an authorized disposable-agent acceptance test."
     )

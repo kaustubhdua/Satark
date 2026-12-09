@@ -100,17 +100,34 @@ class NativeAgentTests(unittest.TestCase):
             "payload": {"sensor_id": sensor_id, "ip_address": "8.8.8.8"},
             "expires_at": (datetime.now(timezone.utc) + timedelta(minutes=2)).isoformat(),
         }
-        completed = type("Completed", (), {
-            "returncode": 0,
-            "stdout": json.dumps({"status": "applied", "address": "8.8.8.8", "ttl_seconds": 300}),
-        })()
-        with patch("firstlight_native_agent.subprocess.run", return_value=completed) as run:
+        replies = [
+            {"status": "applied", "address": "8.8.8.8", "ttl_seconds": 300},
+            {"status": "verified", "address": "8.8.8.8", "present": True},
+        ]
+        with patch("firstlight_native_agent._helper_request", side_effect=replies) as helper:
             result = _execute_native_command(command, sensor_id)
         self.assertEqual(result["status"], "applied")
-        args = run.call_args.args[0]
-        self.assertEqual(args[:3], ["sudo", "-n", "/usr/local/sbin/satark-firstlight-response"])
-        self.assertEqual(args[3:], ["block-ip", "--address", "8.8.8.8"])
-        self.assertFalse(run.call_args.kwargs.get("shell", False))
+        # The unprivileged agent only sends fixed-schema requests; it never execs a helper or sudo.
+        self.assertEqual([c.args[0] for c in helper.call_args_list], [
+            {"action": "block-ip", "address": "8.8.8.8"},
+            {"action": "verify-block", "address": "8.8.8.8"},
+        ])
+
+    def test_response_is_unknown_not_applied_when_firewall_readback_disagrees(self):
+        sensor_id = "44444444-4444-4444-8444-444444444444"
+        command = {
+            "command_id": "55555555-5555-4555-8555-555555555555",
+            "approval_id": "66666666-6666-4666-8666-666666666666",
+            "sensor_id": sensor_id, "action": "native.block_ip", "target": sensor_id,
+            "payload": {"sensor_id": sensor_id, "ip_address": "8.8.8.8"},
+            "expires_at": (datetime.now(timezone.utc) + timedelta(minutes=2)).isoformat(),
+        }
+        replies = [{"status": "applied", "address": "8.8.8.8", "ttl_seconds": 300},
+                   {"status": "verified", "address": "8.8.8.8", "present": False}]
+        with patch("firstlight_native_agent._helper_request", side_effect=replies):
+            self.assertEqual(_execute_native_command(command, sensor_id)["status"], "unknown")
+        with patch("firstlight_native_agent._helper_request", side_effect=FileNotFoundError):
+            self.assertEqual(_execute_native_command(command, sensor_id)["status"], "unknown")
 
     def test_native_response_agent_rejects_private_target_before_helper(self):
         sensor_id = "44444444-4444-4444-8444-444444444444"
@@ -121,10 +138,10 @@ class NativeAgentTests(unittest.TestCase):
             "payload": {"sensor_id": sensor_id, "ip_address": "10.0.0.1"},
             "expires_at": (datetime.now(timezone.utc) + timedelta(minutes=2)).isoformat(),
         }
-        with patch("firstlight_native_agent.subprocess.run") as run:
+        with patch("firstlight_native_agent._helper_request") as helper:
             result = _execute_native_command(command, sensor_id)
         self.assertEqual(result["status"], "failed")
-        run.assert_not_called()
+        helper.assert_not_called()
 
     def test_upload_rejects_plain_http_and_wrong_route(self):
         with self.assertRaisesRegex(ValueError, "HTTPS"):

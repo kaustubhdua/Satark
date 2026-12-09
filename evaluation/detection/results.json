@@ -1,0 +1,345 @@
+{
+  "dev": {
+    "benign_scenarios_with_any_alert": 0.1429,
+    "false_negative_rate": 0.0,
+    "false_positive_rate": 0.0238,
+    "malicious_scenarios_alerted": 1.0,
+    "pairs": {
+      "fn": 0,
+      "fp": 1,
+      "tn": 41,
+      "tp": 6
+    },
+    "precision": 0.8571,
+    "recall": 1.0,
+    "scenarios": 12
+  },
+  "disclaimer": "Authored by the SATARK maintainers; not independently labelled and not real-world data. Describes rule behaviour on these scenarios only.",
+  "holdout": {
+    "benign_scenarios_with_any_alert": 0.6667,
+    "false_negative_rate": 0.5,
+    "false_positive_rate": 0.0625,
+    "malicious_scenarios_alerted": 0.625,
+    "pairs": {
+      "fn": 6,
+      "fp": 2,
+      "tn": 30,
+      "tp": 6
+    },
+    "precision": 0.75,
+    "recall": 0.5,
+    "scenarios": 11
+  },
+  "median_detection_delay_seconds": 40.0,
+  "overall": {
+    "benign_scenarios_with_any_alert": 0.3,
+    "false_negative_rate": 0.3333,
+    "false_positive_rate": 0.0405,
+    "malicious_scenarios_alerted": 0.7692,
+    "pairs": {
+      "fn": 6,
+      "fp": 3,
+      "tn": 71,
+      "tp": 12
+    },
+    "precision": 0.8,
+    "recall": 0.6667,
+    "scenarios": 23
+  },
+  "rules": [
+    "FL-NATIVE-001",
+    "FL-NATIVE-002",
+    "FL-NATIVE-003",
+    "FL-NATIVE-004"
+  ],
+  "scenarios": [
+    {
+      "delays_seconds": {
+        "FL-NATIVE-001": 60.0,
+        "FL-NATIVE-002": 200.0
+      },
+      "description": "12 password failures in three minutes, then a successful login from the same address",
+      "expected": [
+        "FL-NATIVE-001",
+        "FL-NATIVE-002"
+      ],
+      "fired": [
+        "FL-NATIVE-001",
+        "FL-NATIVE-002"
+      ],
+      "id": "dev-bruteforce-then-login",
+      "label": "malicious",
+      "split": "dev"
+    },
+    {
+      "delays_seconds": {
+        "FL-NATIVE-001": 48.0
+      },
+      "description": "20 failures in four minutes, no success",
+      "expected": [
+        "FL-NATIVE-001"
+      ],
+      "fired": [
+        "FL-NATIVE-001"
+      ],
+      "id": "dev-bruteforce-no-login",
+      "label": "malicious",
+      "split": "dev"
+    },
+    {
+      "delays_seconds": {},
+      "description": "A user mistypes the password three times then logs in",
+      "expected": [],
+      "fired": [],
+      "id": "dev-typo-then-login",
+      "label": "benign",
+      "split": "dev"
+    },
+    {
+      "delays_seconds": {},
+      "description": "Routine key-based logins during the day",
+      "expected": [],
+      "fired": [],
+      "id": "dev-normal-logins",
+      "label": "benign",
+      "split": "dev"
+    },
+    {
+      "delays_seconds": {},
+      "description": "An administrator runs several sudo commands",
+      "expected": [],
+      "fired": [],
+      "id": "dev-admin-sudo",
+      "label": "benign",
+      "split": "dev"
+    },
+    {
+      "delays_seconds": {},
+      "description": "Hourly cron session open/close pairs",
+      "expected": [],
+      "fired": [],
+      "id": "dev-cron-sessions",
+      "label": "benign",
+      "split": "dev"
+    },
+    {
+      "delays_seconds": {
+        "FL-NATIVE-004": 0.0
+      },
+      "description": "A bash process runs from a hidden directory in /tmp",
+      "expected": [
+        "FL-NATIVE-004"
+      ],
+      "fired": [
+        "FL-NATIVE-004"
+      ],
+      "id": "dev-shell-from-tmp",
+      "label": "malicious",
+      "split": "dev"
+    },
+    {
+      "delays_seconds": {},
+      "description": "pip builds a package from a temporary directory",
+      "expected": [],
+      "fired": [
+        "FL-NATIVE-004"
+      ],
+      "id": "dev-installer-from-tmp",
+      "label": "benign",
+      "split": "dev"
+    },
+    {
+      "delays_seconds": {
+        "FL-NATIVE-003": 0.0
+      },
+      "description": "Outbound connection to a public address on port 4444",
+      "expected": [
+        "FL-NATIVE-003"
+      ],
+      "fired": [
+        "FL-NATIVE-003"
+      ],
+      "id": "dev-c2-port",
+      "label": "malicious",
+      "split": "dev"
+    },
+    {
+      "delays_seconds": {},
+      "description": "Ordinary outbound HTTPS",
+      "expected": [],
+      "fired": [],
+      "id": "dev-https-egress",
+      "label": "benign",
+      "split": "dev"
+    },
+    {
+      "delays_seconds": {},
+      "description": "Developer connects to an internal service on port 4444",
+      "expected": [],
+      "fired": [],
+      "id": "dev-internal-4444",
+      "label": "benign",
+      "split": "dev"
+    },
+    {
+      "delays_seconds": {},
+      "description": "Five guesses spaced 20 minutes apart, then a successful login",
+      "expected": [
+        "FL-NATIVE-001",
+        "FL-NATIVE-002"
+      ],
+      "fired": [],
+      "id": "hold-low-and-slow",
+      "label": "malicious",
+      "split": "holdout"
+    },
+    {
+      "delays_seconds": {},
+      "description": "Four guesses followed by a login; one below the burst threshold",
+      "expected": [
+        "FL-NATIVE-001",
+        "FL-NATIVE-002"
+      ],
+      "fired": [],
+      "id": "hold-four-failures-then-login",
+      "label": "malicious",
+      "split": "holdout"
+    },
+    {
+      "delays_seconds": {},
+      "description": "Two failures from each of ten addresses, then one of them logs in",
+      "expected": [
+        "FL-NATIVE-001",
+        "FL-NATIVE-002"
+      ],
+      "fired": [],
+      "id": "hold-distributed-spray",
+      "label": "malicious",
+      "split": "holdout"
+    },
+    {
+      "delays_seconds": {},
+      "description": "Eight failed logins from an office NAT address in three minutes after a VPN misconfiguration",
+      "expected": [],
+      "fired": [
+        "FL-NATIVE-001"
+      ],
+      "id": "hold-shared-nat-office",
+      "label": "benign",
+      "split": "holdout"
+    },
+    {
+      "delays_seconds": {
+        "FL-NATIVE-001": 8.0
+      },
+      "description": "30 failures in one minute from a scanner",
+      "expected": [
+        "FL-NATIVE-001"
+      ],
+      "fired": [
+        "FL-NATIVE-001"
+      ],
+      "id": "hold-scanner-burst",
+      "label": "malicious",
+      "split": "holdout"
+    },
+    {
+      "delays_seconds": {},
+      "description": "Six failures from one address spread across a day (one per four hours)",
+      "expected": [],
+      "fired": [],
+      "id": "hold-failures-spread-over-days",
+      "label": "benign",
+      "split": "holdout"
+    },
+    {
+      "delays_seconds": {
+        "FL-NATIVE-001": 40.0
+      },
+      "description": "A burst from one address; the successful login comes from a different address",
+      "expected": [
+        "FL-NATIVE-001"
+      ],
+      "fired": [
+        "FL-NATIVE-001"
+      ],
+      "id": "hold-login-from-other-ip",
+      "label": "malicious",
+      "split": "holdout"
+    },
+    {
+      "delays_seconds": {
+        "FL-NATIVE-001": 40.0
+      },
+      "description": "A burst followed by a login 31 minutes later",
+      "expected": [
+        "FL-NATIVE-001"
+      ],
+      "fired": [
+        "FL-NATIVE-001"
+      ],
+      "id": "hold-login-after-window",
+      "label": "malicious",
+      "split": "holdout"
+    },
+    {
+      "delays_seconds": {
+        "FL-NATIVE-001": 40.0
+      },
+      "description": "Six failures from an IPv6 address",
+      "expected": [
+        "FL-NATIVE-001"
+      ],
+      "fired": [
+        "FL-NATIVE-001"
+      ],
+      "id": "hold-ipv6-bruteforce",
+      "label": "malicious",
+      "split": "holdout"
+    },
+    {
+      "delays_seconds": {
+        "FL-NATIVE-003": 5.0,
+        "FL-NATIVE-004": 0.0
+      },
+      "description": "A python process runs from /dev/shm and connects to a public IRC port",
+      "expected": [
+        "FL-NATIVE-003",
+        "FL-NATIVE-004"
+      ],
+      "fired": [
+        "FL-NATIVE-003",
+        "FL-NATIVE-004"
+      ],
+      "id": "hold-irc-and-tmp-python",
+      "label": "malicious",
+      "split": "holdout"
+    },
+    {
+      "delays_seconds": {
+        "FL-NATIVE-001": 40.0
+      },
+      "description": "Six PAM 'authentication failure' lines that carry rhost= but no 'from <ip>'",
+      "expected": [
+        "FL-NATIVE-001"
+      ],
+      "fired": [
+        "FL-NATIVE-001"
+      ],
+      "id": "dev-pam-style-failures",
+      "label": "malicious",
+      "split": "dev"
+    },
+    {
+      "delays_seconds": {},
+      "description": "A user runs an IRC client to a public server on 6667",
+      "expected": [],
+      "fired": [
+        "FL-NATIVE-003"
+      ],
+      "id": "hold-dev-irc-client",
+      "label": "benign",
+      "split": "holdout"
+    }
+  ]
+}

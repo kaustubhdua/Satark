@@ -677,7 +677,7 @@ async function inspectViewport(viewport, label) {
         continue;
       }
       // The primary action now uses real telemetry. Browser smoke must explicitly
-      // choose the optional synthetic fixture instead of pretending Wazuh is connected.
+      // choose the optional synthetic fixture instead of pretending a sensor is connected.
       const launch = page.getByRole('button', { name: 'Open synthetic training scenario', exact: true });
       await launch.waitFor();
       await launch.click();

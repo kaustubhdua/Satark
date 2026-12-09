@@ -54,15 +54,13 @@ membership in the requested tenant with an allowed role. Roles: `owner`, `respon
 | GET | /api/evidence/records | Member |
 | GET | /api/evidence/{evidence_id}/download | Member |
 | GET | /api/evidence/{evidence_id}/verify | Member |
-| GET | /api/firstlight/evidence/source | Member |
 | GET | /api/audit/events | Member |
 | GET | /api/audit/verify | Member |
 | GET | /api/firstlight/jobs | Member |
 | POST | /api/firstlight/jobs | owner, responder, analyst |
 | POST | /api/firstlight/investigate | owner, responder, analyst |
-| GET | /api/firstlight/wazuh/alerts | Member |
 
 ## What this does and does not prove
 Role checks are enforced in application code and are unit-tested; the audit hash chain detects edits and gaps in
-stored events but is not certified chain-of-custody. Wazuh-backed routes depend on a configured connector and have
-not been exercised against a live Wazuh lab.
+stored events but is not certified chain-of-custody. Native sensor routes authenticate with the enrolled sensor's HMAC key and have
+not been exercised against a live disposable Linux endpoint.

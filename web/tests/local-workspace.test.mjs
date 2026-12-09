@@ -21,7 +21,7 @@ test('sha256 and canonical JSON match known vectors', async () => {
 
 test('routes: only workspace endpoints are local', () => {
   for (const p of ['/api/cases', '/api/cases/notes', '/api/evidence/records', '/api/audit/verify', '/api/auth/session', '/api/reports/abc']) assert.ok(isLocalRoute(p), p);
-  for (const p of ['/api/analyze', '/api/health', '/api/firstlight/investigate', '/api/firstlight/wazuh/live', '/api/casesx']) assert.ok(!isLocalRoute(p), p);
+  for (const p of ['/api/analyze', '/api/health', '/api/firstlight/investigate', '/api/firstlight/native-sensors/events', '/api/casesx']) assert.ok(!isLocalRoute(p), p);
 });
 
 test('session and workspace exist without any account', async () => {

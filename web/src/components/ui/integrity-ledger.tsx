@@ -23,7 +23,7 @@ const featured = [
   'storage.self_hosted',
   'rate_limit.shared',
   'firstlight.investigation',
-  'telemetry.wazuh',
+  'telemetry.native',
 ];
 
 function statusLabel(item: Capability) {

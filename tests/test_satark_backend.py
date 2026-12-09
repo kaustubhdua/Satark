@@ -952,74 +952,127 @@ def test_postgres_runtime_role_readiness_rejects_rls_bypass_roles():
             return self.row
 
         def scalar_one_or_none(self):
-            if isinstance(self.row, tuple):
-                return self.row[0]
-            return self.row
+            return self.row[0] if isinstance(self.row, tuple) else self.row
 
         def scalar_one(self):
             return self.scalar_one_or_none()
 
     class Connection:
-        def __init__(self, row, privileges=(False, False, False), owns_rls_tables=False,
-                     definer_role=(False,) * 11, function_owner="satark_rls_definer"):
-            self.row = row
-            self.privileges = privileges
+        def __init__(
+            self,
+            *,
+            runtime_role=(False, False, False, False, False, False),
+            runtime_memberships=False,
+            runtime_privileges=(False, False, False),
+            owns_rls_tables=False,
+            definer_role=(False, False, False, False, False, False, False, False, False, False, False),
+            function_security=("satark_rls_definer", ["search_path=pg_catalog, public, pg_temp"]),
+            worker_role=(True, False, False, False, False, False, False),
+            worker_privileges=(False,) * 17 + (True,) * 7 + (False,),
+        ):
+            self.runtime_role = runtime_role
+            self.runtime_memberships = runtime_memberships
+            self.runtime_privileges = runtime_privileges
             self.owns_rls_tables = owns_rls_tables
             self.definer_role = definer_role
-            self.function_owner = function_owner
+            self.function_security = function_security
+            self.worker_role = worker_role
+            self.worker_privileges = worker_privileges
 
         def execute(self, statement):
-            statement_text = str(statement)
-            if "to_regprocedure" in statement_text:
-                return Result((self.function_owner, ["search_path=pg_catalog, public, pg_temp"]))
-            if "satark_worker" in statement_text and "has_table_privilege" in statement_text:
-                return Result((False,) * 16 + (True,) * 7 + (False,))
-            if "satark_worker" in statement_text and "pg_roles" in statement_text:
-                return Result((True, False, False, False, False, False, False))
-            if "pg_auth_members" in statement_text and "current_user" in statement_text:
-                return Result(False)
-            if "relrowsecurity" in statement_text:
-                return Result((self.owns_rls_tables,))
-            if "satark_rls_definer" in statement_text and "pg_roles" in statement_text:
+            query = str(statement)
+            if "to_regprocedure" in query:
+                return Result(self.function_security)
+            if "has_table_privilege('satark_worker'" in query:
+                return Result(self.worker_privileges)
+            if "WHERE rolname = 'satark_worker'" in query and "pg_roles" in query:
+                return Result(self.worker_role)
+            if "WHERE rolname = 'satark_rls_definer'" in query and "pg_roles" in query:
                 return Result(self.definer_role)
-            if "pg_roles" in statement_text:
-                return Result(self.row)
-            return Result(self.privileges)
+            if "pg_auth_members" in query and "rolname = current_user" in query:
+                return Result(self.runtime_memberships)
+            if "has_schema_privilege(current_user" in query:
+                return Result(self.runtime_privileges)
+            if "relowner = (SELECT oid FROM pg_roles WHERE rolname = current_user)" in query:
+                return Result((self.owns_rls_tables,))
+            if "WHERE rolname = current_user" in query and "pg_roles" in query:
+                return Result(self.runtime_role)
+            raise AssertionError(f"Unexpected PostgreSQL readiness query: {query}")
 
-    _assert_postgres_runtime_role_is_safe(Connection((False, False)))
+    _assert_postgres_runtime_role_is_safe(Connection())
 
-    for unsafe_role in ((True, False), (False, True), (True, True), None):
-        try:
-            _assert_postgres_runtime_role_is_safe(Connection(unsafe_role))
-        except HTTPException as exc:
-            assert exc.status_code == 503
-            assert "BYPASSRLS" in exc.detail
-        else:
-            raise AssertionError(f"Unsafe PostgreSQL role was accepted: {unsafe_role}")
+    for unsafe_role in (
+        (True, False, False, False, False, False),
+        (False, True, False, False, False, False),
+        (False, False, True, False, False, False),
+        (False, False, False, True, False, False),
+        (False, False, False, False, True, False),
+        (False, False, False, False, False, True),
+        None,
+    ):
+        with pytest.raises(HTTPException) as captured:
+            _assert_postgres_runtime_role_is_safe(Connection(runtime_role=unsafe_role))
+        assert captured.value.status_code == 503
+        assert "BYPASSRLS" in captured.value.detail
 
-    for unsafe_privileges in ((True, False), (False, True), (True, True)):
-        try:
-            _assert_postgres_runtime_role_is_safe(Connection((False, False), unsafe_privileges))
-        except HTTPException as exc:
-            assert exc.status_code == 503
-            assert "CREATE or TEMP privileges" in exc.detail
-        else:
-            raise AssertionError(f"Overprivileged PostgreSQL runtime role was accepted: {unsafe_privileges}")
+    for unsafe_privileges in ((True, False, False), (False, True, False), (False, False, True)):
+        with pytest.raises(HTTPException) as captured:
+            _assert_postgres_runtime_role_is_safe(Connection(runtime_privileges=unsafe_privileges))
+        assert captured.value.status_code == 503
+        assert "CREATE or TEMP" in captured.value.detail
 
+    with pytest.raises(HTTPException) as captured:
+        _assert_postgres_runtime_role_is_safe(Connection(runtime_memberships=True))
+    assert captured.value.status_code == 503
+    assert "role memberships" in captured.value.detail
 
-    try:
-        _assert_postgres_runtime_role_is_safe(Connection((False, False), (False, False), True))
-    except HTTPException as exc:
-        assert exc.status_code == 503
-        assert "own tenant-isolated tables" in exc.detail
-    else:
-        raise AssertionError("A PostgreSQL runtime role that owns RLS tables was accepted.")
+    with pytest.raises(HTTPException) as captured:
+        _assert_postgres_runtime_role_is_safe(Connection(owns_rls_tables=True))
+    assert captured.value.status_code == 503
+    assert "own tenant-isolated tables" in captured.value.detail
 
-    for unsafe_definer in ((True, False, False), (False, True, False), (False, False, True), None):
-        try:
-            _assert_postgres_runtime_role_is_safe(Connection((False, False), definer_role=unsafe_definer))
-        except HTTPException as exc:
-            assert exc.status_code == 503
-            assert "NOLOGIN" in exc.detail
-        else:
-            raise AssertionError(f"Unsafe RLS function owner was accepted: {unsafe_definer}")
+    unsafe_definers = []
+    for index in range(11):
+        row = [False] * 11
+        row[index] = True
+        unsafe_definers.append(tuple(row))
+    unsafe_definers.append(None)
+    for unsafe_definer in unsafe_definers:
+        with pytest.raises(HTTPException) as captured:
+            _assert_postgres_runtime_role_is_safe(Connection(definer_role=unsafe_definer))
+        assert captured.value.status_code == 503
+        assert "NOLOGIN" in captured.value.detail
+
+    with pytest.raises(HTTPException) as captured:
+        _assert_postgres_runtime_role_is_safe(
+            Connection(function_security=("wrong_owner", ["search_path=pg_catalog, public, pg_temp"]))
+        )
+    assert captured.value.status_code == 503
+
+    with pytest.raises(HTTPException) as captured:
+        _assert_postgres_runtime_role_is_safe(
+            Connection(function_security=("satark_rls_definer", ["search_path=public"]))
+        )
+    assert captured.value.status_code == 503
+
+    unsafe_worker_roles = [(False, False, False, False, False, False, False)]
+    for index in range(1, 7):
+        row = [False] * 7
+        row[0] = True
+        row[index] = True
+        unsafe_worker_roles.append(tuple(row))
+    for unsafe_worker_role in unsafe_worker_roles:
+        with pytest.raises(HTTPException) as captured:
+            _assert_postgres_runtime_role_is_safe(Connection(worker_role=unsafe_worker_role))
+        assert captured.value.status_code == 503
+        assert "investigation worker" in captured.value.detail
+
+    for index in (0, 9, 10, 16, 17, 24):
+        privileges = list((False,) * 17 + (True,) * 7 + (False,))
+        privileges[index] = True if index < 17 or index == 24 else False
+        if 17 <= index <= 23:
+            privileges[index] = False
+        with pytest.raises(HTTPException) as captured:
+            _assert_postgres_runtime_role_is_safe(Connection(worker_privileges=tuple(privileges)))
+        assert captured.value.status_code == 503
+        assert "investigation worker" in captured.value.detail

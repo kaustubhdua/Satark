@@ -128,52 +128,12 @@ def test_chunked_oversized_request_is_rejected_without_content_length():
 
 
 
-def test_wazuh_alert_route_requires_separate_long_sync_token(monkeypatch):
-    monkeypatch.setenv("FIRSTLIGHT_WAZUH_SYNC_TOKEN", "w" * 40)
-    response = client.get("/api/v1/integrations/wazuh/alerts")
-    assert response.status_code == 401
-    monkeypatch.delenv("FIRSTLIGHT_WAZUH_SYNC_TOKEN", raising=False)
-
-
-def test_wazuh_alert_route_returns_bounded_read_only_events(monkeypatch):
-    tenant_id = "123e4567-e89b-42d3-a456-426614174000"
-    monkeypatch.setenv("FIRSTLIGHT_WAZUH_SYNC_TOKEN", "w" * 40)
-    monkeypatch.setenv("FIRSTLIGHT_WAZUH_TENANT_ID", tenant_id)
-    monkeypatch.setattr(firstlight_api, "fetch_configured_alerts", lambda limit, since, order: [
-        {"event_id": "wazuh-abc", "timestamp": "2026-10-20T08:00:00Z", "source": "wazuh",
-         "kind": "security_alert", "summary": "Test alert", "details": {}, "provenance": {}}
-    ])
-    response = client.get(
-        f"/api/v1/integrations/wazuh/alerts?limit=10&tenant_id={tenant_id}",
-        headers={"Authorization": "Bearer " + "w" * 40},
-    )
-    assert response.status_code == 200
-    payload = response.json()
-    assert payload["source"] == "wazuh-indexer"
-    assert payload["persisted"] is False
-    assert payload["count"] == 1
-    assert payload["events"][0]["event_id"] == "wazuh-abc"
-    assert payload["events"][0]["event_id"] == "wazuh-abc"
-    monkeypatch.delenv("FIRSTLIGHT_WAZUH_SYNC_TOKEN", raising=False)
-    monkeypatch.delenv("FIRSTLIGHT_WAZUH_TENANT_ID", raising=False)
-
-
-def test_wazuh_alert_route_rejects_bad_page_size(monkeypatch):
-    monkeypatch.setenv("FIRSTLIGHT_WAZUH_SYNC_TOKEN", "w" * 40)
-    response = client.get(
-        "/api/v1/integrations/wazuh/alerts?limit=9999",
-        headers={"Authorization": "Bearer " + "w" * 40},
-    )
-    assert response.status_code == 422
-    monkeypatch.delenv("FIRSTLIGHT_WAZUH_SYNC_TOKEN", raising=False)
-
-
 def test_structured_details_are_hash_verified_and_used_by_deterministic_engine():
     details = {"rule": "unusual_parent_child", "process": "powershell.exe", "parent": "outlook.exe", "host": "LAB-01"}
     record = {
-        "event_id": "wazuh-process-1",
+        "event_id": "native-process-1",
         "timestamp": "2026-10-20T08:00:00.000Z",
-        "source": "Wazuh",
+        "source": "Native Sensor",
         "kind": "process",
         "summary": "Unusual script interpreter launched",
         "details": details,
@@ -185,7 +145,7 @@ def test_structured_details_are_hash_verified_and_used_by_deterministic_engine()
     }
     response = client.post(
         "/api/v1/cases/investigate",
-        json={"case_id": "CASE-WAZUH-DETAILS", "title": "Wazuh lab event", "evidence": [item]},
+        json={"case_id": "CASE-NATIVE-DETAILS", "title": "Native sensor event", "evidence": [item]},
     )
     assert response.status_code == 200
     payload = response.json()
@@ -201,34 +161,3 @@ def test_structured_details_are_bounded():
         json={"case_id": "CASE-DETAILS-OVERSIZE", "evidence": [item]},
     )
     assert response.status_code == 422
-
-
-def test_wazuh_source_rule_level_becomes_a_cautious_evidence_linked_finding():
-    details = {"provider": "wazuh-indexer", "rule_id": "5710", "rule_level": 12, "rule_groups": ["authentication_failed"]}
-    record = {
-        "event_id": "wazuh-alert-12",
-        "timestamp": "2026-10-20T08:00:00.000Z",
-        "source": "Wazuh",
-        "kind": "security_alert",
-        "summary": "Authentication failures detected",
-        "details": details,
-    }
-    response = client.post(
-        "/api/v1/cases/investigate",
-        json={"case_id": "CASE-WAZUH-LEVEL", "evidence": [{
-            "id": record["event_id"], "time": record["timestamp"], "source": record["source"],
-            "kind": record["kind"], "summary": record["summary"], "details": details,
-            "digest": sha256_record(record),
-        }]},
-    )
-    assert response.status_code == 200
-    payload = response.json()
-    finding = next(row for row in payload["investigation"]["findings"] if row["title"] == "Wazuh source detection alert")
-    assert finding["severity"] == "info"
-    assert finding["source_severity"] == "critical"
-    assert finding["source_rule_level"] == 12
-    assert finding["rule_id"] == "FL-WAZUH-001"
-    assert finding["rule_version"] == "1.1.0"
-    assert finding["attack_techniques"] == []
-    assert finding["evidence_ids"] == ["wazuh-alert-12"]
-    assert "not an independently calibrated probability" in finding["explanation"]

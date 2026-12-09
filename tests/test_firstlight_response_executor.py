@@ -116,10 +116,15 @@ class ResponseLedgerTests(unittest.TestCase):
                                decided_by="approver-b", approve=True, decision_reason="wrong case")
 
     def test_payload_allowlist_and_idempotency(self):
-        with self.assertRaisesRegex(ResponseExecutionError, "payload"):
+        with self.assertRaisesRegex(ResponseExecutionError, "not allowlisted"):
             self.ledger.create_approval(tenant_id="tenant-a", case_id="case-a", requested_by="analyst-a",
                 action="shell.execute", target=self.SENSOR_ID, reason="reason", payload={"shell": "bad"},
                 idempotency_key="idem-0000000000000002")
+        with self.assertRaisesRegex(ResponseExecutionError, "payload"):
+            self.ledger.create_approval(tenant_id="tenant-a", case_id="case-a", requested_by="analyst-a",
+                action="native.block_ip", target=self.SENSOR_ID, reason="reason",
+                payload={"sensor_id": self.SENSOR_ID, "ip_address": "8.8.8.8", "shell": "bad"},
+                idempotency_key="idem-0000000000000003")
         with self.assertRaisesRegex(ResponseExecutionError, "idempotency"):
             self.ledger.create_approval(tenant_id="tenant-a", case_id="case-a", requested_by="analyst-a",
                 action="native.block_ip", target=self.SENSOR_ID, reason="reason", payload={"sensor_id": self.SENSOR_ID, "ip_address": "8.8.8.8"},

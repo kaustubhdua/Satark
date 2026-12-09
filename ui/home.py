@@ -30,7 +30,7 @@ def render_home():
         '<section class="ih-focus satark-firstlight-spotlight">'
         '<div class="ih-focus-index">INCIDENT WORKSPACE</div>'
         '<div class="ih-focus-main"><div class="ih-focus-title">FIRSTLIGHT <span>Incident Command</span></div>'
-        '<p>Investigate source-backed alerts, preserve evidence integrity and review response approvals. Live response remains disabled until an authorized Wazuh lab is verified.</p>'
+        '<p>Investigate source-backed alerts, preserve evidence integrity and review response approvals. Live response is disabled by default and needs an enrolled native Linux sensor with protected networks configured.</p>'
         '<div class="spotlight-feature-row"><span>◈ Evidence integrity</span><span>↗ Investigation timeline</span><span>✓ Auditable decisions</span></div></div>'
         '<div class="ih-focus-aside"><span class="ih-status-pill"><span></span> SOURCE REQUIRED</span><div>Connect a real alert source to begin.<br>No sample incidents are preloaded.</div></div>'
         '</section>',

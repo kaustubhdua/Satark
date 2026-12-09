@@ -44,20 +44,20 @@ SESSION_TTL_DAYS = 14
 DUMMY_PASSWORD_HASH = PASSWORDS.hash("not-a-real-user-password-for-timing-equalization")
 MAX_UPLOAD = 4 * 1024 * 1024
 
-EXPECTED_SCHEMA_REVISION = "20261207_0013"
+EXPECTED_SCHEMA_REVISION = "20261208_0014"
 REQUIRED_SCHEMA_TABLES = (
     "satark_users", "satark_sessions", "satark_tenants", "satark_memberships",
     "satark_cases", "satark_case_notes", "satark_evidence", "satark_findings",
     "satark_reports", "satark_audit_events", "satark_approvals",
     "satark_investigation_jobs", "satark_ingestion_checkpoints",
     "satark_email_verification_tokens", "satark_password_reset_tokens",
-    "satark_auth_throttles", "satark_mfa_factors", "satark_workspace_invitations", "satark_case_tasks", "firstlight_native_sensors", "firstlight_native_sensor_nonces",
+    "satark_auth_throttles", "satark_mfa_factors", "satark_workspace_invitations", "satark_case_tasks", "firstlight_native_sensors", "firstlight_native_sensor_nonces", "firstlight_native_events",
 )
 POSTGRES_RLS_TABLES = (
     "satark_tenants", "satark_memberships", "satark_cases", "satark_case_notes", "satark_evidence",
     "satark_findings", "satark_reports", "satark_audit_events", "satark_approvals",
     "satark_ingestion_checkpoints", "satark_investigation_jobs",
-    "satark_workspace_invitations", "satark_case_tasks", "firstlight_native_sensors", "firstlight_native_sensor_nonces",
+    "satark_workspace_invitations", "satark_case_tasks", "firstlight_native_sensors", "firstlight_native_sensor_nonces", "firstlight_native_events",
 )
 EVIDENCE_CONTENT_TYPES = frozenset({"application/pdf", "image/png", "image/jpeg", "application/zip", "text/plain", "application/json"})
 
@@ -438,6 +438,19 @@ class NativeSensorNonce(Base):
     tenant_id: Mapped[str] = mapped_column(ForeignKey("satark_tenants.id", ondelete="CASCADE"), index=True)
     sensor_id: Mapped[str] = mapped_column(ForeignKey("firstlight_native_sensors.id", ondelete="CASCADE"), index=True)
     nonce: Mapped[str] = mapped_column(String(64))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class NativeEvent(Base):
+    """Idempotency registry: the database, not application code, decides duplicates."""
+    __tablename__ = "firstlight_native_events"
+    __table_args__ = (UniqueConstraint("sensor_id", "event_id", name="uq_firstlight_native_event_sensor_event"),)
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
+    tenant_id: Mapped[str] = mapped_column(ForeignKey("satark_tenants.id", ondelete="CASCADE"), index=True)
+    sensor_id: Mapped[str] = mapped_column(ForeignKey("firstlight_native_sensors.id", ondelete="CASCADE"))
+    event_id: Mapped[str] = mapped_column(String(64))
+    content_sha256: Mapped[str] = mapped_column(String(64))
+    evidence_id: Mapped[str] = mapped_column(ForeignKey("satark_evidence.id", ondelete="CASCADE"), index=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
 
@@ -947,7 +960,7 @@ def _assert_postgres_runtime_role_is_safe(connection) -> None:
     if role is None or any(bool(value) for value in role):
         raise HTTPException(
             503,
-            "PostgreSQL runtime credentials must not be superuser or have BYPASSRLS.",
+            "PostgreSQL runtime credentials must not have superuser, BYPASSRLS, or inherited administrative attributes.",
         )
     runtime_memberships = connection.execute(text("""
         SELECT EXISTS (
@@ -1029,6 +1042,7 @@ def _assert_postgres_runtime_role_is_safe(connection) -> None:
             has_table_privilege('satark_worker', 'public.satark_workspace_invitations', 'SELECT'),
             has_table_privilege('satark_worker', 'public.satark_auth_throttles', 'SELECT'),
             has_table_privilege('satark_worker', 'public.satark_ingestion_checkpoints', 'SELECT'),
+            has_table_privilege('satark_worker', 'public.satark_memberships', 'SELECT'),
             pg_has_role('satark_worker', 'satark_runtime', 'MEMBER'),
             pg_has_role('satark_runtime', 'satark_worker', 'MEMBER'),
             pg_has_role('satark_worker', 'satark_backup', 'MEMBER'),
@@ -1055,9 +1069,9 @@ def _assert_postgres_runtime_role_is_safe(connection) -> None:
     """)).one()
     if (worker_role is None or not bool(worker_role[0]) or bool(worker_role[1]) or bool(worker_role[2])
             or bool(worker_role[3]) or bool(worker_role[4]) or bool(worker_role[5]) or bool(worker_role[6])
-            or any(bool(value) for value in worker_privileges[:16])
-            or any(not bool(value) for value in worker_privileges[16:23])
-            or bool(worker_privileges[23])):
+            or any(bool(value) for value in worker_privileges[:17])
+            or any(not bool(value) for value in worker_privileges[17:24])
+            or bool(worker_privileges[24])):
         raise HTTPException(
             503,
             "PostgreSQL investigation worker role is missing or has unsafe privileges.",
@@ -1107,11 +1121,11 @@ def storage_health():
                         'satark_audit_events', 'satark_approvals',
                         'satark_ingestion_checkpoints', 'satark_investigation_jobs',
                         'satark_workspace_invitations', 'satark_case_tasks',
-                        'firstlight_native_sensors', 'firstlight_native_sensor_nonces'
+                        'firstlight_native_sensors', 'firstlight_native_sensor_nonces', 'firstlight_native_events'
                     )
                 """)).all()
                 policies = connection.execute(text("""
-                    SELECT count(*) FROM pg_policies
+                    SELECT count(DISTINCT tablename) FROM pg_policies
                     WHERE schemaname = 'public'
                       AND tablename IN (
                         'satark_tenants', 'satark_memberships', 'satark_cases', 'satark_case_notes',
@@ -1119,7 +1133,7 @@ def storage_health():
                         'satark_audit_events', 'satark_approvals',
                         'satark_ingestion_checkpoints', 'satark_investigation_jobs',
                         'satark_workspace_invitations', 'satark_case_tasks',
-                        'firstlight_native_sensors', 'firstlight_native_sensor_nonces'
+                        'firstlight_native_sensors', 'firstlight_native_sensor_nonces', 'firstlight_native_events'
                       )
                 """)).scalar_one()
                 function_ready = connection.execute(text("""

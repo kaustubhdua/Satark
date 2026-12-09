@@ -1,3 +1,5 @@
+> Historical reference notes. FIRSTLIGHT no longer depends on Wazuh; its public documentation is cited only as an architecture reference and no Wazuh code or rules are copied.
+
 # SATARK & FIRSTLIGHT — Open-Source Security Architecture Research
 
 This document records concrete architectural patterns studied from maintained open-source security projects and standards, how SATARK/FIRSTLIGHT adopts them, licence boundaries, and the tests that verify them.

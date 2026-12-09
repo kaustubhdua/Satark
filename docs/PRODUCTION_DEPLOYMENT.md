@@ -15,12 +15,19 @@ A free application tier is not evidence of durable storage or production uptime.
 
 ## Configure
 
-1. Clone the exact approved release commit.
-2. Copy deploy/production.env.example to .env, replace every placeholder, and chmod 600 .env.
-3. Configure separate satark_runtime, satark_worker, satark_backup and satark_admin database identities. Use the migration URL only for migrations, the worker URL only for investigation jobs, and the backup URL only for backup/restore. Never use a superuser or BYPASSRLS role for the API runtime.
+1. Clone the exact approved SATARK release commit onto the host.
+2. Copy deploy/production.env.example to the root .env; replace every placeholder with unique values and run chmod 600 .env.
+3. The first PostgreSQL initialization runs deploy/postgres-init/01-create-roles.sh. It creates separate satark_runtime, satark_worker, satark_ingest, satark_backup and NOLOGIN satark_rls_definer roles; only the backup role has BYPASSRLS and restore DDL/TEMP privileges. Configure SATARK_DATABASE_URL for satark_runtime, SATARK_WORKER_DATABASE_URL for satark_worker, SATARK_INGEST_DATABASE_URL for satark_ingest, SATARK_MIGRATION_DATABASE_URL for the satark_admin bootstrap administrator, and SATARK_BACKUP_DATABASE_URL for satark_backup. Set SATARK_WORKER_DB_PASSWORD and SATARK_INGEST_DB_PASSWORD to independent random passwords of at least 32 characters; the API startup hardener creates/rotates both logins and removes the raw passwords from the API process environment. The investigation worker uses the worker URL and can access queue records plus tenant-scoped case/evidence/finding/report/audit data only after setting the requesting actor context. Queue-wide access is bound to PostgreSQL current_user = 'satark_worker', never to the user-settable satark.worker GUC. The legacy satark_ingest role is retired: new installs do not need it and scripts/harden_postgres_roles.py drops it (reassigning any owned objects) on existing databases; no service should be given its URL. Runtime and worker roles have no superuser/BYPASSRLS, no role memberships, no DDL or TEMP privileges. The SECURITY DEFINER membership helper is owned by the NOLOGIN, non-bypass definer role and uses a pinned search_path. The API runtime role receives DML only and is checked at readiness. Never use the runtime credential for migrations or backups. URL-encode special characters in all five database URLs. Initialization scripts run only when the PostgreSQL data volume is empty, so rotate credentials through SQL after first initialization rather than expecting environment changes to alter existing roles.
 4. Configure FIRSTLIGHT_SENSOR_ENCRYPTION_KEY with a stable Fernet key. Generate it once with: python -c 'from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())'. Store it in a secret manager and use the same value on every API replica. It is not included in database backups; preserve it separately. Losing it makes enrolled sensor credentials unreadable.
 5. For S3 evidence storage, configure SATARK_EVIDENCE_BACKEND, bucket/prefix/region and separate per-service credentials. Prefer workload identity. Keep secrets under gitignored ./secrets/ files with restrictive permissions.
 6. Keep SATARK_ENABLE_LIVE_RESPONSE=false. Before enabling the limited native Linux response action, configure FIRSTLIGHT_NATIVE_PROTECTED_NETWORKS with every management, API, VPN and critical infrastructure CIDR, then complete the disposable-endpoint acceptance runbook.
+
+Generate independent secrets:
+
+~~~bash
+openssl rand -hex 32
+python -c 'from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())'
+~~~
 
 ## Deploy
 

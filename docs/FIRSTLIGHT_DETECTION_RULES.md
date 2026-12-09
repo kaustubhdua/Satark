@@ -6,11 +6,10 @@
 
 FIRSTLIGHT adds stable rule identifiers and version metadata to deterministic findings. These rules are bounded triage heuristics, not a replacement for source-native detections and not proof of compromise. ATT&CK mappings below are candidate investigative context only; they do not establish that a technique occurred.
 
-Severity is an analyst triage priority, **not** confidence, probability, or proof of compromise. A high-severity heuristic still requires corroboration. For FL-WAZUH-001, the rule's own severity remains `info`; the upstream Wazuh level is retained separately as `source_rule_level` and mapped to `source_severity` (`medium`, `high`, or `critical`). This prevents vendor severity from being misrepresented as an independently calibrated SATARK conclusion.
+Severity is an analyst triage priority, **not** confidence, probability, or proof of compromise. A high-severity heuristic still requires corroboration. (Historical: a third-party indexer rule, FL-WAZUH-001, was removed with that runtime; its identifier is retired and not reused.)
 
 | Rule ID | Finding | Severity | Logic type | Candidate ATT&CK mapping | False-positive context | Key limitation |
 |---|---|---|---|---|---|---|
-| FL-WAZUH-001 | Wazuh source detection alert | Info (source severity preserved separately) | Source severity context | None asserted | Source alert may be noisy or misconfigured | Exposes `source_rule_level` and `source_severity`; does not independently validate source detection |
 | FL-IDENTITY-001 | Unfamiliar successful login | Medium | Single-event heuristic | T1078 — Valid Accounts | Travel, new devices, VPNs, incomplete baselines | Novel context is not proof of account compromise |
 | FL-MAIL-001 | Mailbox forwarding or rule change | High | Single-event heuristic | T1114.003 — Email Forwarding Rule | Approved delegation, migrations, user forwarding | Authorization and destination require independent review |
 | FL-IDENTITY-002 | Authentication setting changed | Medium | Single-event heuristic | T1098 — Account Manipulation | User security updates and approved administration | Does not establish whether the change was unauthorized |

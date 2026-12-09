@@ -3,7 +3,7 @@
 
 Historical migration notes may explain the removal, but application code,
 configuration, dependencies, containers and workflow definitions must remain
-provider-independent. Wazuh is the supported endpoint integration.
+provider-independent. FIRSTLIGHT endpoint telemetry and response are first-party.
 """
 from __future__ import annotations
 
@@ -43,7 +43,7 @@ def runtime_files() -> list[Path]:
     for path in ROOT.iterdir():
         if path.is_file() and (path.suffix in EXTENSIONS or path.name in {
             ".env.example", "Dockerfile", "Dockerfile.firstlight-api",
-            "Dockerfile.firstlight-worker", "Dockerfile.firstlight-investigation-worker",
+            "Dockerfile.firstlight-investigation-worker",
         }):
             files.add(path)
     scan_roots = (

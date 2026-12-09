@@ -1,7 +1,7 @@
 """FIRSTLIGHT's independently authored native sensor wire protocol.
 
 This module deliberately implements a small, auditable event-ingest contract. It
-does not import, embed, wrap, or emulate Wazuh code. HTTPS is mandatory at the
+does not import, embed, wrap, or emulate any third-party EDR or SIEM agent code. HTTPS is mandatory at the
 transport boundary; HMAC binds the exact request body to an enrolled sensor key.
 """
 from __future__ import annotations

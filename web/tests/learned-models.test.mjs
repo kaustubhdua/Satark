@@ -26,10 +26,10 @@ test('JS message scores match the Python reference, including unicode and empty 
   }
 });
 
-test('email model metadata discloses the modern source split limitation', () => {
+test('email model metadata records disjoint sender-domain/source split', () => {
   assert.equal(
     MODELS.email.training.split,
-    '80/10/10 by adjacent five-row blocks after prefix deduplication; not source/campaign isolated',
+    'StratifiedGroupKFold 5-fold; disjoint sender-domain/source groups',
   );
 });
 

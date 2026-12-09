@@ -9,7 +9,7 @@ Inspection of the current `main` code shows that the project already implements 
 
 - `firstlight_engine.py` provides a deterministic investigation workflow (`investigate_case`) with evidence integrity checks, prioritized evidence, a chronological timeline, evidence-linked findings and explicit gaps. It does not manufacture response proposals.
 - `append_audit` / `verify_audit_chain` provide a hash-chained audit trail for the current in-memory workflow.
-- The old simulated-response helper has been removed from the production engine. Real Wazuh response is a separate guarded workflow, disabled by default and not accepted until it passes authorized lab validation.
+- The old simulated-response helper has been removed from the production engine. Real endpoint response is a separate guarded native workflow, disabled by default and not accepted until it passes authorized lab validation.
 - `review_engine.py` separates local deterministic observations from AI interpretation and avoids describing heuristic evidence as proof.
 - Unit tests cover evidence tampering, finding references, malformed inputs, audit-chain integrity and the response boundary. Test fixtures are not operational evidence.
 
@@ -31,7 +31,7 @@ The first code pass closes one concrete correctness gap in FIRSTLIGHT:
 - The current rules look for unfamiliar successful logins, unusual process ancestry, suspicious network signals, archive/staging-like artifacts, and follow-on sessions. Each remains a heuristic and is worded as a lead, not a verdict.
 - Correlation uses evidence IDs from the current case only. A record with a failed integrity check cannot support a finding.
 - A case that matches no current rule receives an explicit “no rule matched” / analyst-review finding rather than an implied clean bill of health.
-- The investigation engine no longer emits simulated response proposals. Response is deliberately separated from investigation and exposed only through the guarded Wazuh workflow.
+- The investigation engine no longer emits simulated response proposals. Response is deliberately separated from investigation and exposed only through the guarded native workflow.
 - Regression tests cover custom evidence IDs, custom event records, finding references, and abstention when no rule matches.
 
 These rules are deliberately small and explainable. They are not a replacement for a proper detection engine or analyst validation.
@@ -123,7 +123,7 @@ A model-generated claim without a valid evidence reference should be marked as u
 
 The model can recommend a next step, but the workflow must not execute a real account, identity, endpoint, or tenant response action without explicit human approval tied to the exact target and action. Approval should expire if the target or action changes. Rejection must be a valid terminal decision, not an error.
 
-Keep all synthetic fixtures inside automated tests. The production workspace must not load canned incidents. The guarded Wazuh response adapter is implemented separately and must remain disabled until target-bound authorization, audit logging, independent verification and disposable-lab acceptance are complete.
+Keep all synthetic fixtures inside automated tests. The production workspace must not load canned incidents. The guarded native response path is implemented separately and must remain disabled until target-bound authorization, audit logging, independent verification and disposable-lab acceptance are complete.
 
 ### 5. Use case-scoped memory, not open-ended memory
 

@@ -13,7 +13,7 @@ test('correlateEvidence links shared indicators across verified items and skips 
     },
     {
       id: 'E2',
-      source: 'wazuh',
+      source: 'native-sensor',
       summary: 'Alert for outbound traffic to 198.51.100.77',
       tampered: false,
       details: { domain: 'evil-portal.example.test' },

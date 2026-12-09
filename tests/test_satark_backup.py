@@ -70,6 +70,26 @@ class SatarkBackupTests(unittest.TestCase):
                 self.assertEqual(stat.S_IMODE((restored_evidence / "case-1.json").stat().st_mode), 0o600)
 
 
+    def test_backup_does_not_remove_another_process_temp_archive(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            database = root / "source.db"
+            evidence = root / "evidence"
+            evidence.mkdir()
+            with closing(sqlite3.connect(database)) as connection, connection:
+                connection.execute("CREATE TABLE test (value TEXT)")
+                connection.execute("INSERT INTO test(value) VALUES ('ok')")
+            archive = root / "backup.tar.gz"
+            temporary_archive = archive.with_name(archive.name + ".tmp")
+            temporary_archive.write_bytes(b"owned by another backup process")
+            with self.assertRaises(FileExistsError):
+                create_backup(archive, f"sqlite:///{database}", evidence)
+            self.assertEqual(
+                temporary_archive.read_bytes(),
+                b"owned by another backup process",
+            )
+            self.assertFalse(archive.exists())
+
     def test_firstlight_response_ledger_is_included_and_restored(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
@@ -96,6 +116,44 @@ class SatarkBackupTests(unittest.TestCase):
             with closing(sqlite3.connect(restored_ledger)) as connection, connection:
                 row = connection.execute("SELECT event_type FROM audit_events WHERE sequence=1").fetchone()
             self.assertEqual(row[0], "approval.requested")
+            self.assertFalse(restored_ledger.with_name(restored_ledger.name + ".satark-restore.tmp").exists())
+            if os.name != "nt":
+                import stat
+                self.assertEqual(stat.S_IMODE(restored_ledger.stat().st_mode), 0o600)
+
+    def test_restore_rejects_stale_sqlite_database_and_ledger_sidecars(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            database = root / "source.db"
+            evidence = root / "evidence"
+            evidence.mkdir()
+            ledger = root / "ledger.sqlite3"
+            with closing(sqlite3.connect(database)) as connection, connection:
+                connection.execute("CREATE TABLE incidents (id INTEGER PRIMARY KEY)")
+            with closing(sqlite3.connect(ledger)) as connection, connection:
+                connection.execute("CREATE TABLE response_events (id INTEGER PRIMARY KEY)")
+            archive = root / "backup.tar.gz"
+            with mock.patch.dict("os.environ", {"FIRSTLIGHT_RESPONSE_DB": str(ledger)}):
+                create_backup(archive, f"sqlite:///{database}", evidence)
+
+            restored_db = root / "restored.db"
+            Path(str(restored_db) + "-wal").write_bytes(b"stale wal")
+            with self.assertRaises(FileExistsError):
+                restore_backup(
+                    archive, f"sqlite:///{restored_db}", root / "restored-evidence",
+                    root / "restored-ledger-a.sqlite3",
+                )
+            self.assertFalse(restored_db.exists())
+
+            Path(str(restored_db) + "-wal").unlink()
+            restored_ledger = root / "restored-ledger.sqlite3"
+            Path(str(restored_ledger) + "-shm").write_bytes(b"stale shm")
+            with self.assertRaises(FileExistsError):
+                restore_backup(
+                    archive, f"sqlite:///{restored_db}", root / "restored-evidence", restored_ledger
+                )
+            self.assertFalse(restored_db.exists())
+            self.assertFalse(restored_ledger.exists())
 
     def test_backup_checksum_mismatch_is_rejected(self):
         with tempfile.TemporaryDirectory() as temporary:

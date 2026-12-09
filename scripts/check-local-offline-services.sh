@@ -70,4 +70,4 @@ PY
 # Show service state but do not treat a running container as proof of application correctness.
 docker compose -f "$COMPOSE_FILE" ps
 pass "Local endpoint and model checks completed"
-printf '\nIMPORTANT: this script proves only that the listed services are reachable on loopback and the configured model is downloaded. To claim offline operation, run it with external networking disabled and also complete a real sign-in, create/read a test case, run deterministic analysis, restart the stack, and verify persistence. This script does not execute response actions or prove Wazuh/Defender connectivity.\n'
+printf '\nIMPORTANT: this script proves only that the listed services are reachable on loopback and the configured model is downloaded. To claim offline operation, run it with external networking disabled and also complete a real sign-in, create/read a test case, run deterministic analysis, restart the stack, and verify persistence. This script does not execute response actions or prove sensor or third-party connectivity.\n'

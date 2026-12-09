@@ -7,16 +7,16 @@ This manifest is a deliberate trigger for a coordinated full-stack validation. T
 - The CI run set must show the exact same commit SHA for every workflow.
 - All required jobs must complete successfully; neutral, skipped, cancelled, pending or missing checks are not green.
 - Android CI must build the APK, run offline engine tests, and pass the emulator launch/accessibility smoke test.
-- FIRSTLIGHT CI must run the Wazuh response adapter tests, PostgreSQL integration and isolated pg_dump/pg_restore drill, production Compose validation, and container build/import checks. The dedicated Restic backup image must also build successfully and prove that its pg_dump client matches the production PostgreSQL 16 major version.
+- FIRSTLIGHT CI must run the native sensor, agent and response-executor tests, PostgreSQL integration and isolated pg_dump/pg_restore drill, production Compose validation, and container build/import checks. The dedicated Restic backup image must also build successfully and prove that its pg_dump client matches the production PostgreSQL 16 major version.
 - Web CI must pass type-checking, tests, dependency audit, production build, browser smoke and accessibility checks.
 - General CI must pass tenant isolation, authenticated case/evidence/report workflows, backup archive round-trip tests and browser checks.
 
-The manifest itself does not claim any environment-dependent acceptance test. Physical Android, a live authorized Wazuh manager/agent, and a public production host still require separate operator evidence.
+The manifest itself does not claim any environment-dependent acceptance test. Physical Android, a disposable Linux endpoint running the native sensor, and a public production host still require separate operator evidence.
 
 
 ## Latest response adapter gate
 
-The legacy direct-response CLI is preview-only. Real actions are available only through the authenticated FIRSTLIGHT case approval API, with Wazuh-only fixed commands and explicit agent allowlists.
+The direct-response CLI is preview-only. Real actions are available only through the authenticated FIRSTLIGHT case approval API, which queues fixed, allowlisted commands for the native endpoint agent. The only supported action is a time-bounded nftables source-IP block.
 
 
 ## PostgreSQL role hardening
@@ -31,14 +31,14 @@ Account disable is not currently supported or advertised. The current adapter al
 
 ## Regression cleanup
 
-The legacy response-action test suite now validates the Wazuh guardrails, the response ledger test asserts numeric agent binding, and the archive includes the SQLite response-ledger snapshot helper.
+The response-action test suite validates the native guardrails, the response ledger test asserts numeric agent binding, and the archive includes the SQLite response-ledger snapshot helper.
 
 ## Provider independence invariant
 
 - The runtime source, dependency manifests, container configuration, Android app source, web source, and deployment configuration must remain free of Microsoft Defender/Entra SDKs, endpoints, OAuth credentials, and provider-specific response actions.
 - The CI boundary scan covers the complete web app (including build configuration), Android sources and Gradle manifests, Python services/scripts, container/deployment configuration, and GitHub workflow definitions.
 - `scripts/check_no_microsoft_runtime.py` enforces this invariant in FIRSTLIGHT API CI. Historical migration documentation may describe the removal; it is not a runtime dependency.
-- Wazuh is the supported endpoint telemetry/response integration. Keep Active Response disabled until the authorized disposable-agent acceptance gate passes.
+- FIRSTLIGHT endpoint telemetry and response are first-party (native sensor and agent). No third-party endpoint platform is a runtime dependency; copying third-party rules or source is not permitted.
 
 ## Off-host backup gate
 
@@ -67,8 +67,7 @@ Current boundary: CI/emulator evidence is not physical-device acceptance or comm
 Record separately against the exact API/web/worker/container SHA:
 - Hosted backend: provisioned PostgreSQL, migrations, real auth/MFA/email, tenant isolation, persistent evidence storage, worker lease/retry/recovery, backup and isolated restore.
 - Native sensor: disposable Linux endpoint, signed HTTPS batch, tenant/case/actor binding, event persistence, deduplication, retry/checkpoint recovery, cross-tenant rejection and investigation output.
-- Legacy Wazuh adapter: if enabled for an existing deployment, separately prove real Indexer alert ingestion and any response action against a disposable authorized Wazuh lab. A mock, read-only preview, CI fixture or successful HTTP health response is not live acceptance.
-- Response: no native response is currently implemented by the first-party sensor path. Keep Wazuh response disabled unless its separate provider-side acceptance evidence is recorded. Never describe HMAC-authenticated telemetry as proof of endpoint integrity.
+- Response: the native block-ip helper is implemented and unit-tested, but it has not been exercised on a disposable Linux host from this repository's CI. Keep response disabled on any endpoint until that acceptance run (nftables rule installed, expires after its TTL, rejected for private/loopback/allowlisted addresses, ledger entry written) is recorded. Never describe HMAC-authenticated telemetry as proof of endpoint integrity.
 - Record deployment topology, external service dependencies, exact test identities (redacted), evidence IDs/digests, logs, failure/recovery results and operator sign-off.
 
-Current boundary: the native Linux path is an early telemetry collector for configured authentication logs and file-integrity paths. It is not kernel-level EDR, not Windows/macOS coverage, and not a native remote-response platform. The hosted backend and live native sensor path remain unaccepted until the external tests above pass. If the legacy Wazuh service is not provisioned and independently tested, disclose that dependency as unavailable rather than claiming it is ready.
+Current boundary: the native Linux path is an early telemetry collector for configured authentication logs and file-integrity paths. It also snapshots processes and network connections. It is not kernel-level EDR, not Windows/macOS coverage, and its response capability is limited to one reversible firewall action. The hosted backend and live native sensor path remain unaccepted until the external tests above pass.

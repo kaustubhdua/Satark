@@ -23,7 +23,7 @@ const stages = [
 
 const bento = [
   { icon: ScanSearch, title: 'Investigate a message or link', text: 'Paste a suspicious message or URL. See the signals behind the score, without SATARK opening the link.', href: '/investigate', cta: 'Start investigating', cls: 'span-3 wide-m', dots: true },
-  { icon: ShieldCheck, title: 'FIRSTLIGHT incident command', text: 'Investigate real Wazuh alerts or imported source evidence, verify findings, and access guarded response controls only when a private allowlisted lab is configured.', href: '/firstlight', cta: 'Open FIRSTLIGHT', cls: 'span-3 wide-m', dots: true },
+  { icon: ShieldCheck, title: 'FIRSTLIGHT incident command', text: 'Investigate native Linux sensor telemetry or imported source evidence, verify findings, and access guarded response controls only when explicitly enabled for an enrolled endpoint.', href: '/firstlight', cta: 'Open FIRSTLIGHT', cls: 'span-3 wide-m', dots: true },
   { icon: ScanLine, title: 'Decode a QR code', text: 'Read the destination as text before your phone opens it.', href: '/qr', cta: 'Decode a QR code', cls: 'span-2' },
   { icon: FileText, title: 'Review a document', text: 'Extract PDF or text locally and flag pressure and payment cues.', href: '/pdf-review', cta: 'Review a document', cls: 'span-2' },
   { icon: ImageIcon, title: 'Inspect an image', text: 'Read metadata markers and fingerprint the file in your browser.', href: '/image-review', cta: 'Inspect an image', cls: 'span-2' },
@@ -82,7 +82,7 @@ export default function Home() {
           <div className="sentinel-hero-copy">
             <a className="shiny-pill sentinel-kicker" href="/firstlight"><b>FIRSTLIGHT</b><span className="shiny-text">Evidence-led incident workspace</span><ChevronRight size={14} aria-hidden="true" /></a>
             <h1 id="hero-title">Pause the panic.<span className="dawn-text">Find the signal.</span></h1>
-            <p className="sentinel-lede">Investigate suspicious messages, links and files with explainable checks. When an incident goes deeper, FIRSTLIGHT helps reconstruct the timeline, verify evidence and coordinate a human-approved response. Wazuh is the open-source endpoint response path; live actions stay disabled until an authorized lab is configured.</p>
+            <p className="sentinel-lede">Investigate suspicious messages, links and files with explainable checks. When an incident goes deeper, FIRSTLIGHT helps reconstruct the timeline, verify evidence and coordinate a human-approved response. Endpoint telemetry comes from SATARK's own Linux sensor; live response is off by default.</p>
             <div className="sentinel-hero-actions">
               <a className="sentinel-primary" href="/investigate"><ScanSearch size={16} aria-hidden="true" /> Start an investigation</a>
               <a className="sentinel-secondary" href="/firstlight">Open FIRSTLIGHT</a>
@@ -91,7 +91,7 @@ export default function Home() {
               <span><LockKeyhole size={14} aria-hidden="true" /> Links are never opened for you</span>
               <span><UserCheck size={14} aria-hidden="true" /> Human control over response decisions</span>
             </div>
-            <p className="field-note sentinel-privacy-note">Local deterministic checks by default. No third-party AI key is required. SATARK File Guard works offline; FIRSTLIGHT investigations and endpoint response run on your self-hosted Wazuh stack.</p>
+            <p className="field-note sentinel-privacy-note">Local deterministic checks by default. No third-party AI key is required. SATARK File Guard works offline; FIRSTLIGHT investigations and endpoint response run on your self-hosted SATARK backend with the native Linux sensor.</p>
           </div>
           <IntegrityLedger />
         </section>
@@ -131,7 +131,7 @@ export default function Home() {
                 <strong>You approve</strong><small>Nothing runs on its own</small>
               </li>
             </ol>
-            <p className="pipeline-caption">Records that fail integrity checks are quarantined before findings are drawn. Live response is a separate saved-case Wazuh workflow, disabled until an authorized allowlisted lab is configured.</p>
+            <p className="pipeline-caption">Records that fail integrity checks are quarantined before findings are drawn. Live response is a separate saved-case native workflow, disabled until it is explicitly enabled for an enrolled endpoint with protected networks configured.</p>
           </div>
         </section>
 

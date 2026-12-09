@@ -32,7 +32,7 @@ const migrations = by('migration', p => /^migrations\/versions\/.*\.py$/.test(p)
 const databaseTests = by('database-test', p => /^tests\/.*(?:database|migration|tenant).*\.py$/.test(p) || /^web\/tests\/.*(?:database|migration|tenant).*\.mjs$/.test(p));
 const workflows = by('workflow', p => /^\.github\/workflows\/.*\.ya?ml$/.test(p));
 const workers = by('worker', p => /(^|\/)([^/]*worker[^/]*\.(py|ts|tsx|js|mjs))$/i.test(p));
-const adapters = by('provider-adapter', p => /(^|\/)(integrations\/|.*wazuh.*\.(py|ts|js|mjs)$|ai_provider\.py$|threat_intel\.py$)/i.test(p));
+const adapters = by('provider-adapter', p => /(^|\/)(integrations\/|ai_provider\.py$|threat_intel\.py$)/i.test(p));
 const tests = by('test', p => /(^|\/)(tests?|__tests__)\/.*\.(py|ts|tsx|js|mjs)$/.test(p));
 
 const uiFiles = pages.concat(all.filter(file => /^web\/src\/app\/.*\.(tsx|ts|jsx|js)$/.test(file) && !pages.some(p => p.file === file))

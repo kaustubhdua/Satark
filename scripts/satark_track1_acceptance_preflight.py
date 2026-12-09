@@ -2,7 +2,7 @@
 """Fail-closed configuration preflight for SATARK Track 1 acceptance.
 
 This validates only operator-supplied configuration shape. It does NOT contact
-PostgreSQL, Wazuh, Microsoft, or production services, and it never prints secrets.
+PostgreSQL, a FIRSTLIGHT sensor, or production services, and it never prints secrets.
 """
 from __future__ import annotations
 
@@ -20,13 +20,6 @@ GROUPS = {
         "SATARK_TEST_USER_A_EMAIL", "SATARK_TEST_USER_A_PASSWORD", "SATARK_TEST_TENANT_A_ID",
         "SATARK_TEST_USER_B_EMAIL", "SATARK_TEST_USER_B_PASSWORD", "SATARK_TEST_TENANT_B_ID",
         "SATARK_TEST_VIEWER_EMAIL", "SATARK_TEST_VIEWER_PASSWORD", "SATARK_TEST_VIEWER_TENANT_ID",
-    ),
-    "wazuh": (
-        "FIRSTLIGHT_WAZUH_INDEXER_URL", "FIRSTLIGHT_WAZUH_INDEXER_USERNAME",
-        "FIRSTLIGHT_WAZUH_INDEXER_PASSWORD", "FIRSTLIGHT_WAZUH_ALLOWED_AGENT_IDS",
-        "FIRSTLIGHT_WAZUH_INITIAL_SINCE", "FIRSTLIGHT_WAZUH_TENANT_ID",
-        "FIRSTLIGHT_WAZUH_CASE_ID", "FIRSTLIGHT_WAZUH_ACCEPTANCE_CONFIRM_TENANT_ID",
-        "FIRSTLIGHT_WAZUH_ACCEPTANCE_CONFIRM_CASE_ID", "FIRSTLIGHT_WAZUH_ACCEPTANCE_ALLOW_WRITES",
     ),
     "response": (
         "FIRSTLIGHT_RESPONSE_ACCEPTANCE_ENABLED",
@@ -81,28 +74,6 @@ def validate(mode: str, env: dict[str, str]) -> list[str]:
         )]
         if all(emails) and len(set(emails)) != len(emails):
             errors.append("The three test identities must use distinct email addresses")
-
-    if mode == "wazuh":
-        url = env.get("FIRSTLIGHT_WAZUH_INDEXER_URL", "").strip()
-        allow_http = env.get("FIRSTLIGHT_WAZUH_ALLOW_HTTP", "").casefold() in {"1", "true", "yes"}
-        if url:
-            parsed = urlsplit(url)
-            allowed_schemes = {"https", "http"} if allow_http else {"https"}
-            if parsed.scheme not in allowed_schemes or not parsed.hostname or parsed.username or parsed.password or parsed.query or parsed.fragment:
-                errors.append("FIRSTLIGHT_WAZUH_INDEXER_URL must be a safe HTTPS URL without embedded credentials, query, or fragment")
-        agents = [item.strip() for item in env.get("FIRSTLIGHT_WAZUH_ALLOWED_AGENT_IDS", "").split(",") if item.strip()]
-        if env.get("FIRSTLIGHT_WAZUH_ALLOWED_AGENT_IDS") and (
-            not 1 <= len(agents) <= 100 or any(not re.fullmatch(r"[A-Za-z0-9_.:-]{1,100}", item) for item in agents)
-        ):
-            errors.append("FIRSTLIGHT_WAZUH_ALLOWED_AGENT_IDS must list 1–100 valid agent IDs")
-        for primary, confirmation in (
-            ("FIRSTLIGHT_WAZUH_TENANT_ID", "FIRSTLIGHT_WAZUH_ACCEPTANCE_CONFIRM_TENANT_ID"),
-            ("FIRSTLIGHT_WAZUH_CASE_ID", "FIRSTLIGHT_WAZUH_ACCEPTANCE_CONFIRM_CASE_ID"),
-        ):
-            if env.get(primary, "").strip() and env.get(confirmation, "").strip() and env[primary].strip().casefold() != env[confirmation].strip().casefold():
-                errors.append(f"{confirmation} must exactly match {primary}")
-        if env.get("FIRSTLIGHT_WAZUH_ACCEPTANCE_ALLOW_WRITES") != "I_AUTHORIZE_WRITES_TO_THIS_TEST_CASE":
-            errors.append("Explicit isolated-test write confirmation is required")
 
     if mode == "response" and env.get("FIRSTLIGHT_RESPONSE_ACCEPTANCE_ENABLED", "").casefold() not in ("false", "0", "no", "disabled"):
         errors.append("Live response acceptance is intentionally disabled by this preflight; use a separately reviewed authorized lab procedure")

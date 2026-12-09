@@ -23,8 +23,10 @@ from urllib.request import HTTPRedirectHandler, HTTPSHandler, Request, build_ope
 import ssl
 
 from firstlight_native_protocol import MAX_BATCH_EVENTS, MAX_BODY_BYTES, PROTOCOL_VERSION, canonical_json, create_signed_batch, sign_request, verify_request
-from satark_native_sensor import _open_regular_nofollow, load_json, verify_hash_chain, write_json_atomic
+from satark_native_sensor import _open_regular_nofollow, compact_journal, load_json, read_journal_state, write_json_atomic
 
+RESPONSE_SOCKET = "/run/satark-firstlight/response.sock"
+COMPACT_THRESHOLD_BYTES = 4 * 1024 * 1024  # acknowledged records are dropped once the journal exceeds this
 
 class NoRedirect(HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl):
@@ -53,7 +55,7 @@ def read_sensor_key(path: Path) -> bytes:
 
 
 def pending_events(journal: Path, checkpoint: Path, limit: int = MAX_BATCH_EVENTS, agent_id: str = "sensor"):
-    valid, count = verify_hash_chain(journal)
+    valid, count, anchor, _ = read_journal_state(journal)
     if not valid:
         raise ValueError("sensor journal hash chain is invalid")
     state = load_json(checkpoint)
@@ -62,7 +64,7 @@ def pending_events(journal: Path, checkpoint: Path, limit: int = MAX_BATCH_EVENT
         raise ValueError("upload checkpoint is malformed")
     events = []
     last_hash = cursor
-    cursor_seen = cursor == "0" * 64
+    cursor_seen = cursor == "0" * 64 or cursor == anchor
     fd = _open_regular_nofollow(journal)
     with os.fdopen(fd, "rb") as handle:
         for raw in handle:
@@ -70,6 +72,8 @@ def pending_events(journal: Path, checkpoint: Path, limit: int = MAX_BATCH_EVENT
                 item = json.loads(raw)
             except (UnicodeDecodeError, json.JSONDecodeError):
                 raise ValueError("sensor journal contains malformed JSON") from None
+            if item.get("schema") == "satark.journal-anchor.v1":
+                continue
             chain_hash = item.get("chain_hash")
             if not cursor_seen:
                 if chain_hash == cursor:
@@ -213,23 +217,43 @@ def _execute_native_command(command: dict, agent_id: str) -> dict:
             return {"status": "failed", "detail": "Command expired before execution; no action was executed."}
     except (KeyError, TypeError, ValueError):
         return {"status": "failed", "detail": "Command expiry is invalid; no action was executed."}
+    request = {"action": "block-ip", "address": str(address)}
     try:
-        completed = subprocess.run(
-            ["/usr/local/sbin/satark-firstlight-response",
-             "block-ip", "--address", str(address)],
-            capture_output=True, text=True, timeout=30, check=False,
-        )
-    except (OSError, subprocess.SubprocessError) as exc:
-        return {"status": "unknown", "detail": f"Fixed response helper could not be confirmed ({type(exc).__name__})."}
-    if completed.returncode != 0:
-        return {"status": "unknown", "detail": "Response helper failed or timed out; inspect endpoint firewall state before retrying."}
+        result = _helper_request(request)
+    except (OSError, ValueError) as exc:
+        return {"status": "unknown", "detail": f"Response helper could not be confirmed ({type(exc).__name__}); inspect endpoint firewall state before retrying."}
+    if result.get("status") != "applied" or result.get("address") != str(address):
+        return {"status": "unknown", "detail": "Response helper result did not match the approved target; inspect endpoint firewall state."}
     try:
-        result = json.loads(completed.stdout)
+        check = _helper_request({"action": "verify-block", "address": str(address)})
+    except (OSError, ValueError):
+        return {"status": "unknown", "detail": "Block was applied but could not be independently verified; inspect endpoint firewall state."}
+    if check.get("status") != "verified" or check.get("present") is not True:
+        return {"status": "unknown", "detail": "Block was reported applied but the endpoint firewall does not list it."}
+    return {"status": "applied", "detail": f"Temporary nftables block for {address} applied and read back from the endpoint firewall (expires in {result.get('ttl_seconds')} seconds)."}
+
+
+def _helper_request(request: dict, socket_path: str = RESPONSE_SOCKET, timeout: float = 30.0) -> dict:
+    """One request/one reply over the root-owned helper socket; the agent holds no capabilities."""
+    import socket as _socket
+    payload = json.dumps(request, separators=(",", ":")).encode() + b"\n"
+    with _socket.socket(_socket.AF_UNIX, _socket.SOCK_STREAM) as connection:
+        connection.settimeout(timeout)
+        connection.connect(socket_path)
+        connection.sendall(payload)
+        data = b""
+        while b"\n" not in data and len(data) < 4096:
+            chunk = connection.recv(1024)
+            if not chunk:
+                break
+            data += chunk
+    try:
+        result = json.loads(data.split(b"\n", 1)[0])
     except json.JSONDecodeError:
-        return {"status": "unknown", "detail": "Response helper returned invalid output; inspect endpoint firewall state."}
-    if not isinstance(result, dict) or result.get("status") != "applied" or result.get("address") != str(address):
-        return {"status": "unknown", "detail": "Response helper result did not match the approved target."}
-    return {"status": "applied", "detail": f"Temporary nftables block applied to {address} for {result.get('ttl_seconds')} seconds."}
+        raise ValueError("helper reply is not JSON") from None
+    if not isinstance(result, dict):
+        raise ValueError("helper reply is not an object")
+    return result
 
 
 def respond_once(url: str, agent_id: str, key: bytes, receipt_file: Path) -> dict:
@@ -326,6 +350,11 @@ def main(argv: list[str] | None = None) -> int:
             return 0
         result = upload(args.url, args.agent_id, key, events)
         write_json_atomic(args.checkpoint, {"last_chain_hash": last_hash})
+        try:
+            if args.journal.stat().st_size > COMPACT_THRESHOLD_BYTES:
+                compact_journal(args.journal, last_hash)
+        except (ValueError, OSError):
+            pass  # retention is best-effort; unacknowledged records are never dropped
         print(json.dumps({"status": "uploaded", "batch_events": len(events), **result}, separators=(",", ":")))
         return 0
     except (ValueError, OSError) as exc:

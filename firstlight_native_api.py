@@ -29,7 +29,7 @@ from firstlight_native_protocol import (
     MAX_BODY_BYTES, NativeProtocolError, canonical_json, sign_request, validate_batch, verify_request,
 )
 from satark_backend import (
-    Case, Evidence, Membership, NativeSensor, NativeSensorNonce, User, audit, current_user, db_session,
+    Case, Evidence, Membership, NativeEvent, NativeSensor, NativeSensorNonce, User, audit, current_user, db_session,
     discard_evidence_object, put_evidence_object, require_membership, set_rls_user_context, utcnow,
 )
 
@@ -125,10 +125,13 @@ def list_sensor_enrollments(
 @router.post("/enrollments", status_code=201)
 def enroll_native_sensor(
     body: SensorEnrollmentInput,
+    response: Response,
     user: User = Depends(current_user),
     db: Session = Depends(db_session),
 ):
     require_membership(db, user, body.tenant_id, {"owner", "analyst"})
+    response.headers["Cache-Control"] = "no-store"
+    response.headers["Pragma"] = "no-cache"
     case = db.scalar(select(Case).where(Case.id == body.case_id, Case.tenant_id == body.tenant_id))
     if not case:
         raise HTTPException(404, "Case not found.")
@@ -154,6 +157,7 @@ def enroll_native_sensor(
 @router.post("/enrollments/{sensor_id}/rotate")
 def rotate_native_sensor_key(
     sensor_id: str,
+    response: Response,
     user: User = Depends(current_user),
     db: Session = Depends(db_session),
 ):
@@ -163,6 +167,8 @@ def rotate_native_sensor_key(
     require_membership(db, user, row.tenant_id, {"owner", "analyst"})
     if row.status != "active":
         raise HTTPException(409, "Only active sensors can rotate their keys.")
+    response.headers["Cache-Control"] = "no-store"
+    response.headers["Pragma"] = "no-cache"
     sensor_key = secrets.token_bytes(32)
     row.key_encrypted = _sensor_cipher().encrypt(sensor_key).decode("ascii")
     row.key_fingerprint = hashlib.sha256(sensor_key).hexdigest()
@@ -382,23 +388,21 @@ async def ingest_native_sensor_events(
     duplicates = 0
     created_objects: list[str] = []
     try:
-        for event, observed, source_bytes in normalized_events:
+        for event, observed, _ in normalized_events:
+            # Stored content binds the authenticated sensor, so identical raw
+            # records from two endpoints never collapse into one evidence row.
+            source_bytes = canonical_json({"sensor_id": agent, "event": event})
             digest = hashlib.sha256(source_bytes).hexdigest()
-            existing = db.execute(select(Evidence.id, Evidence.source_sha256).where(
-                Evidence.tenant_id == tenant_id, Evidence.case_id == case_id,
-                or_(
-                    Evidence.source_sha256 == digest,
-                    Evidence.metadata_json["event_id"].as_string() == event["event_id"],
-                ),
+            existing = db.execute(select(NativeEvent.content_sha256).where(
+                NativeEvent.sensor_id == agent, NativeEvent.event_id == event["event_id"],
             )).first()
             if existing:
-                if not hmac.compare_digest(existing.source_sha256, digest):
+                if not hmac.compare_digest(existing.content_sha256, digest):
                     raise HTTPException(409, "A native sensor event ID was reused with different event content.")
                 duplicates += 1
                 continue
             evidence_id = str(uuid.uuid4())
             object_key = put_evidence_object(tenant_id, case_id, evidence_id, source_bytes)
-            created_objects.append(object_key)
             metadata = {
                 "provider": "firstlight-native-sensor",
                 "sensor_id": agent,
@@ -421,11 +425,21 @@ async def ingest_native_sensor_events(
                 with db.begin_nested():
                     db.add(row)
                     db.flush()
+                    db.add(NativeEvent(tenant_id=tenant_id, sensor_id=agent, event_id=event["event_id"],
+                                       content_sha256=digest, evidence_id=evidence_id))
+                    db.flush()
             except IntegrityError:
+                # The unique (sensor_id, event_id) constraint is the authority: a
+                # concurrent upload committed first. The loser's object is unreferenced.
                 discard_evidence_object(object_key)
-                created_objects.remove(object_key)
+                winner = db.execute(select(NativeEvent.content_sha256).where(
+                    NativeEvent.sensor_id == agent, NativeEvent.event_id == event["event_id"],
+                )).first()
+                if winner is None or not hmac.compare_digest(winner.content_sha256, digest):
+                    raise HTTPException(409, "A native sensor event ID was reused with different event content.") from None
                 duplicates += 1
                 continue
+            created_objects.append(object_key)
             inserted += 1
 
         if inserted:
