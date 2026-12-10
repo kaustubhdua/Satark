@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { authenticatedFetch } from '../../lib/satark-auth';
+import { sensorHealth } from '../../lib/sensor-health.mjs';
 
 type Sensor = {
   sensor_id: string; tenant_id: string; case_id: string; name: string;
@@ -23,7 +24,14 @@ export default function NativeSensorsPanel({ tenantId, caseId, role, localOnly =
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [now, setNow] = useState(() => Date.now());
   const canEnroll = role === 'owner' || role === 'analyst';
+
+  useEffect(() => {
+    if (localOnly) return;
+    const timer = window.setInterval(() => setNow(Date.now()), 30_000);
+    return () => window.clearInterval(timer);
+  }, [localOnly]);
 
   async function refresh() {
     const response = await authenticatedFetch('/api/firstlight/native-sensors/enrollments?tenant_id=' + encodeURIComponent(tenantId));
@@ -105,14 +113,15 @@ export default function NativeSensorsPanel({ tenantId, caseId, role, localOnly =
       <button className="mini-btn" type="button" onClick={()=>setOneTimeKey('')}>Hide key</button>
     </div>}
     {sensors.length === 0 ? <p className="empty-state">No native sensors are enrolled in this workspace.</p> : <div className="case-notes-list">
-      {sensors.map(sensor=><article className="case-note" key={sensor.sensor_id}>
-        <p><strong>{sensor.name}</strong> · {sensor.status}</p>
+      {sensors.map(sensor=>{ const health = sensorHealth(sensor, now); return <article className="case-note" key={sensor.sensor_id}>
+        <p><strong>{sensor.name}</strong> · {sensor.status} · <span className="safe-chip" data-health={health.state}>{health.label}</span></p>
+        <small>{health.detail}</small>
         <small>Sensor {sensor.sensor_id} · key fingerprint {sensor.key_fingerprint.slice(0,12)} · last seen {sensor.last_seen_at ? new Date(sensor.last_seen_at).toLocaleString() : 'Never'}</small>
         {canEnroll && sensor.status === 'active' && <div className="actions">
           <button className="mini-btn" type="button" disabled={busy} onClick={()=>void run(()=>rotate(sensor.sensor_id))}>Rotate key</button>
           <button className="mini-btn" type="button" disabled={busy} onClick={()=>void run(()=>revoke(sensor.sensor_id))}>Revoke</button>
         </div>}
-      </article>)}
+      </article>; })}
     </div>}
     {notice && <p className="success-message" role="status">{notice}</p>}
     {error && <p className="error-message" role="alert">{error}</p>}
