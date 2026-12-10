@@ -7,8 +7,9 @@ Scope: direct and transitive Python packages installed from `requirements*.txt`,
 | Python (about 100 distributions) | Predominantly MIT, BSD, Apache-2.0 and PSF. |
 | Needs attention | `psycopg` and `psycopg-binary` are LGPL-3.0-only. They are used unmodified as a dynamically linked dependency; do not vendor or modify them. One MPL-2.0 package (file-level copyleft, unmodified). |
 | Web direct production deps (13) | MIT (6), Apache-2.0 (4), OFL-1.1 (3, bundled fonts). |
-| Copyleft in shipped code | None found in direct dependencies. Transitive npm packages were not individually reviewed. |
+| Web transitive production deps (90 packages, read from installed `package.json`) | MIT 61, Apache-2.0 11, MPL-2.0 3, OFL-1.1 3, ISC 2, 0BSD 2, BlueOak 2, BSD 2, CC-BY-4.0 1. Three LGPL-3.0 entries are `sharp` image-library binaries (`@img/sharp-libvips-*`, `@img/sharp-wasm32`), pulled in by Next.js image handling and used unmodified as separate binaries. |
+| Copyleft in shipped code | No GPL or AGPL anywhere. LGPL only in unmodified dependencies (psycopg, sharp-libvips). |
 | Model and dataset terms | See `NOTICE.md` and `ml/datasets/manifest.json`. CIC-Evasive-PDFMal2022 requires citation; the owner should confirm each dataset's terms before any commercial redistribution. |
 | Wazuh | No Wazuh source or rules are copied; the integration was removed. |
 
-Open items for the owner: confirm the project's own licence choice against the LGPL and MPL dependencies, and run a full transitive npm licence report in CI if a compliance record is required.
+Open items for the owner: confirm the project's own licence choice against the LGPL and MPL dependencies. Dev-only npm dependencies were not reviewed because they are not shipped.
