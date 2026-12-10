@@ -326,6 +326,7 @@ def main() -> int:
 
     scan_deadline = time.monotonic() + 180
     scan_xml = ""
+    seen = ""
     polls = 0
     while time.monotonic() < scan_deadline:
         try:
@@ -333,7 +334,10 @@ def main() -> int:
         except (subprocess.CalledProcessError, subprocess.TimeoutExpired, OSError):
             time.sleep(1)
             continue
-        if "SCAN FINISHED" in scan_xml and smoke_name in scan_xml and "SHA-256:" in scan_xml and "Evidence report SHA-256:" in scan_xml:
+        # The status line is at the top of the page and the result card at the bottom, so no single viewport holds
+        # both. Accumulate what each scroll position reported across the wait.
+        seen += "\n" + scan_xml
+        if "SCAN FINISHED" in seen and smoke_name in seen and "SHA-256:" in seen and "Evidence report SHA-256:" in seen:
             break
         # uiautomator only reports what is on screen and the result card sits further down the long page, so
         # page through the screen (and return to the top) while the scan runs instead of watching one viewport.
@@ -344,7 +348,7 @@ def main() -> int:
         else:
             run("adb", "shell", "input", "swipe", str(x), str(int(height * 0.80)), str(x), str(int(height * 0.35)), "300")
         time.sleep(1)
-    if not ("SCAN FINISHED" in scan_xml and smoke_name in scan_xml and "SHA-256:" in scan_xml and "Evidence report SHA-256:" in scan_xml):
+    if not ("SCAN FINISHED" in seen and smoke_name in seen and "SHA-256:" in seen and "Evidence report SHA-256:" in seen):
         print("=== visible text and descriptions at scan failure ===")
         try:
             for node in ET.fromstring(scan_xml).iter("node"):
