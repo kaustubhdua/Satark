@@ -69,3 +69,7 @@ Status meanings: **PASS** = evidence-backed; **FAIL** = executed and failed; **B
 - [Final completion audit](FINAL_COMPLETION_AUDIT.md)
 
 A PASS in CI is valid only for the exact commit SHA shown in that workflow run. Do not carry a PASS forward to a later SHA without rerunning the relevant workflow.
+
+## Final status (2026-12-11)
+
+Owner-run acceptance steps are listed in [OWNER_ACCEPTANCE_RUNBOOK.md](OWNER_ACCEPTANCE_RUNBOOK.md). Licence screen: [LICENCE_REVIEW.md](LICENCE_REVIEW.md). Container image builds were not run in the build sandbox (registry access blocked); CI runs the FIRSTLIGHT container validation, which passed on the head SHA.
