@@ -84,6 +84,25 @@ def tap_visible_text(xml_path: Path, label: str) -> bool:
     return True
 
 
+def tap_after_scrolling(xml_path: Path, label: str, width: int, height: int, sweeps: int = 8) -> bool:
+    """Tap a label wherever it sits on the long screen: look at the current view, then sweep down, then back up.
+
+    The layout order can differ between Android images, so the test must not assume the control is in the first
+    viewport after returning to the top.
+    """
+    x = width // 2
+    if tap_visible_text(xml_path, label):
+        return True
+    for start, end in ((0.80, 0.30), (0.30, 0.80)):
+        for _ in range(sweeps):
+            run("adb", "shell", "input", "swipe", str(x), str(int(height * start)), str(x), str(int(height * end)), "350")
+            time.sleep(0.5)
+            dump_hierarchy(xml_path)
+            if tap_visible_text(xml_path, label):
+                return True
+    return False
+
+
 def wait_for_visible_text(xml_path: Path, label: str, timeout: int = 30) -> str | None:
     """Wait for an exact UI text/content-description label in the current Android window."""
     deadline = time.monotonic() + timeout
@@ -272,7 +291,9 @@ def main() -> int:
     )
     run("adb", "shell", "mkdir", "-p", "/sdcard/Download")
     run("adb", "push", str(smoke_file), f"/sdcard/Download/{smoke_name}", timeout=30)
-    if not tap_visible_text(xml_path, "Choose files to scan"):
+    if not tap_after_scrolling(xml_path, "Choose files to scan", width, height):
+        print("=== window hierarchy at failure ===")
+        print(xml_path.read_text(encoding="utf-8")[-6000:])
         failure_diagnostics(start_output, args.artifact_dir)
         raise SystemExit("SATARK file-scan action was not clickable on the emulator")
 

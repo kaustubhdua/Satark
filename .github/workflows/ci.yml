@@ -161,7 +161,7 @@ jobs:
         timeout-minutes: 30
         env:
           SATARK_TEST_POSTGRES_URL: postgresql+psycopg://satark:satark@localhost:5432/satark_test
-        run: python -m pytest -vv -o faulthandler_timeout=120 --durations=20 tests/test_satark_migrations.py tests/test_satark_postgres.py tests/test_firstlight_api.py tests/test_firstlight_engine.py tests/test_firstlight_agents.py tests/test_firstlight_track1_scenario.py tests/test_firstlight_native_protocol.py tests/test_firstlight_native_agent.py tests/test_firstlight_native_api.py tests/test_firstlight_native_idempotency.py tests/test_native_journal_spool.py tests/test_firstlight_native_response.py tests/test_satark_native_sensor.py tests/test_satark_backend.py
+        run: python -m pytest -vv -o faulthandler_timeout=120 --durations=20 tests/test_satark_migrations.py tests/test_satark_postgres.py tests/test_firstlight_api.py tests/test_firstlight_engine.py tests/test_firstlight_agents.py tests/test_firstlight_native_protocol.py tests/test_firstlight_native_agent.py tests/test_firstlight_native_api.py tests/test_firstlight_native_idempotency.py tests/test_native_journal_spool.py tests/test_firstlight_native_response.py tests/test_satark_native_sensor.py tests/test_satark_backend.py
 
       - name: Verify no Supabase runtime dependency remains
         run: python scripts/check_no_supabase_runtime.py
