@@ -50,8 +50,10 @@ preprocessing parity on raw files, or real-world detection performance.
 | Data | CIC-Evasive-PDFMal2022 (`PDFMalware2022.csv`): `10,025` raw rows audited down to **`7,419` unique 21-feature vectors** after removing `2,602` duplicate vectors and `4` conflicting-label vectors. |
 | Features | 21 static structural counts/flags (`/JS`, `/JavaScript`, `/OpenAction`, `/AA`, `/Launch`, `/EmbeddedFile`, `/AcroForm`, `/XFA`, `/RichMedia`, `/JBIG2Decode`, `/ObjStm`, `/Encrypt`, size, pages, `obj`/`endobj`, `stream`/`endstream`, `xref`, `trailer`, `startxref`) |
 | Model | Gradient Boosted Decision Trees (`80` trees, `max_depth=4`, `learning_rate=0.08`, 54 KB pure JSON) |
-| Split | Deduplicated stratified 70/15/15 (`train=5,195`, `val=1,114`, `test=1,114`) |
+| Split | Deduplicated stratified 70/15/15 (`train=5,193`, `val=1,113`, `test=1,113`, matching the artifact metadata) |
 | Held-out result | ROC-AUC **0.9965**, PR-AUC **0.9960**, Brier **0.019**; at "high" (`2.02529`): precision **99.56 %**, recall **88.74 %**, F1 **93.84 %**, false-positive rate **0.33 %** (`2 / 598` benign). Outperformed Logistic Regression (ROC-AUC `0.9336`, FPR `7.36 %`) on the same deduplicated split. |
+
+**Leakage and validity caveats.** The earlier v1 figures were inflated because the raw CSV contains thousands of identical feature vectors that landed on both sides of a random split. v2 removes exact duplicate and label-conflicting vectors before splitting, so no identical vector appears in more than one split. Two limits remain: near-duplicate vectors from the same malware family can still be correlated across splits, and the whole dataset comes from one source (a laboratory corpus, not files seen in the wild). Treat the numbers above as an optimistic upper bound for a single-source structural classifier, not as expected field accuracy. An independent, differently sourced evaluation set has not been run.
 
 ## satark-pdf-v1 — PDF structural risk (superseded by satark-pdf-v2)
 

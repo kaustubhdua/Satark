@@ -115,6 +115,7 @@ Additional check: 6,000 Enron-Spam messages that were not used in training score
 - Browser-only mode keeps files, cases and reports in the browser; the Content-Security-Policy, origin checks and rate limits are covered by tests.
 - Hosted mode: Argon2 password hashing, optional TOTP MFA, per-tenant row scoping, role checks on every route (see `tests/test_authorization_matrix.py`), request size limits, and tests for upload and cross-tenant access.
 - Evidence is stored with a SHA-256 digest and re-checked on read. Audit events are hash-chained. This detects accidental or casual modification; it is **not** tamper-proof, because anyone who controls the database and the evidence store can rewrite both.
+- SATARK is a triage aid, not antivirus. File Guard's verdicts are advisory and rest on structural and lexical signals; the evaluation evidence does not support a claim of malware protection. Detection rule metrics (`docs/DETECTION_EVALUATION.md`) come from author-labelled scenarios, not independent or real-world data.
 - FIRSTLIGHT uses first-party Linux telemetry and a signed ingestion protocol. Its current scope is limited; it is not kernel-level EDR, does not capture packet payloads or full filesystem activity, and does not support Windows/macOS sensors. Native response is disabled by default and limited to a fixed five-minute nftables IP block; an endpoint acknowledgement is not independent proof of containment.
 - Report vulnerabilities as described in [`SECURITY.md`](SECURITY.md).
 
