@@ -326,6 +326,7 @@ def main() -> int:
 
     scan_deadline = time.monotonic() + 180
     scan_xml = ""
+    polls = 0
     while time.monotonic() < scan_deadline:
         try:
             scan_xml = dump_hierarchy(xml_path)
@@ -334,6 +335,14 @@ def main() -> int:
             continue
         if "SCAN FINISHED" in scan_xml and smoke_name in scan_xml and "SHA-256:" in scan_xml and "Evidence report SHA-256:" in scan_xml:
             break
+        # uiautomator only reports what is on screen and the result card sits further down the long page, so
+        # page through the screen (and return to the top) while the scan runs instead of watching one viewport.
+        polls += 1
+        if polls % 6 == 0:
+            for _ in range(8):
+                run("adb", "shell", "input", "swipe", str(x), str(int(height * 0.25)), str(x), str(int(height * 0.85)), "250")
+        else:
+            run("adb", "shell", "input", "swipe", str(x), str(int(height * 0.80)), str(x), str(int(height * 0.35)), "300")
         time.sleep(1)
     if not ("SCAN FINISHED" in scan_xml and smoke_name in scan_xml and "SHA-256:" in scan_xml and "Evidence report SHA-256:" in scan_xml):
         print("=== visible text and descriptions at scan failure ===")
