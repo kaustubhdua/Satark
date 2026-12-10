@@ -13,7 +13,7 @@ const MAX_OCR_PAGES = 10;
 const MAX_OCR_PIXELS_PER_PAGE = 2_500_000;
 
 type LocalSignal = { label: string; detail: string };
-type ModelSignal = { model: string; band: string; score: number };
+type ModelSignal = { model: string; band: string; score: number; version: string };
 type Extraction = {
   name: string;
   kind: 'PDF' | 'Text document';
@@ -492,7 +492,7 @@ export default function PdfReviewPage() {
                     <article className="document-signal">
                       <span className="signal-mark"><AlertTriangle size={15} /></span>
                       <div>
-                        <strong>Trained PDF structure model (satark-pdf-v1): {result.pdfModel.band.toUpperCase()}</strong>
+                        <strong>Trained PDF structure model ({result.pdfModel.version}): {result.pdfModel.band.toUpperCase()}</strong>
                         <p>Advisory score from PDF object/script/action structure trained on CIC-Evasive-PDFMal2022. {result.structuralFlags.length ? 'Observed raw-byte markers: ' + result.structuralFlags.join(', ') + '.' : 'No recognized markers found in the bounded raw-byte scan; compressed or encoded content can be missed.'}</p>
                       </div>
                     </article>
@@ -501,7 +501,7 @@ export default function PdfReviewPage() {
                     <article className="document-signal">
                       <span className="signal-mark"><AlertTriangle size={15} /></span>
                       <div>
-                        <strong>Trained wording model ({result.textModel.model === 'email' ? 'satark-email-v1' : 'satark-message-v1'}): {result.textModel.band.toUpperCase()}</strong>
+                        <strong>Trained wording model ({result.textModel.version}): {result.textModel.band.toUpperCase()}</strong>
                         <p>Advisory wording score on extracted document text. Combine with manual verification before trusting links or payment requests.</p>
                       </div>
                     </article>

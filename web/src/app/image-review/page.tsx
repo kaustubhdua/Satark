@@ -288,7 +288,7 @@ export default function ImageReviewPage() {
         const scored = scoreMessage(text);
         if (scored) {
           band = scored.band;
-          model = scored.model === 'email' ? 'satark-email-v1' : 'satark-message-v1';
+          model = scored.version;
         }
       }
       const urls = [...new Set([...text.matchAll(/https?:\/\/[^\s<>"')]+/gi)].map(m => m[0]))].slice(0, 10);

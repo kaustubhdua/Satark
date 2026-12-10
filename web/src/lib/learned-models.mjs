@@ -76,9 +76,9 @@ export function scoreMessage(text) {
   if (codePoints(input.trim()).length >= EMAIL_MIN_CHARS) {
     // Same tokenizer as the SMS model; the email model was trained on the first 3,000 characters.
     const clipped = codePoints(input.trim()).slice(0, MODELS.email.max_chars).join('');
-    return { ...decide(MODELS.email, messageTokens(clipped)), model: 'email' };
+    return { ...decide(MODELS.email, messageTokens(clipped)), model: 'email', version: MODELS.email.name };
   }
-  return { ...decide(MODELS.message, messageTokens(input)), model: 'message' };
+  return { ...decide(MODELS.message, messageTokens(input)), model: 'message', version: MODELS.message.name };
 }
 
 export function pdfTokens(stats) {
@@ -194,7 +194,7 @@ function scorePdfGbdt(model, features) {
 export function scorePdf(stats) {
   const features = pdfFeatures(stats);
   if (!features) return null;
-  return { ...scorePdfGbdt(MODELS.pdf, features), model: 'pdf' };
+  return { ...scorePdfGbdt(MODELS.pdf, features), model: 'pdf', version: MODELS.pdf.name };
 }
 
 export function imageTokens(stats) {
