@@ -36,7 +36,10 @@ Status meanings: **PASS** = evidence-backed; **FAIL** = executed and failed; **B
 | Bounded journal/spool recovery | PASS | Native sensor tests for partial records, restart, checkpoint and retention |
 | Native detection rule registry | PASS | 14 registered entries; four native rules have stable IDs, review dates and limitations |
 | Browser/Python detection parity | PASS | Generated Python reference fixture and browser regression suite |
-| Detection quality metrics | NOT TESTED | No independently labelled holdout corpus or measured precision/recall/FPR/FNR/latency |
+| Detection quality metrics (independent) | NOT TESTED | No independently labelled holdout corpus or real-world labelled data |
+| Detection behaviour on author-labelled scenarios | PASS (measured) | `docs/DETECTION_EVALUATION.md`; committed `evaluation/detection/results.json` is checked against a fresh run; known misses and false alarms are listed |
+| Native command lost-ack, expiry, at-most-once, restart | PASS | `tests/test_native_command_lifecycle.py` |
+| Sensor rotation, revocation, membership removal/demotion, orphan revoke | PASS | `tests/test_firstlight_native_key_lifecycle.py` |
 | Filesystem/S3 reconciliation logic | PASS | Filesystem and fake-S3 tests; real bucket remains untested |
 | PostgreSQL migrations and RLS | PASS | PostgreSQL CI upgrade and multi-tenant negative tests |
 | Runtime/worker/backup role hardening | PASS | Actual non-superuser role assertions; runtime lacks SUPERUSER/BYPASSRLS |
