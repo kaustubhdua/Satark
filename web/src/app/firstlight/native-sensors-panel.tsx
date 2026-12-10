@@ -8,7 +8,7 @@ type Sensor = {
   key_fingerprint: string; status: string; last_seen_at?: string | null; created_at: string;
 };
 
-type Props = { tenantId: string; caseId: string; role: string };
+type Props = { tenantId: string; caseId: string; role: string; localOnly?: boolean };
 
 async function readJson(response: Response) {
   const payload = await response.json().catch(() => ({}));
@@ -16,7 +16,7 @@ async function readJson(response: Response) {
   return payload;
 }
 
-export default function NativeSensorsPanel({ tenantId, caseId, role }: Props) {
+export default function NativeSensorsPanel({ tenantId, caseId, role, localOnly = false }: Props) {
   const [sensors, setSensors] = useState<Sensor[]>([]);
   const [name, setName] = useState('');
   const [oneTimeKey, setOneTimeKey] = useState('');
@@ -32,12 +32,13 @@ export default function NativeSensorsPanel({ tenantId, caseId, role }: Props) {
   }
 
   useEffect(() => {
+    if (localOnly) return;
     let active = true;
     void authenticatedFetch('/api/firstlight/native-sensors/enrollments?tenant_id=' + encodeURIComponent(tenantId))
       .then(readJson).then(payload => { if (active) setSensors(Array.isArray(payload.sensors) ? payload.sensors : []); })
       .catch(e => { if (active) setError(e instanceof Error ? e.message : 'Native sensor list is unavailable.'); });
     return () => { active = false; };
-  }, [tenantId]);
+  }, [tenantId, localOnly]);
 
   async function run(operation: () => Promise<void>) {
     setBusy(true); setError(''); setNotice('');
@@ -76,6 +77,13 @@ export default function NativeSensorsPanel({ tenantId, caseId, role }: Props) {
     await readJson(response);
     setNotice('Sensor revoked. Existing evidence is retained.');
     await refresh();
+  }
+
+  if (localOnly) {
+    return <section className="private-upload" aria-labelledby="native-sensors-heading">
+      <strong id="native-sensors-heading">First-party Linux sensors</strong>
+      <p className="hint">Sensor enrollment needs a signed-in workspace on the SATARK server. This case is stored only in this browser, so no sensors can be enrolled for it.</p>
+    </section>;
   }
 
   return <section className="private-upload" aria-labelledby="native-sensors-heading">
