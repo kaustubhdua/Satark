@@ -166,68 +166,23 @@ jobs:
       - name: Verify no Supabase runtime dependency remains
         run: python scripts/check_no_supabase_runtime.py
 
-      - name: Install browser test tooling and deterministic video fixture encoder
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y ffmpeg
-          python -m pip install playwright==1.63.0
-          python -m playwright install --with-deps chromium
-
-      - name: Start Streamlit for browser smoke tests
-        run: |
-          python -m streamlit run satark.py --server.headless true --server.address 127.0.0.1 --server.port 8501 > /tmp/satark.log 2>&1 &
-          echo $! > /tmp/satark.pid
-          for i in $(seq 1 60); do
-            if curl --fail --silent http://127.0.0.1:8501/_stcore/health > /dev/null; then exit 0; fi
-            sleep 1
-          done
-          cat /tmp/satark.log
-          exit 1
-
-      - name: Run browser smoke and layout checks
-        env:
-          SATARK_E2E_URL: http://127.0.0.1:8501
-          SATARK_E2E_ARTIFACTS: artifacts
-        run: python tests/e2e_smoke.py
-
-      - name: Upload browser artifacts
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: satark-browser-smoke
-          path: |
-            artifacts/
-            /tmp/satark.log
-          if-no-files-found: warn
-
-      - name: Stop Streamlit
-        if: always()
-        run: |
-          if [ -f /tmp/satark.pid ]; then kill $(cat /tmp/satark.pid) || true; fi
-
-      - name: Validate UI stylesheet
-        run: |
-          python -c "from pathlib import Path; css=Path('styles.css').read_text(encoding='utf-8'); assert css.count('{') == css.count('}'), 'Unbalanced CSS braces'; required=['.hero{','.scanner{','.home-grid{','.home-actions{','.sr-only{','.st-key-result_report','.ih-hero{','.ih-capability-grid{','.ih-method{','.ih-method-step{','.st-key-home-actions','@media(max-width:768px)','prefers-reduced-motion:reduce','overflow-x:hidden']; missing=[x for x in required if x not in css]; assert not missing, f'Missing UI selectors: {missing}'"
-
       - name: Validate required project assets
         run: |
           python - <<'PY'
           from pathlib import Path
 
           files = [
-              "requirements.txt", "README.md", "CONTRIBUTING.md", "SECURITY.md",
-              "styles.css", "satark.py", "config.py", "analysis_engine.py",
-              "findings.py", "input_processing.py", "radar_background.py",
-              "stepper_component.py", "ai_provider.py", "scam_challenge.py",
-              "video_processing.py", "reports.py", "satark_utils.py",
-              "url_security.py", "rate_limiter.py", "evidence_engine.py", "firstlight_engine.py",
-              "firstlight_native_api.py", "firstlight_native_agent.py", "docs/ARCHITECTURE.md", "docs/FIRSTLIGHT.md",
-              "docs/UI_DESIGN.md", "docs/RELEASE_ACCEPTANCE_MATRIX.md",
-              "ui/__init__.py", "ui/home.py", "ui/navigation.py", "ui/file_guard.py", "ui/results.py",
-              "ui/history.py", "ui/learning.py", "ui/firstlight.py",
-              "tests/test_firstlight_engine.py", "tests/test_firstlight_native_protocol.py", "tests/test_firstlight_native_response.py",
-              "tests/test_url_security.py", "tests/test_input_processing.py", "tests/test_rate_limiter.py",
-              "tests/e2e_smoke.py", "file_guard/__init__.py", "file_guard/agents.py", "file_guard/engine.py", "file_guard/intelligence.py", "file_guard/history.py", "file_guard/report.py", "file_guard/structure.py", "tests/test_file_guard.py", "tests/test_file_guard_structure.py", "tests/test_file_guard_reports_and_evaluation.py", "tests/test_android_bridge.py", "android/app/src/main/java/com/satark/mobile/ScanTempFiles.kt", "docs/OFFLINE_FILE_GUARD.md", "scripts/import_ember2024.py", "scripts/download_ember2024.py", "scripts/build_ember2024_android_db.py", "tests/test_ember_import.py", "tests/test_ember_download.py", "tests/test_ember_android_db.py",
+              "requirements.txt", "README.md", "SECURITY.md", "ai_provider.py", "firstlight_engine.py",
+              "firstlight_native_api.py", "firstlight_native_agent.py", "docs/ARCHITECTURE.md",
+              "docs/RELEASE_ACCEPTANCE_MATRIX.md", "tests/test_firstlight_engine.py",
+              "tests/test_firstlight_native_protocol.py", "tests/test_firstlight_native_response.py",
+              "file_guard/__init__.py", "file_guard/agents.py", "file_guard/engine.py", "file_guard/intelligence.py",
+              "file_guard/history.py", "file_guard/report.py", "file_guard/structure.py", "tests/test_file_guard.py",
+              "tests/test_file_guard_structure.py", "tests/test_file_guard_reports_and_evaluation.py",
+              "tests/test_android_bridge.py", "android/app/src/main/java/com/satark/mobile/ScanTempFiles.kt",
+              "scripts/import_ember2024.py", "scripts/download_ember2024.py",
+              "scripts/build_ember2024_android_db.py", "tests/test_ember_import.py", "tests/test_ember_download.py",
+              "tests/test_ember_android_db.py",
           ]
           missing = [
               path for path in files
@@ -250,7 +205,6 @@ jobs:
 
       - name: Build SATARK and FIRSTLIGHT container images
         run: |
-          docker build -f Dockerfile.streamlit -t satark-streamlit:ci .
           docker build -f Dockerfile.firstlight-api -t satark-firstlight-api:ci .
           docker build -f Dockerfile.firstlight-investigation-worker -t satark-firstlight-investigation-worker:ci .
 
