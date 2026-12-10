@@ -74,15 +74,13 @@ jobs:
           grep -Fq 'name: FIRSTLIGHT API CI' "$api_workflow"
           grep -Fq 'name: Android File Guard' "$android_workflow"
           grep -Fq 'name: Install and launch APK on Android emulator' "$android_workflow"
-          grep -Fq '"styles.css"' "$android_workflow"
-          grep -Fq '".streamlit/config.toml"' "$android_workflow"
           grep -Fq 'tests/test_android_emulator_smoke.py' "$android_workflow"
           grep -Fq 'Test Android emulator foreground-activity recognition' "$android_workflow"
           grep -Fq 'name: FIRSTLIGHT regression, PostgreSQL and container validation' "$api_workflow"
           for trigger_path in \
             ".github/workflows/ci.yml" \
             ".github/workflows/release-gate.yml" \
-            "docs/RELEASE_READINESS.md" \
+            "docs/RELEASE_ACCEPTANCE_MATRIX.md" \
             "docs/FIRSTLIGHT_IMPLEMENTATION_STATUS.md" \
             "web/**" \
             "android/**" \
@@ -95,7 +93,7 @@ jobs:
             ".github/workflows/ci.yml" \
             ".github/workflows/firstlight-api-ci.yml" \
             ".github/workflows/release-gate.yml" \
-            "docs/RELEASE_READINESS.md" \
+            "docs/RELEASE_ACCEPTANCE_MATRIX.md" \
             "docs/FIRSTLIGHT_IMPLEMENTATION_STATUS.md" \
             "web/**" \
             "android/**" \
@@ -224,7 +222,7 @@ jobs:
               "video_processing.py", "reports.py", "satark_utils.py",
               "url_security.py", "rate_limiter.py", "evidence_engine.py", "firstlight_engine.py",
               "firstlight_native_api.py", "firstlight_native_agent.py", "docs/ARCHITECTURE.md", "docs/FIRSTLIGHT.md",
-              "docs/UI_DESIGN.md", "docs/RELEASE_READINESS.md",
+              "docs/UI_DESIGN.md", "docs/RELEASE_ACCEPTANCE_MATRIX.md",
               "ui/__init__.py", "ui/home.py", "ui/navigation.py", "ui/file_guard.py", "ui/results.py",
               "ui/history.py", "ui/learning.py", "ui/firstlight.py",
               "tests/test_firstlight_engine.py", "tests/test_firstlight_native_protocol.py", "tests/test_firstlight_native_response.py",

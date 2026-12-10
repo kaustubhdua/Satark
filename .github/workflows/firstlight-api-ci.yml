@@ -59,7 +59,7 @@ on:
       - "release-gate/EXACT_SHA.md"
       - ".github/workflows/ci.yml"
       - ".github/workflows/release-gate.yml"
-      - "docs/RELEASE_READINESS.md"
+      - "docs/RELEASE_ACCEPTANCE_MATRIX.md"
       - "docs/FIRSTLIGHT_IMPLEMENTATION_STATUS.md"
   pull_request:
     paths:
@@ -98,7 +98,7 @@ on:
       - "release-gate/EXACT_SHA.md"
       - ".github/workflows/ci.yml"
       - ".github/workflows/release-gate.yml"
-      - "docs/RELEASE_READINESS.md"
+      - "docs/RELEASE_ACCEPTANCE_MATRIX.md"
       - "docs/FIRSTLIGHT_IMPLEMENTATION_STATUS.md"
   workflow_dispatch:
 

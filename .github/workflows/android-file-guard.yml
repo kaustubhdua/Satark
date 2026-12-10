@@ -29,6 +29,9 @@ on:
       - "tests/test_android*.py"
       - "tests/test_ember_android_db.py"
       - ".github/workflows/android-file-guard.yml"
+      - ".github/workflows/release-gate.yml"
+      - "docs/RELEASE_ACCEPTANCE_MATRIX.md"
+      - "docs/FIRSTLIGHT_IMPLEMENTATION_STATUS.md"
     tags:
       - "v*"
   pull_request:
@@ -60,6 +63,9 @@ on:
       - "tests/test_ember_download.py"
       - "tests/test_ember_android_db.py"
       - ".github/workflows/android-file-guard.yml"
+      - ".github/workflows/release-gate.yml"
+      - "docs/RELEASE_ACCEPTANCE_MATRIX.md"
+      - "docs/FIRSTLIGHT_IMPLEMENTATION_STATUS.md"
   workflow_dispatch:
     inputs:
       release_tag:
