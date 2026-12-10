@@ -16,7 +16,7 @@ Status meanings: **PASS** = evidence-backed; **FAIL** = executed and failed; **B
 | EMBER2024 provenance | PASS | Pinned Hugging Face revision, Apache-2.0 metadata, APK-split SHA-256/size pins; see [runbook](FILE_GUARD_ACCEPTANCE.md) |
 | Debug APK build and signer record | PASS | CI debug-signed evaluation APK; record artifact SHA-256 and certificate from final-head run |
 | Unsigned release APK/AAB build | PASS | Build validation only; these artifacts are not production-signed |
-| Android 15 x86_64 emulator install/launch | PASS | Final-head Android emulator job required |
+| Android 15 x86_64 emulator install, launch, real file scan via system picker, history filters | PASS (CI emulator only, not a physical device) | Emulator job green on 94e0483a; physical-device, signing and upgrade tests are NOT TESTED |
 | Physical ARM device install/upgrade | NOT TESTED | Owner/operator device matrix required |
 | SAF, Sharesheet, folder grants and revocation on device | NOT TESTED | Physical-device acceptance runbook |
 | Offline traffic capture and no-upload verification | NOT TESTED | Requires real device traffic observation |
