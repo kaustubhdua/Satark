@@ -2,6 +2,1224 @@
  "cases": [
   {
    "case": {
+    "case_id": "case-native-sensor-rules",
+    "title": "native-sensor-rules"
+   },
+   "evidence": [
+    {
+     "evidence_id": "NA0",
+     "integrity_status": "verified",
+     "record": {
+      "details": {
+       "details": {
+        "source_ip": "203.0.113.9"
+       },
+       "provider": "firstlight-native-sensor"
+      },
+      "event_id": "NA0",
+      "kind": "auth_failed",
+      "source": "native-sensor",
+      "summary": "native auth_failed",
+      "timestamp": "2025-10-01T08:00:00Z"
+     },
+     "sha256": "8ea6af7ffe7fb90e6264ae3872f5a14f9fb4b9fdaa24d134e57f97f4d38b5ae6"
+    },
+    {
+     "evidence_id": "NA1",
+     "integrity_status": "verified",
+     "record": {
+      "details": {
+       "details": {
+        "source_ip": "203.0.113.9"
+       },
+       "provider": "firstlight-native-sensor"
+      },
+      "event_id": "NA1",
+      "kind": "auth_failed",
+      "source": "native-sensor",
+      "summary": "native auth_failed",
+      "timestamp": "2025-10-01T08:01:00Z"
+     },
+     "sha256": "cb0b81e5754c81454ecbed8d4466a26590fee40bfe0fc2b107586088c21f4d83"
+    },
+    {
+     "evidence_id": "NA2",
+     "integrity_status": "verified",
+     "record": {
+      "details": {
+       "details": {
+        "source_ip": "203.0.113.9"
+       },
+       "provider": "firstlight-native-sensor"
+      },
+      "event_id": "NA2",
+      "kind": "auth_failed",
+      "source": "native-sensor",
+      "summary": "native auth_failed",
+      "timestamp": "2025-10-01T08:02:00Z"
+     },
+     "sha256": "414236d86b0f2046548f99407154dc4562dfdb44cfae20a9ca76af968eb2ffcb"
+    },
+    {
+     "evidence_id": "NA3",
+     "integrity_status": "verified",
+     "record": {
+      "details": {
+       "details": {
+        "source_ip": "203.0.113.9"
+       },
+       "provider": "firstlight-native-sensor"
+      },
+      "event_id": "NA3",
+      "kind": "auth_failed",
+      "source": "native-sensor",
+      "summary": "native auth_failed",
+      "timestamp": "2025-10-01T08:03:00Z"
+     },
+     "sha256": "293c92eb4ccc2fdd9a0c447d015c24afb95d97e993d16ea9d5c8fd4be8acaed9"
+    },
+    {
+     "evidence_id": "NA4",
+     "integrity_status": "verified",
+     "record": {
+      "details": {
+       "details": {
+        "source_ip": "203.0.113.9"
+       },
+       "provider": "firstlight-native-sensor"
+      },
+      "event_id": "NA4",
+      "kind": "auth_failed",
+      "source": "native-sensor",
+      "summary": "native auth_failed",
+      "timestamp": "2025-10-01T08:04:00Z"
+     },
+     "sha256": "a8a62ab8917f5913da5c5a1e7ce1824fa5168233647aa362edd5bb33d488f3a7"
+    },
+    {
+     "evidence_id": "NA5",
+     "integrity_status": "verified",
+     "record": {
+      "details": {
+       "details": {
+        "source_ip": "203.0.113.9"
+       },
+       "provider": "firstlight-native-sensor"
+      },
+      "event_id": "NA5",
+      "kind": "auth_success",
+      "source": "native-sensor",
+      "summary": "native auth_success",
+      "timestamp": "2025-10-01T08:20:00Z"
+     },
+     "sha256": "1c9c9593c80e3e3d371065384439ea650ea3ae6a5f756d2957bb1d72f8a063c1"
+    },
+    {
+     "evidence_id": "NB0",
+     "integrity_status": "verified",
+     "record": {
+      "details": {
+       "details": {
+        "source_ip": "198.51.100.4"
+       },
+       "provider": "firstlight-native-sensor"
+      },
+      "event_id": "NB0",
+      "kind": "auth_failed",
+      "source": "native-sensor",
+      "summary": "native auth_failed",
+      "timestamp": "2025-10-01T08:00:00Z"
+     },
+     "sha256": "72fc3ec59c6188a988bf0466d48a39c5ff2f36124434cbe2cb16daccdb6e231b"
+    },
+    {
+     "evidence_id": "NB1",
+     "integrity_status": "verified",
+     "record": {
+      "details": {
+       "details": {
+        "source_ip": "198.51.100.4"
+       },
+       "provider": "firstlight-native-sensor"
+      },
+      "event_id": "NB1",
+      "kind": "auth_failed",
+      "source": "native-sensor",
+      "summary": "native auth_failed",
+      "timestamp": "2025-10-01T09:30:00Z"
+     },
+     "sha256": "0bb8447d5d1ac5a3ea6450f930d4c2c56ea781027b81b6046e26e80b62bdd987"
+    },
+    {
+     "evidence_id": "NC0",
+     "integrity_status": "verified",
+     "record": {
+      "details": {
+       "details": {},
+       "provider": "firstlight-native-sensor"
+      },
+      "event_id": "NC0",
+      "kind": "auth_failed",
+      "source": "native-sensor",
+      "summary": "native auth_failed",
+      "timestamp": "2025-10-01T08:00:00Z"
+     },
+     "sha256": "bdb4e66d0fd28ea7d30f22553f82776dec544cf89e98083214f0bc8f50249127"
+    },
+    {
+     "evidence_id": "NN0",
+     "integrity_status": "verified",
+     "record": {
+      "details": {
+       "details": {
+        "remote_ip": "8.8.8.8",
+        "remote_port": 4444
+       },
+       "provider": "firstlight-native-sensor"
+      },
+      "event_id": "NN0",
+      "kind": "network_connection",
+      "source": "native-sensor",
+      "summary": "native network_connection",
+      "timestamp": "2025-10-01T08:30:00Z"
+     },
+     "sha256": "5e9064db712c80a2ca11595e311c7338d0f8e2275695b3bf463cb6b348dddbfd"
+    },
+    {
+     "evidence_id": "NN1",
+     "integrity_status": "verified",
+     "record": {
+      "details": {
+       "details": {
+        "remote_ip": "10.0.0.5",
+        "remote_port": 4444
+       },
+       "provider": "firstlight-native-sensor"
+      },
+      "event_id": "NN1",
+      "kind": "network_connection",
+      "source": "native-sensor",
+      "summary": "native network_connection",
+      "timestamp": "2025-10-01T08:31:00Z"
+     },
+     "sha256": "b3ea86d002f98a2be4c484a2db0641176814a6a80b4a31e0102a3f8c8b886018"
+    },
+    {
+     "evidence_id": "NN2",
+     "integrity_status": "verified",
+     "record": {
+      "details": {
+       "details": {
+        "remote_ip": "8.8.8.8",
+        "remote_port": 443
+       },
+       "provider": "firstlight-native-sensor"
+      },
+      "event_id": "NN2",
+      "kind": "network_connection",
+      "source": "native-sensor",
+      "summary": "native network_connection",
+      "timestamp": "2025-10-01T08:32:00Z"
+     },
+     "sha256": "4c2ffcaa7aa3c5b970be99cea61715cf6d0fb9e7e7308ea2fb23d8902b37336c"
+    },
+    {
+     "evidence_id": "NP0",
+     "integrity_status": "verified",
+     "record": {
+      "details": {
+       "details": {
+        "executable": "/tmp/x.sh",
+        "process": "bash"
+       },
+       "provider": "firstlight-native-sensor"
+      },
+      "event_id": "NP0",
+      "kind": "process_start",
+      "source": "native-sensor",
+      "summary": "native process_start",
+      "timestamp": "2025-10-01T08:40:00Z"
+     },
+     "sha256": "b311e68d08b4b51bee787778b3a8bb10c9d2c8adc417d41f88464154052b431b"
+    },
+    {
+     "evidence_id": "NP1",
+     "integrity_status": "verified",
+     "record": {
+      "details": {
+       "details": {
+        "executable": "/dev/shm/y.py",
+        "process": "python3"
+       },
+       "provider": "firstlight-native-sensor"
+      },
+      "event_id": "NP1",
+      "kind": "process_start",
+      "source": "native-sensor",
+      "summary": "native process_start",
+      "timestamp": "2025-10-01T08:41:00Z"
+     },
+     "sha256": "7e038a34743d52d62140283252035b83db83f664534e908fc3c5260fd1588159"
+    },
+    {
+     "evidence_id": "NP2",
+     "integrity_status": "verified",
+     "record": {
+      "details": {
+       "details": {
+        "executable": "/usr/bin/bash",
+        "process": "bash"
+       },
+       "provider": "firstlight-native-sensor"
+      },
+      "event_id": "NP2",
+      "kind": "process_start",
+      "source": "native-sensor",
+      "summary": "native process_start",
+      "timestamp": "2025-10-01T08:42:00Z"
+     },
+     "sha256": "9fdf719938ab111bcb76cef6919df10ebd11bd416643910c46ce900331b9a1aa"
+    }
+   ],
+   "expected": {
+    "agent_trace": [
+     {
+      "agent_id": "evidence_integrity",
+      "evidence_ids": [
+       "NA0",
+       "NA1",
+       "NA2",
+       "NA3",
+       "NA4",
+       "NA5",
+       "NB0",
+       "NB1",
+       "NC0",
+       "NN0",
+       "NN1",
+       "NN2",
+       "NP0",
+       "NP1",
+       "NP2"
+      ],
+      "inputs": 15,
+      "mode": "deterministic",
+      "name": "Evidence Integrity Agent",
+      "outputs": 15,
+      "status": "completed",
+      "summary": "Checked 15 supplied records; 15 matched their sealed hash and identity."
+     },
+     {
+      "agent_id": "evidence_triage",
+      "evidence_ids": [
+       "NP0",
+       "NP1",
+       "NP2",
+       "NN0",
+       "NN1",
+       "NN2",
+       "NA0",
+       "NA1",
+       "NA2",
+       "NA3",
+       "NA4",
+       "NB0",
+       "NB1",
+       "NC0",
+       "NA5"
+      ],
+      "inputs": 15,
+      "mode": "deterministic",
+      "name": "Evidence Triage Agent",
+      "outputs": 15,
+      "status": "completed",
+      "summary": "Ranked supplied records using transparent volatility, relevance, recency and integrity heuristics; scores are not probabilities."
+     },
+     {
+      "agent_id": "detection_correlation",
+      "evidence_ids": [
+       "NA0",
+       "NA1",
+       "NA2",
+       "NA3",
+       "NA4",
+       "NA5",
+       "NN0",
+       "NP0",
+       "NP1"
+      ],
+      "inputs": 15,
+      "mode": "deterministic",
+      "name": "Detection & Correlation Agent",
+      "outputs": 5,
+      "status": "completed",
+      "summary": "Produced 5 rule-backed investigation lead(s) from integrity-verified records; temporal links do not prove causation."
+     },
+     {
+      "agent_id": "timeline_reconstruction",
+      "evidence_ids": [
+       "NA0",
+       "NB0",
+       "NC0",
+       "NA1",
+       "NA2",
+       "NA3",
+       "NA4",
+       "NA5",
+       "NN0",
+       "NN1",
+       "NN2",
+       "NP0",
+       "NP1",
+       "NP2",
+       "NB1"
+      ],
+      "inputs": 15,
+      "mode": "deterministic",
+      "name": "Timeline Reconstruction Agent",
+      "outputs": 15,
+      "status": "completed",
+      "summary": "Ordered 15 supplied events by source timestamp; records with invalid integrity remain visible but untrusted."
+     },
+     {
+      "agent_id": "verification",
+      "evidence_ids": [
+       "NA0",
+       "NA1",
+       "NA2",
+       "NA3",
+       "NA4",
+       "NA5",
+       "NN0",
+       "NP0",
+       "NP1"
+      ],
+      "inputs": 5,
+      "mode": "deterministic",
+      "name": "Verification & Gap Agent",
+      "outputs": 5,
+      "status": "completed",
+      "summary": "Checked evidence references and recorded 2 explicit evidence gap(s); unsupported claims remain unverified."
+     }
+    ],
+    "agents": [
+     {
+      "agent_id": "evidence_integrity",
+      "evidence_ids": [
+       "NA0",
+       "NA1",
+       "NA2",
+       "NA3",
+       "NA4",
+       "NA5",
+       "NB0",
+       "NB1",
+       "NC0",
+       "NN0",
+       "NN1",
+       "NN2",
+       "NP0",
+       "NP1",
+       "NP2"
+      ],
+      "inputs": 15,
+      "mode": "deterministic",
+      "name": "Evidence Integrity Agent",
+      "outputs": 15,
+      "status": "completed",
+      "summary": "Checked 15 supplied records; 15 matched their sealed hash and identity."
+     },
+     {
+      "agent_id": "evidence_triage",
+      "evidence_ids": [
+       "NP0",
+       "NP1",
+       "NP2",
+       "NN0",
+       "NN1",
+       "NN2",
+       "NA0",
+       "NA1",
+       "NA2",
+       "NA3",
+       "NA4",
+       "NB0",
+       "NB1",
+       "NC0",
+       "NA5"
+      ],
+      "inputs": 15,
+      "mode": "deterministic",
+      "name": "Evidence Triage Agent",
+      "outputs": 15,
+      "status": "completed",
+      "summary": "Ranked supplied records using transparent volatility, relevance, recency and integrity heuristics; scores are not probabilities."
+     },
+     {
+      "agent_id": "detection_correlation",
+      "evidence_ids": [
+       "NA0",
+       "NA1",
+       "NA2",
+       "NA3",
+       "NA4",
+       "NA5",
+       "NN0",
+       "NP0",
+       "NP1"
+      ],
+      "inputs": 15,
+      "mode": "deterministic",
+      "name": "Detection & Correlation Agent",
+      "outputs": 5,
+      "status": "completed",
+      "summary": "Produced 5 rule-backed investigation lead(s) from integrity-verified records; temporal links do not prove causation."
+     },
+     {
+      "agent_id": "timeline_reconstruction",
+      "evidence_ids": [
+       "NA0",
+       "NB0",
+       "NC0",
+       "NA1",
+       "NA2",
+       "NA3",
+       "NA4",
+       "NA5",
+       "NN0",
+       "NN1",
+       "NN2",
+       "NP0",
+       "NP1",
+       "NP2",
+       "NB1"
+      ],
+      "inputs": 15,
+      "mode": "deterministic",
+      "name": "Timeline Reconstruction Agent",
+      "outputs": 15,
+      "status": "completed",
+      "summary": "Ordered 15 supplied events by source timestamp; records with invalid integrity remain visible but untrusted."
+     },
+     {
+      "agent_id": "verification",
+      "evidence_ids": [
+       "NA0",
+       "NA1",
+       "NA2",
+       "NA3",
+       "NA4",
+       "NA5",
+       "NN0",
+       "NP0",
+       "NP1"
+      ],
+      "inputs": 5,
+      "mode": "deterministic",
+      "name": "Verification & Gap Agent",
+      "outputs": 5,
+      "status": "completed",
+      "summary": "Checked evidence references and recorded 2 explicit evidence gap(s); unsupported claims remain unverified."
+     }
+    ],
+    "case_id": "case-native-sensor-rules",
+    "correlations": [],
+    "evidence_priorities": [
+     {
+      "evidence_id": "NP0",
+      "integrity": "VERIFIED",
+      "priority": "medium",
+      "priority_score": 48,
+      "reasons": [
+       "Volatility: process (+30)",
+       "Investigation relevance heuristic (+8)",
+       "Stored digest matches (+10)"
+      ],
+      "recommended_next_step": "Preserve the source snapshot and corroborate with independent logs."
+     },
+     {
+      "evidence_id": "NP1",
+      "integrity": "VERIFIED",
+      "priority": "medium",
+      "priority_score": 48,
+      "reasons": [
+       "Volatility: process (+30)",
+       "Investigation relevance heuristic (+8)",
+       "Stored digest matches (+10)"
+      ],
+      "recommended_next_step": "Preserve the source snapshot and corroborate with independent logs."
+     },
+     {
+      "evidence_id": "NP2",
+      "integrity": "VERIFIED",
+      "priority": "medium",
+      "priority_score": 48,
+      "reasons": [
+       "Volatility: process (+30)",
+       "Investigation relevance heuristic (+8)",
+       "Stored digest matches (+10)"
+      ],
+      "recommended_next_step": "Preserve the source snapshot and corroborate with independent logs."
+     },
+     {
+      "evidence_id": "NN0",
+      "integrity": "VERIFIED",
+      "priority": "medium",
+      "priority_score": 46,
+      "reasons": [
+       "Volatility: connection (+28)",
+       "Investigation relevance heuristic (+8)",
+       "Stored digest matches (+10)"
+      ],
+      "recommended_next_step": "Preserve the source snapshot and corroborate with independent logs."
+     },
+     {
+      "evidence_id": "NN1",
+      "integrity": "VERIFIED",
+      "priority": "medium",
+      "priority_score": 46,
+      "reasons": [
+       "Volatility: connection (+28)",
+       "Investigation relevance heuristic (+8)",
+       "Stored digest matches (+10)"
+      ],
+      "recommended_next_step": "Preserve the source snapshot and corroborate with independent logs."
+     },
+     {
+      "evidence_id": "NN2",
+      "integrity": "VERIFIED",
+      "priority": "medium",
+      "priority_score": 46,
+      "reasons": [
+       "Volatility: connection (+28)",
+       "Investigation relevance heuristic (+8)",
+       "Stored digest matches (+10)"
+      ],
+      "recommended_next_step": "Preserve the source snapshot and corroborate with independent logs."
+     },
+     {
+      "evidence_id": "NA0",
+      "integrity": "VERIFIED",
+      "priority": "medium",
+      "priority_score": 38,
+      "reasons": [
+       "Volatility: general artifact (+8)",
+       "Investigation relevance heuristic (+20)",
+       "Stored digest matches (+10)"
+      ],
+      "recommended_next_step": "Preserve the source snapshot and corroborate with independent logs."
+     },
+     {
+      "evidence_id": "NA1",
+      "integrity": "VERIFIED",
+      "priority": "medium",
+      "priority_score": 38,
+      "reasons": [
+       "Volatility: general artifact (+8)",
+       "Investigation relevance heuristic (+20)",
+       "Stored digest matches (+10)"
+      ],
+      "recommended_next_step": "Preserve the source snapshot and corroborate with independent logs."
+     },
+     {
+      "evidence_id": "NA2",
+      "integrity": "VERIFIED",
+      "priority": "medium",
+      "priority_score": 38,
+      "reasons": [
+       "Volatility: general artifact (+8)",
+       "Investigation relevance heuristic (+20)",
+       "Stored digest matches (+10)"
+      ],
+      "recommended_next_step": "Preserve the source snapshot and corroborate with independent logs."
+     },
+     {
+      "evidence_id": "NA3",
+      "integrity": "VERIFIED",
+      "priority": "medium",
+      "priority_score": 38,
+      "reasons": [
+       "Volatility: general artifact (+8)",
+       "Investigation relevance heuristic (+20)",
+       "Stored digest matches (+10)"
+      ],
+      "recommended_next_step": "Preserve the source snapshot and corroborate with independent logs."
+     },
+     {
+      "evidence_id": "NA4",
+      "integrity": "VERIFIED",
+      "priority": "medium",
+      "priority_score": 38,
+      "reasons": [
+       "Volatility: general artifact (+8)",
+       "Investigation relevance heuristic (+20)",
+       "Stored digest matches (+10)"
+      ],
+      "recommended_next_step": "Preserve the source snapshot and corroborate with independent logs."
+     },
+     {
+      "evidence_id": "NB0",
+      "integrity": "VERIFIED",
+      "priority": "medium",
+      "priority_score": 38,
+      "reasons": [
+       "Volatility: general artifact (+8)",
+       "Investigation relevance heuristic (+20)",
+       "Stored digest matches (+10)"
+      ],
+      "recommended_next_step": "Preserve the source snapshot and corroborate with independent logs."
+     },
+     {
+      "evidence_id": "NB1",
+      "integrity": "VERIFIED",
+      "priority": "medium",
+      "priority_score": 38,
+      "reasons": [
+       "Volatility: general artifact (+8)",
+       "Investigation relevance heuristic (+20)",
+       "Stored digest matches (+10)"
+      ],
+      "recommended_next_step": "Preserve the source snapshot and corroborate with independent logs."
+     },
+     {
+      "evidence_id": "NC0",
+      "integrity": "VERIFIED",
+      "priority": "medium",
+      "priority_score": 38,
+      "reasons": [
+       "Volatility: general artifact (+8)",
+       "Investigation relevance heuristic (+20)",
+       "Stored digest matches (+10)"
+      ],
+      "recommended_next_step": "Preserve the source snapshot and corroborate with independent logs."
+     },
+     {
+      "evidence_id": "NA5",
+      "integrity": "VERIFIED",
+      "priority": "low",
+      "priority_score": 26,
+      "reasons": [
+       "Volatility: general artifact (+8)",
+       "Investigation relevance heuristic (+8)",
+       "Stored digest matches (+10)"
+      ],
+      "recommended_next_step": "Preserve the source snapshot and corroborate with independent logs."
+     }
+    ],
+    "findings": [
+     {
+      "attack_context": [],
+      "attack_techniques": [],
+      "confidence": "low",
+      "description": "Flags native sensor observations of outbound connections to public IPs on a small set of commonly abused service ports.",
+      "evidence_available": true,
+      "evidence_ids": [
+       "NN0"
+      ],
+      "explanation": "The native Linux sensor observed an outbound connection to a public address on a port sometimes associated with remote-control or botnet services. Port usage alone is not proof of compromise; validate the destination, process owner and business context.",
+      "false_positive_notes": [
+       "Legitimate remote administration, custom services, labs, and application protocols may use these ports."
+      ],
+      "finding_id": "F-001",
+      "limitations": [
+       "Port and destination metadata alone do not establish command and control, process intent, or malicious payload."
+      ],
+      "logic_type": "network_port_heuristic",
+      "rule_author": "SATARK maintainers",
+      "rule_id": "FL-NATIVE-NET-001",
+      "rule_limitations": [
+       "Port and destination metadata alone do not establish command and control, process intent, or malicious payload."
+      ],
+      "rule_review_date": "2026-12-08",
+      "rule_source": "FIRSTLIGHT",
+      "rule_version": "1.1.0",
+      "severity": "medium",
+      "state": "supported",
+      "test_fixture_refs": [
+       "tests/test_firstlight_engine.py::test_native_outbound_abused_port"
+      ],
+      "title": "Outbound connection to a commonly abused service port"
+     },
+     {
+      "attack_context": [
+       {
+        "description": "Adversaries may abuse command or scripting interpreters to execute commands and scripts. Process ancestry and command content require endpoint corroboration.",
+        "id": "T1059",
+        "name": "Command and Scripting Interpreter",
+        "tactics": [
+         "execution"
+        ],
+        "url": "https://attack.mitre.org/techniques/T1059/"
+       }
+      ],
+      "attack_techniques": [
+       "T1059"
+      ],
+      "confidence": "medium",
+      "description": "Flags script-capable processes whose executable path is under a temporary or shared-memory directory.",
+      "evidence_available": true,
+      "evidence_ids": [
+       "NP0"
+      ],
+      "explanation": "The native Linux sensor observed a script-capable executable running from a temporary or shared-memory directory. This location is unusual but not proof of malicious execution; validate package provenance, owner and process ancestry.",
+      "false_positive_notes": [
+       "Installers, package managers, test runners, and legitimate temporary scripts can match."
+      ],
+      "finding_id": "F-002",
+      "limitations": [
+       "The rule does not inspect script contents, parent process, command line, or execution intent."
+      ],
+      "logic_type": "process_path_heuristic",
+      "rule_author": "SATARK maintainers",
+      "rule_id": "FL-NATIVE-PROC-001",
+      "rule_limitations": [
+       "The rule does not inspect script contents, parent process, command line, or execution intent."
+      ],
+      "rule_review_date": "2026-12-08",
+      "rule_source": "FIRSTLIGHT",
+      "rule_version": "1.1.0",
+      "severity": "high",
+      "state": "supported",
+      "test_fixture_refs": [
+       "tests/test_firstlight_engine.py::test_native_temp_directory_script_process"
+      ],
+      "title": "Script-capable process launched from a temporary directory"
+     },
+     {
+      "attack_context": [
+       {
+        "description": "Adversaries may abuse command or scripting interpreters to execute commands and scripts. Process ancestry and command content require endpoint corroboration.",
+        "id": "T1059",
+        "name": "Command and Scripting Interpreter",
+        "tactics": [
+         "execution"
+        ],
+        "url": "https://attack.mitre.org/techniques/T1059/"
+       }
+      ],
+      "attack_techniques": [
+       "T1059"
+      ],
+      "confidence": "medium",
+      "description": "Flags script-capable processes whose executable path is under a temporary or shared-memory directory.",
+      "evidence_available": true,
+      "evidence_ids": [
+       "NP1"
+      ],
+      "explanation": "The native Linux sensor observed a script-capable executable running from a temporary or shared-memory directory. This location is unusual but not proof of malicious execution; validate package provenance, owner and process ancestry.",
+      "false_positive_notes": [
+       "Installers, package managers, test runners, and legitimate temporary scripts can match."
+      ],
+      "finding_id": "F-003",
+      "limitations": [
+       "The rule does not inspect script contents, parent process, command line, or execution intent."
+      ],
+      "logic_type": "process_path_heuristic",
+      "rule_author": "SATARK maintainers",
+      "rule_id": "FL-NATIVE-PROC-001",
+      "rule_limitations": [
+       "The rule does not inspect script contents, parent process, command line, or execution intent."
+      ],
+      "rule_review_date": "2026-12-08",
+      "rule_source": "FIRSTLIGHT",
+      "rule_version": "1.1.0",
+      "severity": "high",
+      "state": "supported",
+      "test_fixture_refs": [
+       "tests/test_firstlight_engine.py::test_native_temp_directory_script_process"
+      ],
+      "title": "Script-capable process launched from a temporary directory"
+     },
+     {
+      "attack_context": [
+       {
+        "description": "Adversaries may repeatedly attempt to guess credentials. Failed authentication bursts can also arise from misconfiguration, stale clients, or legitimate recovery activity.",
+        "id": "T1110",
+        "name": "Brute Force",
+        "tactics": [
+         "credential-access"
+        ],
+        "url": "https://attack.mitre.org/techniques/T1110/"
+       }
+      ],
+      "attack_techniques": [
+       "T1110"
+      ],
+      "confidence": "medium",
+      "description": "Flags at least five failed authentication events from one source IP within five minutes on a native sensor.",
+      "evidence_available": true,
+      "evidence_ids": [
+       "NA0",
+       "NA1",
+       "NA2",
+       "NA3",
+       "NA4"
+      ],
+      "explanation": "At least five failed authentication events from source 203.0.113.9 occurred within five minutes on a FIRSTLIGHT native-sensor endpoint. Shared NAT, scanners and mistyped credentials can produce similar patterns; validate the endpoint and source context.",
+      "false_positive_notes": [
+       "Shared NAT, scanners, misconfigured clients, and mistyped credentials can produce bursts."
+      ],
+      "finding_id": "F-004",
+      "limitations": [
+       "A failure burst does not prove password guessing, account compromise, or intent."
+      ],
+      "logic_type": "time_window_threshold",
+      "rule_author": "SATARK maintainers",
+      "rule_id": "FL-NATIVE-AUTH-001",
+      "rule_limitations": [
+       "A failure burst does not prove password guessing, account compromise, or intent."
+      ],
+      "rule_review_date": "2026-12-08",
+      "rule_source": "FIRSTLIGHT",
+      "rule_version": "1.1.0",
+      "severity": "high",
+      "state": "supported",
+      "test_fixture_refs": [
+       "tests/test_firstlight_engine.py::test_native_auth_failure_burst"
+      ],
+      "title": "Repeated failed endpoint authentications"
+     },
+     {
+      "attack_context": [
+       {
+        "description": "Adversaries may repeatedly attempt to guess credentials. Failed authentication bursts can also arise from misconfiguration, stale clients, or legitimate recovery activity.",
+        "id": "T1110",
+        "name": "Brute Force",
+        "tactics": [
+         "credential-access"
+        ],
+        "url": "https://attack.mitre.org/techniques/T1110/"
+       },
+       {
+        "description": "Adversaries may use legitimate account credentials to gain access, maintain access, or elevate privileges. A login event alone does not establish malicious use.",
+        "id": "T1078",
+        "name": "Valid Accounts",
+        "tactics": [
+         "initial-access",
+         "defense-evasion",
+         "persistence",
+         "privilege-escalation"
+        ],
+        "url": "https://attack.mitre.org/techniques/T1078/"
+       }
+      ],
+      "attack_techniques": [
+       "T1110",
+       "T1078"
+      ],
+      "confidence": "medium",
+      "description": "Flags a successful authentication from the same source IP within thirty minutes after a five-failure burst.",
+      "evidence_available": true,
+      "evidence_ids": [
+       "NA0",
+       "NA1",
+       "NA2",
+       "NA3",
+       "NA4",
+       "NA5"
+      ],
+      "explanation": "A successful authentication from 203.0.113.9 followed a five-failure burst within 30 minutes. This sequence is a triage signal, not proof that credentials were guessed.",
+      "false_positive_notes": [
+       "Shared NAT, scanners, password resets, and legitimate users retrying credentials can produce this sequence."
+      ],
+      "finding_id": "F-005",
+      "limitations": [
+       "The sequence is a triage signal and does not establish that credentials were guessed or used by an adversary."
+      ],
+      "logic_type": "sequence_correlation",
+      "rule_author": "SATARK maintainers",
+      "rule_id": "FL-NATIVE-AUTH-002",
+      "rule_limitations": [
+       "The sequence is a triage signal and does not establish that credentials were guessed or used by an adversary."
+      ],
+      "rule_review_date": "2026-12-08",
+      "rule_source": "FIRSTLIGHT",
+      "rule_version": "1.1.0",
+      "severity": "critical",
+      "state": "supported",
+      "test_fixture_refs": [
+       "tests/test_firstlight_engine.py::test_native_auth_success_after_failure_burst"
+      ],
+      "title": "Successful authentication after a failure burst"
+     }
+    ],
+    "gaps": [
+     "Only supplied artifacts were reviewed; no live endpoint or identity collection was performed.",
+     "No memory image or live process snapshot is included in the supplied evidence."
+    ],
+    "orchestrator": {
+     "agent_count": 5,
+     "mode": "bounded_deterministic",
+     "model_agents_enabled": false,
+     "note": "Named stages are deterministic workflow agents in this prototype, not independent LLM agents.",
+     "status": "completed",
+     "strategy": "Preserve → triage → detect/correlate → reconstruct → verify"
+    },
+    "schema_version": "1.1",
+    "timeline": [
+     {
+      "event_id": "NA0",
+      "evidence_ids": [
+       "NA0"
+      ],
+      "integrity": "VERIFIED",
+      "source": "native-sensor",
+      "summary": "native auth_failed",
+      "timestamp": "2025-10-01T08:00:00Z"
+     },
+     {
+      "event_id": "NB0",
+      "evidence_ids": [
+       "NB0"
+      ],
+      "integrity": "VERIFIED",
+      "source": "native-sensor",
+      "summary": "native auth_failed",
+      "timestamp": "2025-10-01T08:00:00Z"
+     },
+     {
+      "event_id": "NC0",
+      "evidence_ids": [
+       "NC0"
+      ],
+      "integrity": "VERIFIED",
+      "source": "native-sensor",
+      "summary": "native auth_failed",
+      "timestamp": "2025-10-01T08:00:00Z"
+     },
+     {
+      "event_id": "NA1",
+      "evidence_ids": [
+       "NA1"
+      ],
+      "integrity": "VERIFIED",
+      "source": "native-sensor",
+      "summary": "native auth_failed",
+      "timestamp": "2025-10-01T08:01:00Z"
+     },
+     {
+      "event_id": "NA2",
+      "evidence_ids": [
+       "NA2"
+      ],
+      "integrity": "VERIFIED",
+      "source": "native-sensor",
+      "summary": "native auth_failed",
+      "timestamp": "2025-10-01T08:02:00Z"
+     },
+     {
+      "event_id": "NA3",
+      "evidence_ids": [
+       "NA3"
+      ],
+      "integrity": "VERIFIED",
+      "source": "native-sensor",
+      "summary": "native auth_failed",
+      "timestamp": "2025-10-01T08:03:00Z"
+     },
+     {
+      "event_id": "NA4",
+      "evidence_ids": [
+       "NA4"
+      ],
+      "integrity": "VERIFIED",
+      "source": "native-sensor",
+      "summary": "native auth_failed",
+      "timestamp": "2025-10-01T08:04:00Z"
+     },
+     {
+      "event_id": "NA5",
+      "evidence_ids": [
+       "NA5"
+      ],
+      "integrity": "VERIFIED",
+      "source": "native-sensor",
+      "summary": "native auth_success",
+      "timestamp": "2025-10-01T08:20:00Z"
+     },
+     {
+      "event_id": "NN0",
+      "evidence_ids": [
+       "NN0"
+      ],
+      "integrity": "VERIFIED",
+      "source": "native-sensor",
+      "summary": "native network_connection",
+      "timestamp": "2025-10-01T08:30:00Z"
+     },
+     {
+      "event_id": "NN1",
+      "evidence_ids": [
+       "NN1"
+      ],
+      "integrity": "VERIFIED",
+      "source": "native-sensor",
+      "summary": "native network_connection",
+      "timestamp": "2025-10-01T08:31:00Z"
+     },
+     {
+      "event_id": "NN2",
+      "evidence_ids": [
+       "NN2"
+      ],
+      "integrity": "VERIFIED",
+      "source": "native-sensor",
+      "summary": "native network_connection",
+      "timestamp": "2025-10-01T08:32:00Z"
+     },
+     {
+      "event_id": "NP0",
+      "evidence_ids": [
+       "NP0"
+      ],
+      "integrity": "VERIFIED",
+      "source": "native-sensor",
+      "summary": "native process_start",
+      "timestamp": "2025-10-01T08:40:00Z"
+     },
+     {
+      "event_id": "NP1",
+      "evidence_ids": [
+       "NP1"
+      ],
+      "integrity": "VERIFIED",
+      "source": "native-sensor",
+      "summary": "native process_start",
+      "timestamp": "2025-10-01T08:41:00Z"
+     },
+     {
+      "event_id": "NP2",
+      "evidence_ids": [
+       "NP2"
+      ],
+      "integrity": "VERIFIED",
+      "source": "native-sensor",
+      "summary": "native process_start",
+      "timestamp": "2025-10-01T08:42:00Z"
+     },
+     {
+      "event_id": "NB1",
+      "evidence_ids": [
+       "NB1"
+      ],
+      "integrity": "VERIFIED",
+      "source": "native-sensor",
+      "summary": "native auth_failed",
+      "timestamp": "2025-10-01T09:30:00Z"
+     }
+    ]
+   },
+   "expected_verdicts": [
+    {
+     "actual_sha256": "8ea6af7ffe7fb90e6264ae3872f5a14f9fb4b9fdaa24d134e57f97f4d38b5ae6",
+     "evidence_id": "NA0",
+     "expected_sha256": "8ea6af7ffe7fb90e6264ae3872f5a14f9fb4b9fdaa24d134e57f97f4d38b5ae6",
+     "status": "VERIFIED",
+     "valid": true
+    },
+    {
+     "actual_sha256": "cb0b81e5754c81454ecbed8d4466a26590fee40bfe0fc2b107586088c21f4d83",
+     "evidence_id": "NA1",
+     "expected_sha256": "cb0b81e5754c81454ecbed8d4466a26590fee40bfe0fc2b107586088c21f4d83",
+     "status": "VERIFIED",
+     "valid": true
+    },
+    {
+     "actual_sha256": "414236d86b0f2046548f99407154dc4562dfdb44cfae20a9ca76af968eb2ffcb",
+     "evidence_id": "NA2",
+     "expected_sha256": "414236d86b0f2046548f99407154dc4562dfdb44cfae20a9ca76af968eb2ffcb",
+     "status": "VERIFIED",
+     "valid": true
+    },
+    {
+     "actual_sha256": "293c92eb4ccc2fdd9a0c447d015c24afb95d97e993d16ea9d5c8fd4be8acaed9",
+     "evidence_id": "NA3",
+     "expected_sha256": "293c92eb4ccc2fdd9a0c447d015c24afb95d97e993d16ea9d5c8fd4be8acaed9",
+     "status": "VERIFIED",
+     "valid": true
+    },
+    {
+     "actual_sha256": "a8a62ab8917f5913da5c5a1e7ce1824fa5168233647aa362edd5bb33d488f3a7",
+     "evidence_id": "NA4",
+     "expected_sha256": "a8a62ab8917f5913da5c5a1e7ce1824fa5168233647aa362edd5bb33d488f3a7",
+     "status": "VERIFIED",
+     "valid": true
+    },
+    {
+     "actual_sha256": "1c9c9593c80e3e3d371065384439ea650ea3ae6a5f756d2957bb1d72f8a063c1",
+     "evidence_id": "NA5",
+     "expected_sha256": "1c9c9593c80e3e3d371065384439ea650ea3ae6a5f756d2957bb1d72f8a063c1",
+     "status": "VERIFIED",
+     "valid": true
+    },
+    {
+     "actual_sha256": "72fc3ec59c6188a988bf0466d48a39c5ff2f36124434cbe2cb16daccdb6e231b",
+     "evidence_id": "NB0",
+     "expected_sha256": "72fc3ec59c6188a988bf0466d48a39c5ff2f36124434cbe2cb16daccdb6e231b",
+     "status": "VERIFIED",
+     "valid": true
+    },
+    {
+     "actual_sha256": "0bb8447d5d1ac5a3ea6450f930d4c2c56ea781027b81b6046e26e80b62bdd987",
+     "evidence_id": "NB1",
+     "expected_sha256": "0bb8447d5d1ac5a3ea6450f930d4c2c56ea781027b81b6046e26e80b62bdd987",
+     "status": "VERIFIED",
+     "valid": true
+    },
+    {
+     "actual_sha256": "bdb4e66d0fd28ea7d30f22553f82776dec544cf89e98083214f0bc8f50249127",
+     "evidence_id": "NC0",
+     "expected_sha256": "bdb4e66d0fd28ea7d30f22553f82776dec544cf89e98083214f0bc8f50249127",
+     "status": "VERIFIED",
+     "valid": true
+    },
+    {
+     "actual_sha256": "5e9064db712c80a2ca11595e311c7338d0f8e2275695b3bf463cb6b348dddbfd",
+     "evidence_id": "NN0",
+     "expected_sha256": "5e9064db712c80a2ca11595e311c7338d0f8e2275695b3bf463cb6b348dddbfd",
+     "status": "VERIFIED",
+     "valid": true
+    },
+    {
+     "actual_sha256": "b3ea86d002f98a2be4c484a2db0641176814a6a80b4a31e0102a3f8c8b886018",
+     "evidence_id": "NN1",
+     "expected_sha256": "b3ea86d002f98a2be4c484a2db0641176814a6a80b4a31e0102a3f8c8b886018",
+     "status": "VERIFIED",
+     "valid": true
+    },
+    {
+     "actual_sha256": "4c2ffcaa7aa3c5b970be99cea61715cf6d0fb9e7e7308ea2fb23d8902b37336c",
+     "evidence_id": "NN2",
+     "expected_sha256": "4c2ffcaa7aa3c5b970be99cea61715cf6d0fb9e7e7308ea2fb23d8902b37336c",
+     "status": "VERIFIED",
+     "valid": true
+    },
+    {
+     "actual_sha256": "b311e68d08b4b51bee787778b3a8bb10c9d2c8adc417d41f88464154052b431b",
+     "evidence_id": "NP0",
+     "expected_sha256": "b311e68d08b4b51bee787778b3a8bb10c9d2c8adc417d41f88464154052b431b",
+     "status": "VERIFIED",
+     "valid": true
+    },
+    {
+     "actual_sha256": "7e038a34743d52d62140283252035b83db83f664534e908fc3c5260fd1588159",
+     "evidence_id": "NP1",
+     "expected_sha256": "7e038a34743d52d62140283252035b83db83f664534e908fc3c5260fd1588159",
+     "status": "VERIFIED",
+     "valid": true
+    },
+    {
+     "actual_sha256": "9fdf719938ab111bcb76cef6919df10ebd11bd416643910c46ce900331b9a1aa",
+     "evidence_id": "NP2",
+     "expected_sha256": "9fdf719938ab111bcb76cef6919df10ebd11bd416643910c46ce900331b9a1aa",
+     "status": "VERIFIED",
+     "valid": true
+    }
+   ],
+   "name": "native-sensor-rules"
+  },
+  {
+   "case": {
     "case_id": "case-account-takeover-chain",
     "title": "account-takeover-chain"
    },

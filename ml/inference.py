@@ -13,13 +13,13 @@ from typing import Any
 
 from ml import train_image_model as _image
 from ml import train_message_model as _message
-from ml import train_pdf_model as _pdf
+from ml import train_pdf_v2 as _pdf
 from ml import train_url_model as _url
 
 MODEL_DIR = Path(__file__).resolve().parent / "models"
 EMAIL_MIN_CHARS = 300  # shorter text -> SMS model, longer -> e-mail model (same rule as the browser)
-_FILES = {"url": "url-host-v1.json", "message": "message-v1.json", "email": "email-v1.json",
-          "pdf": "pdf-v1.json", "image": "image-v1.json"}
+_FILES = {"url": "url-host-v2.json", "message": "message-v1.json", "email": "email-v2.json",
+          "pdf": "pdf-v2.json", "image": "image-v1.json"}
 
 
 @lru_cache(maxsize=None)
@@ -59,18 +59,23 @@ def score_message(text: str | None) -> dict[str, Any] | None:
     return _decide(load_model("message"), _message.feature_tokens(value), "message")
 
 
-_PDF_KEYS = ("pdfsizeKb", "pages", "isEncrypted", "obj", "endobj", "stream", "endstream", "xref", "trailer",
-             "startxref", "objstm", "js", "javascript", "aa", "openaction", "acroform", "jbig2", "richmedia",
-             "launch", "embeddedfile", "xfa")
-_IMAGE_KEYS = ("width", "height", "elaMean", "elaStd", "elaHighRatio", "lapMean", "lapStd", "flatRatio", "satMean")
-
-
 def score_pdf(stats: dict[str, Any]) -> dict[str, Any] | None:
-    try:
-        tokens = _pdf.pdf_tokens_from_features(*(stats[k] for k in _PDF_KEYS))
-    except (KeyError, TypeError, ValueError):
+    """Score structural PDF statistics with the v2 gradient-boosted trees (same rule as the browser)."""
+    model = load_model("pdf")
+    if not isinstance(stats, dict):
         return None
-    return _decide(load_model("pdf"), tokens, "pdf") if tokens else None
+    features = []
+    for name in model["feature_names"]:
+        value = stats.get(name)
+        if isinstance(value, bool) or not isinstance(value, (int, float)) or value != value or value in (float("inf"), float("-inf")):
+            return None
+        features.append(value)
+    score = _pdf.score_gbdt_json(model, features)
+    band = "high" if score >= model["thresholds"]["high"] else "elevated" if score >= model["thresholds"]["elevated"] else "low"
+    return {"score": score, "band": band, "model": "pdf", "version": model["name"]}
+
+
+_IMAGE_KEYS = ("width", "height", "elaMean", "elaStd", "elaHighRatio", "lapMean", "lapStd", "flatRatio", "satMean")
 
 
 def score_image(stats: dict[str, Any]) -> dict[str, Any] | None:

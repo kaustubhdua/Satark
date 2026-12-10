@@ -92,7 +92,7 @@ class CrossPlatformInference(unittest.TestCase):
     def test_versions_and_thresholds_are_published(self):
         from ml import inference as py
         for kind, name in py.model_versions().items():
-            self.assertTrue(name.startswith("satark-") and name.endswith("-v1"), name)
+            self.assertRegex(name, r"^satark-[a-z0-9-]+-v[0-9]+$")
             thresholds = py.load_model(kind)["thresholds"]
             self.assertLessEqual(thresholds["elevated"], thresholds["high"])
 
