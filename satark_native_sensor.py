@@ -67,14 +67,72 @@ def stable_event_id(source: str, cursor: str, raw_sha256: str) -> str:
     return sha256(material)
 
 
+_MONTHS = {name: index for index, name in enumerate(
+    ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"), start=1)}
+_SYSLOG_TS = re.compile(r"^(?:<\d+>)?([A-Z][a-z]{2})\s+(\d{1,2})\s+(\d{2}):(\d{2}):(\d{2})(?![\d:])")
+_ISO_TS = re.compile(r"^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2}):(\d{2})(?:\.\d+)?(Z|[+-]\d{2}:?\d{2})?(?![\d:])")
+LOG_TIME_MAX_AGE = 29 * 86400  # inside the server's 30-day ingestion window
+LOG_TIME_MAX_FUTURE = 120
+
+
+def parse_log_timestamp(line: str, now: float | None = None) -> int | None:
+    """Return the Unix time written at the start of a syslog/ISO-8601 log line.
+
+    RFC 3164 timestamps carry neither a year nor a zone, so the sensor's local
+    zone and the nearest year not in the future are assumed. Values outside the
+    server's ingestion window are rejected (None) and the caller falls back to
+    the collector clock rather than producing a batch the API would refuse.
+    """
+    from datetime import datetime, timedelta, timezone
+
+    now = time.time() if now is None else now
+    value: float | None = None
+    try:
+        match = _SYSLOG_TS.match(line)
+        if match and match.group(1) in _MONTHS:
+            month, day = _MONTHS[match.group(1)], int(match.group(2))
+            hour, minute, second = (int(match.group(i)) for i in (3, 4, 5))
+            year = datetime.fromtimestamp(now).year
+            value = datetime(year, month, day, hour, minute, second).timestamp()
+            if value > now + 86400:
+                value = datetime(year - 1, month, day, hour, minute, second).timestamp()
+        else:
+            match = _ISO_TS.match(line)
+            if match:
+                year, month, day, hour, minute, second = (int(match.group(i)) for i in range(1, 7))
+                zone = match.group(7)
+                if zone is None:
+                    value = datetime(year, month, day, hour, minute, second).timestamp()
+                else:
+                    offset = timedelta(0) if zone == "Z" else timedelta(
+                        hours=int(zone[1:3]), minutes=int(zone[-2:])) * (1 if zone[0] == "+" else -1)
+                    value = datetime(year, month, day, hour, minute, second, tzinfo=timezone(offset)).timestamp()
+    except (ValueError, OverflowError, OSError):
+        return None
+    if value is None or value < now - LOG_TIME_MAX_AGE or value > now + LOG_TIME_MAX_FUTURE:
+        return None
+    return int(value)
+
+
+_LOG_TIMED = {"auth_failed", "auth_success", "privilege_use", "session_change"}
+
+
 def event_record(source: str, event_type: str, raw: bytes, observed_at: int | None = None, cursor: str = "") -> dict[str, Any]:
     excerpt = raw[:4096].decode("utf-8", "replace").strip()
     details: dict[str, Any] = {}
-    source_ip = re.search(r"\bfrom\s+((?:[0-9]{1,3}\.){3}[0-9]{1,3}|[0-9a-f:]{3,39})\b", excerpt, re.I)
+    if observed_at is None and event_type in _LOG_TIMED:
+        logged = parse_log_timestamp(excerpt)
+        details["time_source"] = "log_line" if logged is not None else "collector_clock"
+        observed_at = logged
+    source_ip = (
+        re.search(r"\bfrom\s+((?:[0-9]{1,3}\.){3}[0-9]{1,3}|[0-9a-f:]{3,39})\b", excerpt, re.I)
+        or re.search(r"\brhost=((?:[0-9]{1,3}\.){3}[0-9]{1,3}|[0-9a-f:]{3,39})(?=\s|$)", excerpt, re.I)
+    )
     account = (
         re.search(r"(?:Failed password|Accepted [^ ]+) for (?:invalid user )?([^ ]+)", excerpt, re.I)
         or re.search(r"Invalid user ([^ ]+)", excerpt, re.I)
         or re.search(r"sudo:\s*([^ :]+)", excerpt, re.I)
+        or re.search(r"authentication failure;.*?\buser=([^ ]+)", excerpt, re.I)
     )
     if source_ip:
         details["source_ip"] = source_ip.group(1)[:64]
