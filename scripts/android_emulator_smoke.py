@@ -336,6 +336,14 @@ def main() -> int:
             break
         time.sleep(1)
     if not ("SCAN FINISHED" in scan_xml and smoke_name in scan_xml and "SHA-256:" in scan_xml and "Evidence report SHA-256:" in scan_xml):
+        print("=== visible text and descriptions at scan failure ===")
+        try:
+            for node in ET.fromstring(scan_xml).iter("node"):
+                shown = node.attrib.get("text") or node.attrib.get("content-desc")
+                if shown:
+                    print(f"{node.attrib.get('package', '?')} | {shown[:160]}")
+        except ET.ParseError:
+            print(scan_xml[-4000:])
         failure_diagnostics(start_output, args.artifact_dir)
         raise SystemExit("SATARK did not complete the synthetic file scan and render its SHA-256 evidence output")
     run("adb", "shell", "rm", "-f", f"/sdcard/Download/{smoke_name}", check=False, timeout=20)
