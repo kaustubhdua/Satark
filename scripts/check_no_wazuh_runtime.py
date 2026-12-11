@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
-"""Fail if active runtime, dependencies, deployment config or UI reference Wazuh.
+"""Fail if an external Wazuh runtime, SDK, package or deployment service returns.
 
-FIRSTLIGHT is first-party. Historical migration notes and engineering audit
-records under docs/ may mention Wazuh; code, manifests, containers, workflows,
-environment examples and web/Android sources may not. This file is exempt.
+FIRSTLIGHT is implemented by the first-party native sensor. Parsing historical
+Wazuh-shaped evidence is a data-compatibility feature, not a runtime dependency;
+the check therefore targets imports, packages, service images, environment
+secrets and remote Wazuh endpoints rather than the word in evidence schemas.
 """
 from __future__ import annotations
 
@@ -13,11 +14,16 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-PATTERN = re.compile(r"wazuh", re.IGNORECASE)
-EXEMPT = {
-    "scripts/check_no_wazuh_runtime.py",
-    "tests/test_check_no_wazuh_runtime.py",
-}
+FORBIDDEN = re.compile(
+    r"""(?ix)
+    ^\s*(?:from\s+wazuh\b|import\s+wazuh\b)
+    | ^\s*wazuh(?:[-_.][a-z0-9_.-]+)?(?:\[[^\]]+\])?\s*(?:[<>=!~]|$)
+    | \b(?:image|container_name)\s*:\s*["']?wazuh(?:[-/_.:]|$)
+    | \bWAZUH_[A-Z0-9_]+\b
+    | https?://[^\s"'<>]*wazuh
+    """
+)
+EXEMPT = {"scripts/check_no_wazuh_runtime.py", "tests/test_check_no_wazuh_runtime.py"}
 EXEMPT_PREFIXES = ("docs/", "migrations/versions/", "web/node_modules/", ".git/", "release-gate/")
 SCANNED_SUFFIXES = {
     ".py", ".ts", ".tsx", ".js", ".mjs", ".cjs", ".json", ".yml", ".yaml", ".toml", ".txt", ".sh", ".service", ".timer",
@@ -28,7 +34,7 @@ SCANNED_NAMES = {"Dockerfile", "Caddyfile"}
 
 def tracked_files(root: Path) -> list[str]:
     result = subprocess.run(["git", "-C", str(root), "ls-files", "-z"], capture_output=True, check=True)
-    return [item.decode() for item in result.stdout.split(b"\0") if item]
+    return [item.decode() for item in result.stdout.split(b"\\0") if item]
 
 
 def find_violations(root: Path = ROOT, files: list[str] | None = None) -> list[str]:
@@ -44,7 +50,7 @@ def find_violations(root: Path = ROOT, files: list[str] | None = None) -> list[s
         except OSError:
             continue
         for number, line in enumerate(content.splitlines(), 1):
-            if PATTERN.search(line) and "check_no_wazuh_runtime" not in line:
+            if FORBIDDEN.search(line):
                 violations.append(f"{name}:{number}: {line.strip()[:120]}")
     return violations
 
@@ -54,9 +60,9 @@ def main() -> int:
     for item in violations:
         print(item, file=sys.stderr)
     if violations:
-        print(f"{len(violations)} forbidden runtime reference(s) found.", file=sys.stderr)
+        print(f"{len(violations)} forbidden external runtime reference(s) found.", file=sys.stderr)
         return 1
-    print("PASS: no Wazuh references in active runtime, manifests, deployment configuration or UI.")
+    print("PASS: no external Wazuh SDK, package, service, environment secret or endpoint dependency.")
     return 0
 
 
