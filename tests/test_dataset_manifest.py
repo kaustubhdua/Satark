@@ -62,6 +62,12 @@ def test_cli_check_and_missing_manifest(tmp_path, monkeypatch, capsys):
     assert m.main(["--write"]) == 0 and (tmp_path / "absent.json").exists()
 
 
+def test_uci_split_method_documents_the_feature_duplicate_key():
+    entry = next(d for d in m.build()["datasets"] if d["id"] == "uci-phishing-websites-327")
+    assert entry["split"]["method"].startswith(
+        f"sha256('{m.SPLIT_SALT}' + NUL + 30-feature duplicate key) mod 100;"
+    )
+
 def test_uci_phishing_feature_benchmark_is_valid_and_provenanced():
     entry = next(d for d in m.build()["datasets"] if d["id"] == "uci-phishing-websites-327")
     assert entry["rows"] == 11055
