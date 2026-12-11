@@ -326,6 +326,23 @@ class FileGuardTests(unittest.TestCase):
         self.assertEqual(direct.sha256, streamed.sha256)
         self.assertIn("ARCHIVE_EXECUTABLE_MEMBER", {x["code"] for x in streamed.signals})
 
+    def test_zip_archive_detects_case_and_unicode_equivalent_member_names(self):
+        payload = BytesIO()
+        with zipfile.ZipFile(payload, "w", compression=zipfile.ZIP_DEFLATED) as archive:
+            archive.writestr("Reports/Quarterly.txt", "first")
+            archive.writestr("reports/quarterly.TXT", "second")
+            archive.writestr("cafe\u0301.txt", "third")
+            archive.writestr("caf\u00e9.txt", "fourth")
+
+        result = scan_bytes(payload.getvalue(), "collisions.zip")
+        duplicate_findings = [
+            item for item in result.archive_report["findings"]
+            if item["rule_id"] == "ARCHIVE_DUPLICATE_MEMBER"
+        ]
+        self.assertEqual(len(duplicate_findings), 2)
+        self.assertEqual(result.archive_report["status"], "partial")
+        self.assertEqual(result.verdict, "Suspicious")
+
     def test_invalid_zip_is_reported_as_incomplete_not_safe(self):
         result = scan_bytes(b"PK\x03\x04truncated", "broken.zip")
         self.assertEqual(result.archive_report["status"], "invalid")

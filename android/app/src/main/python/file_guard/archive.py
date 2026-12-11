@@ -10,6 +10,7 @@ from hashlib import sha256
 from io import BytesIO
 from pathlib import PurePosixPath, PureWindowsPath
 import stat
+import unicodedata
 import zipfile
 import zlib
 
@@ -96,6 +97,9 @@ def inspect_zip_archive(data: bytes) -> dict:
                 infos = infos[:MAX_ARCHIVE_ENTRIES]
                 partial = True
 
+            # Treat Unicode-equivalent and case-only names as collisions too.
+            # This catches archives whose member names alias on common filesystems,
+            # even though SATARK never extracts archive contents.
             seen_names: set[str] = set()
             for info in infos:
                 original_name = info.filename
@@ -110,12 +114,13 @@ def inspect_zip_archive(data: bytes) -> dict:
                          original_name)
                     partial = True
 
-                if normalized_name in seen_names:
+                collision_key = unicodedata.normalize("NFC", normalized_name).casefold()
+                if collision_key in seen_names:
                     flag("ARCHIVE_DUPLICATE_MEMBER", "medium",
-                         "Archive contains multiple entries with the same normalized member path.",
+                         "Archive contains member paths that collide after Unicode normalization and case folding.",
                          original_name)
                     partial = True
-                seen_names.add(normalized_name)
+                seen_names.add(collision_key)
 
                 mode = (info.external_attr >> 16) & 0xFFFF
                 if stat.S_ISLNK(mode):
