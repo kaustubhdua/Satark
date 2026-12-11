@@ -58,6 +58,8 @@ def corpus():
                        "lapMean": rnd.uniform(0, 80), "lapStd": rnd.uniform(0, 80), "flatRatio": rnd.random(), "satMean": rnd.random()})
     images.append({"width": 0, "height": 10, "elaMean": 1, "elaStd": 1, "elaHighRatio": 0, "lapMean": 1, "lapStd": 1, "flatRatio": 0, "satMean": 0})
     images.append({"width": 10, "height": 10, "elaMean": 999, "elaStd": 1, "elaHighRatio": 0, "lapMean": 1, "lapStd": 1, "flatRatio": 0, "satMean": 0})
+    images.append({"width": True, "height": 10, "elaMean": 1, "elaStd": 1, "elaHighRatio": 0, "lapMean": 1, "lapStd": 1, "flatRatio": 0, "satMean": 0})
+    images.append({"width": 10, "height": 10, "elaMean": True, "elaStd": 1, "elaHighRatio": 0, "lapMean": 1, "lapStd": 1, "flatRatio": 0, "satMean": 0})
     return {"hosts": hosts, "messages": messages, "pdfs": pdfs, "images": images}
 
 
@@ -88,6 +90,14 @@ class CrossPlatformInference(unittest.TestCase):
                     self.assertEqual(p["model"], j["model"], label)
                 compared += 1
         self.assertGreater(compared, 900)
+
+    def test_image_inference_rejects_boolean_values_like_javascript(self):
+        from ml.inference import score_image
+        valid = {"width": 10, "height": 10, "elaMean": 1, "elaStd": 1, "elaHighRatio": 0,
+                 "lapMean": 1, "lapStd": 1, "flatRatio": 0, "satMean": 0}
+        self.assertIsNone(score_image({**valid, "width": True}))
+        self.assertIsNone(score_image({**valid, "height": False}))
+        self.assertIsNone(score_image({**valid, "elaMean": True}))
 
     def test_versions_and_thresholds_are_published(self):
         from ml import inference as py
