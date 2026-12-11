@@ -348,7 +348,7 @@ class FileGuardTests(unittest.TestCase):
 
     def test_archive_members_run_builtin_static_content_checks(self):
         payload = BytesIO()
-        pdf = b"%PDF-1.7\\n" + (b"ABCDEFGH" * 64) + b"/OpenAction /JavaScript"
+        pdf = b"%PDF-1.7\n" + (b"ABCDEFGH" * 64) + b"/OpenAction /JavaScript"
         script = (b"downloadstring" + (b"ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789" * 8)
                   + b"Invoke-Expression")
         with zipfile.ZipFile(payload, "w", compression=zipfile.ZIP_DEFLATED) as archive:

@@ -48,9 +48,9 @@ def archive_inspection_limit() -> dict:
 def _member_detected_type(prefix: bytes) -> str:
     if prefix.startswith(b"%PDF-"):
         return "PDF"
-    if prefix.startswith(b"\\xd0\\xcf\\x11\\xe0\\xa1\\xb1\\x1a\\xe1"):
+    if prefix.startswith(b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1"):
         return "OLE document"
-    if prefix.startswith(b"dex\\n"):
+    if prefix.startswith(b"dex\n"):
         return "Android DEX"
     return "Unknown / unrecognized"
 
