@@ -16,7 +16,7 @@ Held-out metrics come from each model file's `metrics` block. Data sources and t
 model is experimental: it was trained on only 300 images with no documented provenance, so its test split holds just
 11 positives. The URL model sees only the host name, so it cannot judge a page's content.
 
-## Retraining
+## Additional committed research data\n\n`ml/datasets/raw/uci_phishing_websites_327.arff` adds the UCI Phishing Websites benchmark (11,055 rows; 30 page/URL indicators; CC BY 4.0; DOI 10.24432/C51W2X). It is not a hostname-only URL model training input. The manifest records its checksum, label counts, duplicate feature vectors and conflicting labels. See [dataset documentation](datasets/README.md).\n\n## Retraining
 
 Trainers take reviewed local data files and write a new JSON artifact. Copy a new artifact into `web/src/lib/models/`
 only after regenerating the parity fixture (`scripts/generate_model_parity_fixture.py`) and checking held-out metrics.
