@@ -330,5 +330,18 @@ class FileGuardTests(unittest.TestCase):
         self.assertEqual(result.archive_report["status"], "invalid")
         self.assertIn("ARCHIVE_PARSE_FAILED", {x["code"] for x in result.signals})
 
+
+    def test_archive_anomalies_influence_the_final_verdict(self):
+        path_traversal = fuse_evidence(
+            [{"code": "ARCHIVE_PATH_TRAVERSAL", "severity": "high"}]
+        )
+        self.assertEqual(path_traversal["verdict"], "Suspicious")
+        self.assertEqual(path_traversal["precedence"], "archive_anomaly")
+
+        incomplete = fuse_evidence(
+            [{"code": "ARCHIVE_INSPECTION_SIZE_LIMIT", "severity": "medium"}]
+        )
+        self.assertEqual(incomplete["verdict"], "Needs review")
+
 if __name__ == "__main__":
     unittest.main()
