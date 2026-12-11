@@ -1,6 +1,6 @@
 # SATARK release acceptance matrix
 
-**Candidate:** [PR #283](https://github.com/kaustubhdua/Satark/pull/283), branch `codex/satark-mainline-integration`  
+**Candidate:** [PR #283](https://github.com/kaustubhdua/Satark/pull/283), the mainline integration branch of PR #283  
 **Base:** `main` at `c667c73bd280d9f4b8605824cc7957ef81c04164`  
 **Exact final candidate SHA:** see the final PR head and final handover report. Every PASS below must be backed by a workflow run whose `head_sha` equals that final head.  
 **Production deployment:** NOT DEPLOYED

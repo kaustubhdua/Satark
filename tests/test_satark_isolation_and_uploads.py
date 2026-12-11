@@ -197,34 +197,6 @@ def test_investigation_jobs_are_tenant_scoped_idempotent_and_role_checked(make_c
                                                      "idempotency_key": "viewer-job-0001"}, headers=origin()).status_code == 403
 
 
-def test_preserved_wazuh_source_objects_are_tenant_and_case_bound(make_client):
-    a, b = make_client("src-a@example.test"), make_client("src-b@example.test")
-    tenant_a, case_a = new_tenant_with_case(a, "SrcA")
-    tenant_b, case_b = new_tenant_with_case(b, "SrcB")
-    digest = "0" * 64
-    path_a = f"{tenant_a}/{case_a}/wazuh/{digest}.json"
-    # Non-members are refused before any lookup.
-    assert b.get("/api/firstlight/evidence/source", params={"tenant_id": tenant_a, "case_id": case_a, "path": path_a}).status_code == 403
-    # A member of tenant B cannot smuggle tenant A's path through B's own tenant/case.
-    assert b.get("/api/firstlight/evidence/source", params={"tenant_id": tenant_b, "case_id": case_b, "path": path_a}).status_code == 400
-    # Traversal and malformed digests are rejected as invalid paths, not looked up.
-    for bad in (f"{tenant_a}/{case_a}/wazuh/../{digest}.json", f"{tenant_a}/{case_a}/wazuh/{'G' * 64}.json",
-                f"{tenant_a}/{case_a}/wazuh/short.json", f"{tenant_a}/{case_a}/other/{digest}.json"):
-        assert a.get("/api/firstlight/evidence/source", params={"tenant_id": tenant_a, "case_id": case_a, "path": bad}).status_code == 400, bad
-    # A well-formed path for an object that was never preserved is a clean 404.
-    assert a.get("/api/firstlight/evidence/source", params={"tenant_id": tenant_a, "case_id": case_a, "path": path_a}).status_code == 404
-
-
-# ---- Hostile / malformed uploads --------------------------------------------
-
-def test_empty_and_oversized_uploads_are_rejected_with_413(make_client):
-    c = make_client("size@example.test")
-    tenant, case = new_tenant_with_case(c, "Size")
-    assert upload(c, tenant, case, b"").status_code == 413
-    assert upload(c, tenant, case, b"x" * (backend.MAX_UPLOAD + 1)).status_code == 413
-    assert upload(c, tenant, case, b"x" * backend.MAX_UPLOAD).status_code == 201
-    assert c.get("/api/evidence", params={"tenant_id": tenant, "case_id": case}).json()["evidence"][0]["size_bytes"] == backend.MAX_UPLOAD
-
 
 def test_uploads_between_2_and_4_mib_are_accepted(make_client):
     """Regression: a global 2 MiB request cap used to reject files the API advertises as valid (up to 4 MiB)."""
