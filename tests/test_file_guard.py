@@ -345,5 +345,22 @@ class FileGuardTests(unittest.TestCase):
         )
         self.assertEqual(incomplete["verdict"], "Needs review")
 
+
+    def test_archive_members_run_builtin_static_content_checks(self):
+        payload = BytesIO()
+        pdf = b"%PDF-1.7\\n" + (b"ABCDEFGH" * 64) + b"/OpenAction /JavaScript"
+        script = (b"downloadstring" + (b"ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789" * 8)
+                  + b"Invoke-Expression")
+        with zipfile.ZipFile(payload, "w", compression=zipfile.ZIP_DEFLATED) as archive:
+            archive.writestr("docs/attachment.pdf", pdf)
+            archive.writestr("scripts/installer.ps1", script)
+
+        result = scan_bytes(payload.getvalue(), "attachments.zip")
+        matches = {signal.get("rule_id") for signal in result.signals
+                   if signal["code"] == "BUILTIN_PATTERN_MATCH"}
+        self.assertIn("PDF_OPENACTION_JAVASCRIPT", matches)
+        self.assertIn("SCRIPT_DOWNLOAD_EXECUTE", matches)
+        self.assertEqual(result.verdict, "Suspicious")
+
 if __name__ == "__main__":
     unittest.main()
