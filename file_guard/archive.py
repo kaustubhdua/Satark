@@ -19,7 +19,7 @@ MAX_ARCHIVE_MEMBER_BYTES = 8 * 1024 * 1024
 MAX_ARCHIVE_TOTAL_BYTES = 32 * 1024 * 1024
 MAX_ARCHIVE_COMPRESSION_RATIO = 100
 _READ_CHUNK_BYTES = 64 * 1024
-_ZIP_SIGNATURES = (b"PK\\x03\\x04", b"PK\\x05\\x06", b"PK\\x07\\x08")
+_ZIP_SIGNATURES = (b"PK\x03\x04", b"PK\x05\x06", b"PK\x07\x08")
 _EXECUTABLE_SUFFIXES = {
     ".apk", ".bat", ".cmd", ".com", ".dll", ".exe", ".hta", ".jar",
     ".js", ".jse", ".msi", ".ps1", ".scr", ".sh", ".vbe", ".vbs",
@@ -87,12 +87,12 @@ def inspect_zip_archive(data: bytes) -> dict:
             seen_names: set[str] = set()
             for info in infos:
                 original_name = info.filename
-                normalized_name = original_name.replace("\\\\", "/")
+                normalized_name = original_name.replace("\\", "/")
                 posix_path = PurePosixPath(normalized_name)
                 windows_path = PureWindowsPath(original_name)
                 if (normalized_name.startswith("/") or windows_path.is_absolute()
                         or bool(windows_path.drive) or ".." in posix_path.parts
-                        or "\\x00" in original_name):
+                        or "\x00" in original_name):
                     flag("ARCHIVE_PATH_TRAVERSAL", "high",
                          "Member name contains an absolute path, drive prefix, parent traversal or NUL byte.",
                          original_name)

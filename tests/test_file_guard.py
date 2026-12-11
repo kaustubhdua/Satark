@@ -309,7 +309,7 @@ class FileGuardTests(unittest.TestCase):
         payload = BytesIO()
         with zipfile.ZipFile(payload, "w", compression=zipfile.ZIP_DEFLATED) as archive:
             archive.writestr("readme.txt", "safe sample")
-            archive.writestr("tools/run.sh", "#!/bin/sh\\necho sample")
+            archive.writestr("tools/run.sh", "#!/bin/sh\necho sample")
         raw = payload.getvalue()
 
         class TinyReader:
@@ -326,7 +326,7 @@ class FileGuardTests(unittest.TestCase):
         self.assertIn("ARCHIVE_EXECUTABLE_MEMBER", {x["code"] for x in streamed.signals})
 
     def test_invalid_zip_is_reported_as_incomplete_not_safe(self):
-        result = scan_bytes(b"PK\\x03\\x04truncated", "broken.zip")
+        result = scan_bytes(b"PK\x03\x04truncated", "broken.zip")
         self.assertEqual(result.archive_report["status"], "invalid")
         self.assertIn("ARCHIVE_PARSE_FAILED", {x["code"] for x in result.signals})
 

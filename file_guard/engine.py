@@ -67,7 +67,9 @@ class FileScanResult:
 def _type(header):
     # RIFF-based formats share a container signature; inspect only the fixed
     # four-byte form identifier, never parse or extract the payload.
-    if header.startswith((b"PK\\x03\\x04", b"PK\\x05\\x06", b"PK\\x07\\x08")):\n        return "ZIP container", {".zip", ".apk", ".docx", ".xlsx", ".pptx", ".jar"}\n    if header.startswith(b"RIFF") and len(header) >= 12:
+    if header.startswith((b"PK\x03\x04", b"PK\x05\x06", b"PK\x07\x08")):
+        return "ZIP container", {".zip", ".apk", ".docx", ".xlsx", ".pptx", ".jar"}
+    if header.startswith(b"RIFF") and len(header) >= 12:
         form = header[8:12]
         if form == b"WEBP":
             return "WebP image", {".webp"}
@@ -167,7 +169,7 @@ def scan_stream(stream, filename, *, intelligence=None, yara_rules_path=None, ma
             needed = 4 - len(archive_prefix)
             archive_prefix.extend(chunk[:needed])
             if len(archive_prefix) == 4:
-                if bytes(archive_prefix) in (b"PK\\x03\\x04", b"PK\\x05\\x06", b"PK\\x07\\x08"):
+                if bytes(archive_prefix) in (b"PK\x03\x04", b"PK\x05\x06", b"PK\x07\x08"):
                     if len(archive_initial) <= MAX_ARCHIVE_INSPECTION_BYTES:
                         archive_data = archive_initial
                     else:
