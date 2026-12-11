@@ -361,18 +361,9 @@ def main() -> int:
         raise SystemExit("SATARK did not complete the synthetic file scan and render its SHA-256 evidence output")
     run("adb", "shell", "rm", "-f", f"/sdcard/Download/{smoke_name}", check=False, timeout=20)
 
-    history_opened = False
-    for _ in range(8):
-        if tap_visible_text(xml_path, "Search and filter scan history"):
-            history_opened = True
-            break
-        # Scroll down through the long page (finger moves upward) to reveal
-        # the history section. Repeating the prior top-return gesture here
-        # kept the test pinned to the first viewport on Android 15.
-        run("adb", "shell", "input", "swipe", str(x), str(int(height * 0.88)),
-            str(x), str(int(height * 0.28)), "350")
-        time.sleep(0.5)
-        dump_hierarchy(xml_path)
+    dump_hierarchy(xml_path)
+    # The scan wait leaves the page at an arbitrary scroll position, so search in both directions.
+    history_opened = tap_after_scrolling(xml_path, "Search and filter scan history", width, height, sweeps=10)
     if not history_opened:
         failure_diagnostics(start_output, args.artifact_dir)
         raise SystemExit("SATARK scan-history filter action was not reachable on the emulator")
