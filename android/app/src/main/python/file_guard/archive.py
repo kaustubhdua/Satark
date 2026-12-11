@@ -13,6 +13,8 @@ import stat
 import zipfile
 import zlib
 
+from .agents import BuiltinSignatureMatcher
+
 MAX_ARCHIVE_INSPECTION_BYTES = 32 * 1024 * 1024
 MAX_ARCHIVE_ENTRIES = 256
 MAX_ARCHIVE_MEMBER_BYTES = 8 * 1024 * 1024
@@ -41,6 +43,16 @@ def archive_inspection_limit() -> dict:
         "findings": [],
         "signals": [signal],
     }
+
+
+def _member_detected_type(prefix: bytes) -> str:
+    if prefix.startswith(b"%PDF-"):
+        return "PDF"
+    if prefix.startswith(b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1"):
+        return "OLE document"
+    if prefix.startswith(b"dex\n"):
+        return "Android DEX"
+    return "Unknown / unrecognized"
 
 
 def inspect_zip_archive(data: bytes) -> dict:
@@ -151,6 +163,8 @@ def inspect_zip_archive(data: bytes) -> dict:
 
                 digest = sha256()
                 prefix = bytearray()
+                matcher_prefix = bytearray()
+                matcher = None
                 member_bytes = 0
                 complete = True
                 try:
@@ -180,7 +194,19 @@ def inspect_zip_archive(data: bytes) -> dict:
                             digest.update(chunk)
                             if len(prefix) < 4:
                                 prefix.extend(chunk[:4 - len(prefix)])
-                except (zipfile.BadZipFile, RuntimeError, OSError, EOFError, zlib.error):
+                            if matcher is None:
+                                take = min(len(chunk), 12 - len(matcher_prefix))
+                                matcher_prefix.extend(chunk[:take])
+                                if len(matcher_prefix) >= 12:
+                                    matcher = BuiltinSignatureMatcher(
+                                        original_name, _member_detected_type(bytes(matcher_prefix))
+                                    )
+                                    matcher.update(matcher_prefix)
+                                    if take < len(chunk):
+                                        matcher.update(chunk[take:])
+                            else:
+                                matcher.update(chunk)
+                except (zipfile.BadZipFile, RuntimeError, OSError, EOFError, NotImplementedError, zlib.error):
                     flag("ARCHIVE_MEMBER_READ_FAILED", "medium",
                          "Member could not be decompressed and verified safely.", original_name)
                     partial = True
@@ -197,6 +223,25 @@ def inspect_zip_archive(data: bytes) -> dict:
                     continue
 
                 entries_inspected += 1
+                if matcher is None:
+                    matcher = BuiltinSignatureMatcher(
+                        original_name, _member_detected_type(bytes(matcher_prefix))
+                    )
+                    matcher.update(matcher_prefix)
+                member_matches = matcher.result()["matches"]
+                for match in member_matches:
+                    detail = f"Archive member contains a static indicator: {match['description']}"
+                    findings.append({
+                        "rule_id": match["rule_id"],
+                        "member": normalized_name[:256],
+                        "detail": detail,
+                    })
+                    signals.append({
+                        "code": "BUILTIN_PATTERN_MATCH",
+                        "severity": "high",
+                        "detail": f"{normalized_name[:128]}: {match['description']}",
+                        "rule_id": match["rule_id"],
+                    })
                 nested = bytes(prefix).startswith(_ZIP_SIGNATURES)
                 if nested:
                     flag("ARCHIVE_NESTED_CONTAINER", "info",
@@ -208,6 +253,7 @@ def inspect_zip_archive(data: bytes) -> dict:
                     "size_bytes": member_bytes,
                     "sha256": digest.hexdigest(),
                     "nested_archive": nested,
+                    "matches": [item["rule_id"] for item in member_matches],
                 })
     except (zipfile.BadZipFile, OSError, ValueError, EOFError):
         flag("ARCHIVE_PARSE_FAILED", "medium",
