@@ -242,6 +242,23 @@ class FileGuardTests(unittest.TestCase):
             self.assertEqual(result["files_scanned"], 1)
             self.assertEqual(result["results"][0]["filename"], "one.pdf")
 
+    def test_directory_depth_limit_is_reported_as_incomplete(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            nested = root / "level-one" / "level-two"
+            nested.mkdir(parents=True)
+            (nested / "hidden.pdf").write_bytes(b"%PDF-1.7 fixture")
+
+            result = scan_directory(root, max_depth=1)
+
+            self.assertEqual(result["files_scanned"], 0)
+            self.assertTrue(result["limit_reached"])
+            self.assertIn(
+                {"path": str(root / "level-one" / "level-two"), "error": "DIRECTORY_DEPTH_LIMIT"},
+                result["errors"],
+            )
+            self.assertFalse(result["results"])
+
     def test_scan_path_refuses_symlink(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
