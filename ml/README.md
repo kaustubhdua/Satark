@@ -16,7 +16,11 @@ Held-out metrics come from each model file's `metrics` block. Data sources and t
 model is experimental: it was trained on only 300 images with no documented provenance, so its test split holds just
 11 positives. The URL model sees only the host name, so it cannot judge a page's content.
 
-## Additional committed research data\n\n`ml/datasets/raw/uci_phishing_websites_327.arff` adds the UCI Phishing Websites benchmark (11,055 rows; 30 page/URL indicators; CC BY 4.0; DOI 10.24432/C51W2X). It is not a hostname-only URL model training input. The manifest records its checksum, label counts, duplicate feature vectors and conflicting labels. See [dataset documentation](datasets/README.md).\n\n## Retraining
+## Additional committed research data
+
+`ml/datasets/raw/uci_phishing_websites_327.arff` adds the UCI Phishing Websites benchmark (11,055 rows; 30 page/URL indicators; CC BY 4.0; DOI 10.24432/C51W2X). It is not a hostname-only URL model training input. The manifest records its checksum, label counts, duplicate feature vectors and conflicting labels. See [dataset documentation](datasets/README.md).
+
+## Retraining
 
 Trainers take reviewed local data files and write a new JSON artifact. Copy a new artifact into `web/src/lib/models/`
 only after regenerating the parity fixture (`scripts/generate_model_parity_fixture.py`) and checking held-out metrics.
@@ -44,7 +48,7 @@ lower recall at the high threshold (0.66 against 0.78), so the shipped URL model
 
 ## Candidate training pipeline
 
-The JSON files in \`ml/models/\` are the currently shipped weight artifacts. Reviewed, redistributable training data now lives under \`ml/datasets/raw/\`; larger corpora are acquired into the ignored \`ml/.datasets/\` cache.
+The JSON files in `ml/models/` are the currently shipped weight artifacts. Reviewed, redistributable training data now lives under `ml/datasets/raw/`; larger corpora are acquired into the ignored `ml/.datasets/` cache.
 
 The new dataset work creates candidate artifacts and deliberately does not overwrite shipped weights. A successful training run is not proof of generalization. Keep candidate weights separate until source/time-held-out evaluation, threshold validation, model-card review and JavaScript/Python inference parity pass.
 
@@ -62,7 +66,7 @@ Options:
     python ml/datasets/train_candidates.py --skip-email
     python ml/datasets/train_candidates.py --skip-image
 
-The full workflow downloads a ~391 MB Zenodo email corpus and streams a bounded sample from the 1.79 TB Zitacron image dataset. Downloads and derived caches stay under \`ml/.datasets/\` (gitignored).
+The full workflow downloads a ~391 MB Zenodo email corpus and streams a bounded sample from the 1.79 TB Zitacron image dataset. Downloads and derived caches stay under `ml/.datasets/` (gitignored).
 
 ## Individual trainers
 
@@ -80,7 +84,7 @@ See [datasets/README.md](datasets/README.md) for data provenance, licensing, sch
 
 ## Validation
 
-The shared \`training_validation.py\` rejects empty or single-class train/validation/test splits. Email and image trainers use stratified group folds when sender/source IDs are available. URL training splits by registered domain. The SMS and PDF trainers still use seeded random splits after exact duplicate/filename cleanup; their current corpora do not provide sufficient campaign/source grouping metadata.
+The shared `training_validation.py` rejects empty or single-class train/validation/test splits. Email and image trainers use stratified group folds when sender/source IDs are available. URL training splits by registered domain. The SMS and PDF trainers still use seeded random splits after exact duplicate/filename cleanup; their current corpora do not provide sufficient campaign/source grouping metadata.
 
 The parity fixture checks that JavaScript and Python inference agree for saved feature examples. It does not validate raw-file preprocessing parity, source/campaign leakage or detection quality on current threats.
 
