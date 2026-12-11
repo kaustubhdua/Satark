@@ -15,7 +15,7 @@ JS = """
 import { scoreHost, scoreMessage, scorePdf, scoreImage } from %r;
 import { readFileSync } from 'node:fs';
 const c = JSON.parse(readFileSync(0, 'utf8'));
-const pick = (r) => (r ? { score: r.score, band: r.band, model: r.model ?? null } : null);
+const pick = (r) => (r ? { score: r.score, band: r.band, model: r.model ?? null, version: r.version ?? null } : null);
 console.log(JSON.stringify({
   hosts: c.hosts.map((h) => pick(scoreHost(h))),
   messages: c.messages.map((m) => pick(scoreMessage(m))),
@@ -88,6 +88,8 @@ class CrossPlatformInference(unittest.TestCase):
                 self.assertEqual(p["band"], j["band"], label)
                 if j["model"] is not None:
                     self.assertEqual(p["model"], j["model"], label)
+                if j["version"] is not None:
+                    self.assertEqual(p["version"], j["version"], label)
                 compared += 1
         self.assertGreater(compared, 900)
 
