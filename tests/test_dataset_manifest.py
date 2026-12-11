@@ -60,3 +60,14 @@ def test_cli_check_and_missing_manifest(tmp_path, monkeypatch, capsys):
     assert m.main(["--check"]) == 1
     assert "manifest.json is missing" in capsys.readouterr().err
     assert m.main(["--write"]) == 0 and (tmp_path / "absent.json").exists()
+
+
+def test_uci_phishing_feature_benchmark_is_valid_and_provenanced():
+    entry = next(d for d in m.build()["datasets"] if d["id"] == "uci-phishing-websites-327")
+    assert entry["rows"] == 11055
+    assert entry["class_distribution"] == {"-1": 4898, "1": 6157}
+    assert entry["duplicate_rows"] == 5270
+    assert entry["label_conflicts"] == 64
+    assert entry["positive_label"] == "-1 (phishing)"
+    assert entry["negative_label"] == "1 (legitimate)"
+    assert entry["licence"] == "CC BY 4.0"
