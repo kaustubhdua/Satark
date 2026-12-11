@@ -276,6 +276,7 @@ def scan_directory(root, *, intelligence=None, yara_rules_path=None,
     if base.is_symlink() or not base.is_dir():
         raise ValueError("Select an existing directory that is not a symlink.")
     results, errors, total_bytes = [], [], 0
+    limit_reached = False
     stack = [(base, 0)]
     while stack:
         current, depth = stack.pop()
@@ -292,6 +293,9 @@ def scan_directory(root, *, intelligence=None, yara_rules_path=None,
                         if entry.is_dir(follow_symlinks=False):
                             if depth < max_depth:
                                 stack.append((Path(entry.path), depth + 1))
+                            else:
+                                errors.append({"path": entry.path, "error": "DIRECTORY_DEPTH_LIMIT"})
+                                limit_reached = True
                             continue
                         if not entry.is_file(follow_symlinks=False):
                             continue
@@ -312,4 +316,4 @@ def scan_directory(root, *, intelligence=None, yara_rules_path=None,
         except OSError as exc:
             errors.append({"path": str(current), "error": type(exc).__name__})
     return {"results": results, "errors": errors, "files_scanned": len(results),
-            "bytes_scanned": total_bytes, "limit_reached": False}
+            "bytes_scanned": total_bytes, "limit_reached": limit_reached}
