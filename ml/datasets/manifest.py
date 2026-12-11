@@ -138,6 +138,7 @@ SOURCES = {
         "label_provenance": "Upstream labels supplied by Rami Mohammad and Lee McCluskey; label -1 = phishing, 1 = legitimate. No relabelling performed.",
         "transformations": "Original ARFF feature rows retained; no URL strings, web pages or binaries are included.",
         "duplicate_key": "30 feature values excluding the Result label",
+        "split_key_description": "30-feature duplicate key",
     },
 
 }
@@ -194,7 +195,7 @@ def describe(source_id: str, spec: dict) -> dict:
         "duplicate_rows": duplicate_rows,
         "label_conflicts": sum(1 for found in by_content.values() if len(found) > 1),
         "split": {
-            "method": f"sha256('{SPLIT_SALT}' + NUL + duplicate key) mod 100; "
+            "method": f"sha256('{SPLIT_SALT}' + NUL + {spec.get('split_key_description', 'duplicate key')}) mod 100; "
                       + ", ".join(f"{name} < {sum(s for _, s in SPLITS[: i + 1])}" for i, (name, _) in enumerate(SPLITS)),
             "counts": {name: dict(sorted(counts.items())) for name, counts in split_counts.items()},
         },
