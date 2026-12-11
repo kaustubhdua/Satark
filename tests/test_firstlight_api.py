@@ -135,13 +135,18 @@ def test_global_chunked_body_limit_applies_to_other_api_routes():
     assert response.json()["detail"] == "Request body is too large"
 
 
-def test_bounded_middleware_replays_normal_json_body_to_route():
+def test_bounded_middleware_replays_normal_chunked_json_body_to_route():
+    chunks = iter([
+        b'{"case_id":"CASE-STREAMED","title":"Streamed body","evidence":[',
+        b"]}",
+    ])
     response = client.post(
-        "/api/cases",
-        json={"tenant_id": "11111111-1111-4111-8111-111111111111", "title": "Body replay"},
+        "/api/v1/cases/investigate",
+        content=chunks,
+        headers={"Content-Type": "application/json"},
     )
-    # The route's authentication guard, not a consumed request body, rejects the call.
-    assert response.status_code == 401
+    assert response.status_code == 200
+    assert response.json()["case_id"] == "CASE-STREAMED"
 
 
 def test_chunked_oversized_request_is_rejected_without_content_length():
