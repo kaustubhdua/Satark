@@ -4,6 +4,7 @@ import hashlib
 import sqlite3
 import tempfile
 import unittest
+import zipfile
 from pathlib import Path
 
 from file_guard.agents import fuse_evidence, route_file
@@ -286,6 +287,48 @@ class FileGuardTests(unittest.TestCase):
             self.assertEqual(history.list_recent(search="a" * 300), [])
             with self.assertRaises(ValueError):
                 history.list_recent(verdict="Known safe")
+
+
+    def test_zip_archive_members_are_inspected_without_extracting_or_executing(self):
+        payload = BytesIO()
+        with zipfile.ZipFile(payload, "w", compression=zipfile.ZIP_DEFLATED) as archive:
+            archive.writestr("docs/readme.txt", "ordinary documentation")
+            archive.writestr("bin/installer.exe", b"MZ" + bytes(128))
+            archive.writestr("../escape.ps1", "Write-Output 'not executed'")
+        result = scan_bytes(payload.getvalue(), "bundle.zip")
+        self.assertEqual(result.archive_report["status"], "partial")
+        self.assertEqual(result.archive_report["entries_seen"], 3)
+        codes = {signal["code"] for signal in result.signals}
+        self.assertIn("ARCHIVE_EXECUTABLE_MEMBER", codes)
+        self.assertIn("ARCHIVE_PATH_TRAVERSAL", codes)
+        self.assertFalse(result.executed)
+        self.assertFalse(result.content_extracted)
+        self.assertEqual(result.archive_report["entries_inspected"], 3)
+
+    def test_zip_archive_stream_and_direct_scan_have_matching_findings(self):
+        payload = BytesIO()
+        with zipfile.ZipFile(payload, "w", compression=zipfile.ZIP_DEFLATED) as archive:
+            archive.writestr("readme.txt", "safe sample")
+            archive.writestr("tools/run.sh", "#!/bin/sh\\necho sample")
+        raw = payload.getvalue()
+
+        class TinyReader:
+            def __init__(self, content):
+                self.stream = BytesIO(content)
+
+            def read(self, requested=-1):
+                return self.stream.read(min(requested, 11) if requested >= 0 else 11)
+
+        direct = scan_bytes(raw, "sample.zip")
+        streamed = scan_stream(TinyReader(raw), "sample.zip")
+        self.assertEqual(direct.archive_report, streamed.archive_report)
+        self.assertEqual(direct.sha256, streamed.sha256)
+        self.assertIn("ARCHIVE_EXECUTABLE_MEMBER", {x["code"] for x in streamed.signals})
+
+    def test_invalid_zip_is_reported_as_incomplete_not_safe(self):
+        result = scan_bytes(b"PK\\x03\\x04truncated", "broken.zip")
+        self.assertEqual(result.archive_report["status"], "invalid")
+        self.assertIn("ARCHIVE_PARSE_FAILED", {x["code"] for x in result.signals})
 
 if __name__ == "__main__":
     unittest.main()
