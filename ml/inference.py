@@ -81,9 +81,13 @@ _IMAGE_KEYS = ("width", "height", "elaMean", "elaStd", "elaHighRatio", "lapMean"
 def score_image(stats: dict[str, Any]) -> dict[str, Any] | None:
     try:
         w, h, em, es, eh, lm, ls, fr, sm = (stats[k] for k in _IMAGE_KEYS)
-        ok = (isinstance(w, int) and isinstance(h, int) and w >= 1 and h >= 1 and w * h <= 40_000_000
-              and all(isinstance(v, (int, float)) and v == v and lo <= v <= hi for v, lo, hi in (
-                  (em, 0, 255), (es, 0, 255), (eh, 0, 1), (lm, 0, 1020), (ls, 0, 1020), (fr, 0, 1), (sm, 0, 1))))
+        ok = (not isinstance(w, bool) and isinstance(w, int)
+              and not isinstance(h, bool) and isinstance(h, int)
+              and w >= 1 and h >= 1 and w * h <= 40_000_000
+              and all(not isinstance(v, bool) and isinstance(v, (int, float))
+                      and v == v and lo <= v <= hi for v, lo, hi in (
+                          (em, 0, 255), (es, 0, 255), (eh, 0, 1),
+                          (lm, 0, 1020), (ls, 0, 1020), (fr, 0, 1), (sm, 0, 1))))
         if not ok:
             return None
         tokens = _image.extract_image_tokens(w, h, em, es, eh, lm, ls, fr, sm)
