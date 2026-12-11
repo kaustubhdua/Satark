@@ -71,6 +71,33 @@ def _pdf_samples(path: Path) -> list[tuple[str, str]]:
     return samples
 
 
+def _arff_samples(path: Path) -> list[tuple[str, str]]:
+    """Read the UCI phishing feature table without evaluating any web content."""
+    samples: list[tuple[str, str]] = []
+    in_data = False
+    with path.open("r", encoding="utf-8", errors="strict", newline="") as handle:
+        for line_number, line in enumerate(handle, 1):
+            stripped = line.strip()
+            if not stripped or stripped.startswith("%"):
+                continue
+            if not in_data:
+                if stripped.lower() == "@data":
+                    in_data = True
+                continue
+            row = next(csv.reader([stripped]))
+            values = [value.strip() for value in row]
+            if len(values) != 31:
+                raise ValueError(f"{path}:{line_number}: expected 31 ARFF columns, got {len(values)}")
+            if values[-1] not in {"-1", "1"}:
+                raise ValueError(f"{path}:{line_number}: unknown phishing label {values[-1]!r}")
+            if any(value not in {"-1", "0", "1"} for value in values[:-1]):
+                raise ValueError(f"{path}:{line_number}: invalid feature value")
+            samples.append((values[-1], "|".join(values[:-1])))
+    if not in_data:
+        raise ValueError(f"{path}: missing @data section")
+    return samples
+
+
 SOURCES = {
     "uci-sms-spam-collection": {
         "path": "raw/uci_sms_spam_collection.tsv",
@@ -98,6 +125,21 @@ SOURCES = {
         "transformations": "Feature table only; one row with Class=NaN removed. No PDF binaries are committed.",
         "duplicate_key": "all feature columns except 'File name' and 'Class'",
     },
+
+    "uci-phishing-websites-327": {
+        "path": "raw/uci_phishing_websites_327.arff",
+        "reader": _arff_samples,
+        "task": "url-page-feature-benchmark",
+        "positive_label": "-1 (phishing)",
+        "negative_label": "1 (legitimate)",
+        "source_url": "https://archive.ics.uci.edu/dataset/327/phishing+websites",
+        "doi": "https://doi.org/10.24432/C51W2X",
+        "licence": "CC BY 4.0",
+        "label_provenance": "Upstream labels supplied by Rami Mohammad and Lee McCluskey; label -1 = phishing, 1 = legitimate. No relabelling performed.",
+        "transformations": "Original ARFF feature rows retained; no URL strings, web pages or binaries are included.",
+        "duplicate_key": "30 feature values excluding the Result label",
+    },
+
 }
 
 
