@@ -29,6 +29,8 @@ on:
       - "evaluation/**"
       - "tests/test_dataset_manifest.py"
       - "tests/test_detection_evaluation.py"
+      - "scripts/check_no_wazuh_runtime.py"
+      - "tests/test_check_no_wazuh_runtime.py"
       - "tests/test_firstlight*.py"
       - "scripts/postgres_backup_restore_drill.py"
       - "tests/test_satark_backend.py"
@@ -36,6 +38,8 @@ on:
       - "tests/test_satark_postgres.py"
       - "tests/test_satark_backup.py"
       - "scripts/check_no_supabase_runtime.py"
+      - "scripts/check_no_wazuh_runtime.py"
+      - "tests/test_check_no_wazuh_runtime.py"
       - "scripts/satark_backup.py"
       - "scripts/harden_postgres_roles.py"
       - "scripts/start_firstlight_api.sh"
@@ -161,6 +165,9 @@ jobs:
         run: |
           python -m compileall -q firstlight_api.py firstlight_native_api.py firstlight_native_protocol.py firstlight_native_agent.py firstlight_response_api.py firstlight_response_executor.py firstlight_engine.py firstlight_rules.py firstlight_agents.py firstlight_investigation_worker.py satark_backend.py evidence_store.py integrations scripts
 
+      - name: Enforce first-party native runtime boundary
+        run: python scripts/check_no_wazuh_runtime.py
+
       - name: Run FIRSTLIGHT engine, API, response and worker tests
         env:
           PYTHONPATH: ${{ github.workspace }}
@@ -187,6 +194,7 @@ jobs:
             tests/test_native_command_lifecycle.py \
             tests/test_detection_evaluation.py \
             tests/test_dataset_manifest.py \
+            tests/test_check_no_wazuh_runtime.py \
             tests/test_satark_backend.py \
             tests/test_satark_migrations.py \
             tests/test_satark_backup.py \
