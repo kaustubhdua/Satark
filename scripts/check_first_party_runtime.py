@@ -51,7 +51,6 @@ LEGACY_PARSER_ALLOWLIST = {
 }
 FORBIDDEN_PATHS = [
     "firstlight_wazuh.py",
-    "firstlight_wazuh.py",
     "firstlight_wazuh_worker.py",
     "Dockerfile.firstlight-worker",
     "scripts/wazuh_indexer_standin.py",

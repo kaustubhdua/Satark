@@ -2,6 +2,10 @@
 
 Privacy-first scam and incident analysis with an arcade-style interface. SATARK checks messages, links, QR codes, PDFs, images, video frames and files **in your browser**, and ships **FIRSTLIGHT**, an evidence-first incident workspace that can optionally run against your own server with SATARK's first-party Linux sensor.
 
+## Project ownership
+
+SATARK is owned and maintained by Kaustubh Dua (`@kaustubhdua`). Historical commit authorship and third-party attribution remain unchanged.
+
 <p>
   <img src="assets/screens/home.png" alt="SATARK home" width="49%">
   <img src="assets/screens/file-guard.png" alt="File Guard" width="49%">
@@ -156,5 +160,6 @@ AGPL-3.0, see [`LICENSE`](LICENSE). Third-party notices and dataset licences are
 - [FIRSTLIGHT and File Guard release acceptance matrix](docs/RELEASE_ACCEPTANCE_MATRIX.md)
 - [SATARK File Guard Android acceptance runbook](docs/FILE_GUARD_ACCEPTANCE.md)
 - [Final repository completion audit](docs/FINAL_COMPLETION_AUDIT.md)
+- [Authoritative engineering backlog](docs/ENGINEERING_BACKLOG.md)
 
 File Guard and FIRSTLIGHT have separate release decisions. CI results do not replace physical Android-device, disposable Linux endpoint, hosted identity, real object-store or off-host recovery acceptance.

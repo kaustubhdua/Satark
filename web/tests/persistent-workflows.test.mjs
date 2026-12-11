@@ -3,11 +3,12 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 
 const read = path => readFile(new URL(path, import.meta.url), 'utf8');
-const [auth, catchAll, backend, compose, requirements, dockerfile, startup, migration, env] = await Promise.all([
+const [auth, catchAll, backend, compose, productionCompose, requirements, dockerfile, startup, migration, env] = await Promise.all([
   read('../src/lib/satark-auth.ts'),
   read('../src/app/api/[...path]/route.ts'),
   read('../../satark_backend.py'),
   read('../../docker-compose.local.yml'),
+  read('../../docker-compose.production.yml'),
   read('../../firstlight-api-requirements.txt'),
   read('../../Dockerfile.firstlight-api'),
   read('../../scripts/start_firstlight_api.sh'),
@@ -46,6 +47,14 @@ test('local stack provisions persistent self-hosted database and evidence storag
   assert.match(compose, /SATARK_EVIDENCE_DIR/);
   assert.match(compose, /satark_data:\/data/);
   assert.doesNotMatch(compose, /SUPABASE|supabase\.co/i);
+});
+
+test('production Compose keeps SMTP optional while reporting delivery readiness', () => {
+  for (const key of ['SATARK_SMTP_HOST', 'SATARK_SMTP_USERNAME', 'SATARK_SMTP_PASSWORD', 'SATARK_SMTP_FROM']) {
+    assert.ok(productionCompose.includes(key + ': ${' + key + ':-}'), key + ' must not be a required startup variable');
+  }
+  assert.match(backend, /optional_integrations/);
+  assert.match(backend, /email_verification_public_base/);
 });
 
 test('container installs the independent persistence stack and applies migrations', () => {
