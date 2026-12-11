@@ -120,6 +120,30 @@ def test_short_api_token_fails_closed(monkeypatch):
 
 
 
+def test_global_chunked_body_limit_applies_to_other_api_routes():
+    chunks = iter([
+        b'{"name":"Oversized workspace","padding":"',
+        b"x" * (2 * 1024 * 1024),
+        b'"}',
+    ])
+    response = client.post(
+        "/api/cases",
+        content=chunks,
+        headers={"Content-Type": "application/json"},
+    )
+    assert response.status_code == 413
+    assert response.json()["detail"] == "Request body is too large"
+
+
+def test_bounded_middleware_replays_normal_json_body_to_route():
+    response = client.post(
+        "/api/cases",
+        json={"tenant_id": "11111111-1111-4111-8111-111111111111", "title": "Body replay"},
+    )
+    # The route's authentication guard, not a consumed request body, rejects the call.
+    assert response.status_code == 401
+
+
 def test_chunked_oversized_request_is_rejected_without_content_length():
     # A streaming iterable avoids relying on Content-Length for the limit.
     chunks = iter([
