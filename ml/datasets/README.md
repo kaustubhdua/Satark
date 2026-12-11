@@ -117,3 +117,12 @@ Do not replace any shipped model because a candidate has a higher random-split a
 - Large downloads, raw email corpora and image caches belong under \`ml/.datasets/\`, which is gitignored.
 - Mixed or unclear licence sources stay in the registry as leads only; they are not approved training inputs.
 - Model scores are advisory signals, not calibrated probabilities or final security verdicts.
+
+
+### UCI Phishing Websites feature benchmark
+
+The committed ARFF file contains 11,055 historical labelled records from UCI dataset #327 (Mohammad & McCluskey, DOI 10.24432/C51W2X), under CC BY 4.0. Label `-1` means phishing and `1` means legitimate. It has 30 page/URL/domain indicators, not raw URLs. The current SATARK URL model consumes hostnames only, so this dataset is deliberately **not** wired into that trainer. It is a reproducible benchmark source for a future page-feature model.
+
+The table has 5,270 duplicate rows and 64 feature vectors associated with conflicting labels. The manifest keeps identical feature vectors in the same deterministic split and records conflicts. This dataset is historical (the source paper is from 2012), and it must not be used to claim current phishing detection accuracy or independent campaign-level generalization.
+
+Attribution and source details: [raw/README.md](raw/README.md).
