@@ -304,6 +304,7 @@ class FileGuardTests(unittest.TestCase):
         self.assertFalse(result.executed)
         self.assertFalse(result.content_extracted)
         self.assertEqual(result.archive_report["entries_inspected"], 3)
+        self.assertEqual(result.verdict, "Suspicious")
 
     def test_zip_archive_stream_and_direct_scan_have_matching_findings(self):
         payload = BytesIO()
@@ -329,6 +330,7 @@ class FileGuardTests(unittest.TestCase):
         result = scan_bytes(b"PK\x03\x04truncated", "broken.zip")
         self.assertEqual(result.archive_report["status"], "invalid")
         self.assertIn("ARCHIVE_PARSE_FAILED", {x["code"] for x in result.signals})
+        self.assertEqual(result.verdict, "Needs review")
 
 
     def test_archive_anomalies_influence_the_final_verdict(self):

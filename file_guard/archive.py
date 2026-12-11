@@ -157,7 +157,7 @@ def inspect_zip_archive(data: bytes) -> dict:
                     with archive.open(info, "r") as member:
                         while True:
                             remaining_member = MAX_ARCHIVE_MEMBER_BYTES - member_bytes + 1
-                            remaining_total = MAX_ARCHIVE_TOTAL_BYTES - bytes_inspected - member_bytes + 1
+                            remaining_total = MAX_ARCHIVE_TOTAL_BYTES - bytes_inspected + 1
                             read_size = min(_READ_CHUNK_BYTES, remaining_member, remaining_total)
                             if read_size <= 0:
                                 complete = False
@@ -166,12 +166,13 @@ def inspect_zip_archive(data: bytes) -> dict:
                             if not chunk:
                                 break
                             member_bytes += len(chunk)
+                            bytes_inspected += len(chunk)
                             if member_bytes > MAX_ARCHIVE_MEMBER_BYTES:
                                 flag("ARCHIVE_MEMBER_SIZE_LIMIT", "medium",
                                      "Decompressed member exceeded its actual byte limit.", original_name)
                                 complete = False
                                 break
-                            if bytes_inspected + member_bytes > MAX_ARCHIVE_TOTAL_BYTES:
+                            if bytes_inspected > MAX_ARCHIVE_TOTAL_BYTES:
                                 flag("ARCHIVE_TOTAL_SIZE_LIMIT", "medium",
                                      "Decompressed archive exceeded its aggregate byte limit.", original_name)
                                 complete = False
@@ -195,13 +196,13 @@ def inspect_zip_archive(data: bytes) -> dict:
                     partial = True
                     continue
 
-                bytes_inspected += member_bytes
                 entries_inspected += 1
                 nested = bytes(prefix).startswith(_ZIP_SIGNATURES)
                 if nested:
                     flag("ARCHIVE_NESTED_CONTAINER", "info",
                          "Nested archive detected; recursion is intentionally disabled.",
                          original_name)
+                    partial = True
                 member_summaries.append({
                     "name": normalized_name[:256],
                     "size_bytes": member_bytes,
