@@ -9,9 +9,9 @@ def test_repository_runtime_is_free_of_Wazuh_sensor_dependencies():
 
 def test_checker_flags_runtime_files_but_not_historical_docs(tmp_path):
     (tmp_path / "docs").mkdir()
-    (tmp_path / "docs" / "history.md").write_text("Historical integration was removed.\\n")
-    (tmp_path / "app.py").write_text("URL = 'https://Wazuh.example'\\n")
-    (tmp_path / "compose.yml").write_text("services:\\n  Wazuh-manager: {}\\n")
+    (tmp_path / "docs" / "history.md").write_text("Historical integration was removed.\n")
+    (tmp_path / "app.py").write_text("URL = 'https://Wazuh.example'\n")
+    (tmp_path / "compose.yml").write_text("services:\n  Wazuh-manager: {}\n")
     (tmp_path / "notes.bin").write_bytes(b"Wazuh")
     found = find_violations(tmp_path, ["docs/history.md", "app.py", "compose.yml", "notes.bin"])
     assert [item.split(":")[0] for item in found] == ["app.py", "compose.yml"]
