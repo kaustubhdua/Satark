@@ -36,3 +36,21 @@ The committed \`PDFMalware2022.csv\` is the feature-only table from the CIC-Evas
 - Committed CSV: 10,025 data rows, 5,557 Malicious and 4,468 Benign, with 10,025 unique filename hashes.
 - The public mirror contained one malformed row whose `Class` value was `NaN`; it was excluded because it is not a labelled sample. The resulting 10,025 labelled rows match the official record count.
 - Only extracted feature values are included. No PDF binaries or malware samples are committed.
+
+
+## UCI Phishing Websites (#327)
+
+The committed `uci_phishing_websites_327.arff` is the UCI feature table, containing 11,055 rows and 30 categorical features plus the `Result` label.
+
+- Official source: https://archive.ics.uci.edu/dataset/327/phishing+websites
+- DOI: https://doi.org/10.24432/C51W2X
+- Authors: Rami Mohammad and Lee McCluskey.
+- Licence: Creative Commons Attribution 4.0 International (CC BY 4.0).
+- Label mapping: `-1` = phishing; `1` = legitimate.
+- File format: ARFF feature table; no raw URLs, page contents, binaries or active indicators are included.
+- Source copy: the original ARFF file was retrieved from a public mirror at https://github.com/andrew-chung-au/phishing-website-detection/blob/main/data/training-dataset.arff and cross-checked against the UCI record's published schema and 11,055-row count.
+- The feature table contains 5,270 duplicate rows and 64 feature patterns with conflicting labels. The manifest groups identical feature vectors into the same deterministic split and records label conflicts; do not treat its row-level metrics as independent real-world accuracy.
+
+This is a historical page-feature benchmark, not input for SATARK's current hostname-only URL model. It is committed for reproducible research and future feature-based model evaluation, not automatic model promotion.
+
+Citation: Mohammad, R. & McCluskey, L. (2012). Phishing Websites [Dataset]. UCI Machine Learning Repository. https://doi.org/10.24432/C51W2X.
