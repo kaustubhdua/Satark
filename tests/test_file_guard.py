@@ -341,7 +341,7 @@ class FileGuardTests(unittest.TestCase):
         ]
         self.assertEqual(len(duplicate_findings), 2)
         self.assertEqual(result.archive_report["status"], "partial")
-        self.assertEqual(result.verdict, "Suspicious")
+        self.assertEqual(result.verdict, "Needs review")
 
     def test_invalid_zip_is_reported_as_incomplete_not_safe(self):
         result = scan_bytes(b"PK\x03\x04truncated", "broken.zip")
