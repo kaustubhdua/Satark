@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "generated_for": "SATARK",
-  "policy": "Metadata and preparation code only; raw datasets remain in ignored local cache. Dataset binaries are not mirrored unless redistribution rights and safe handling are verified.",
+  "policy": "Metadata, preparation code and small redistribution-cleared tabular datasets may be committed. Large raw corpora, private data, active indicators and malware binaries remain in ignored local caches or external controlled storage.",
   "sources": [
     {
       "id": "cccs-cic-andmal2020",
