@@ -9,7 +9,7 @@ This directory is the source of truth for training-data provenance, acquisition 
 | File | Records in committed file | Label distribution | Use |
 |---|---:|---|---|
 | [raw/uci_sms_spam_collection.tsv](raw/uci_sms_spam_collection.tsv) | 5,574 | 4,827 ham / 747 spam | Existing SMS/message trainer |
-| [raw/PDFMalware2022.csv](raw/PDFMalware2022.csv) | 10,025 | 5,557 malicious / 4,468 benign | Existing PDF structural trainer |
+| [raw/PDFMalware2022.csv](raw/PDFMalware2022.csv) | 10,025 | 5,557 malicious / 4,468 benign | Existing PDF structural trainer |\n| [raw/uci_phishing_websites_327.arff](raw/uci_phishing_websites_327.arff) | 11,055 | 4,898 phishing / 6,157 legitimate | Historical page-feature benchmark only |
 
 ### SMS provenance
 
