@@ -301,8 +301,8 @@
         "1": "legitimate",
         "-1": "phishing"
       },
-      "recommended": true,
-      "notes": "Feature-only benchmark; not compatible with hostname-token trainer."
+      "recommended": false,
+      "notes": "Committed at ml/datasets/raw/uci_phishing_websites_327.arff. 11,055 rows, 30 page/URL indicators, -1 = phishing and 1 = legitimate; 5,270 duplicate rows and 64 conflicting feature patterns are recorded in the manifest. Historical feature benchmark only; not compatible with SATARK's hostname-only URL model and not evidence of current threat accuracy."
     },
     {
       "id": "uci-phiusiil-967",
@@ -384,5 +384,5 @@
       "notes": "2.7M generated images from 4,803 generator models. Dataset card says research purposes only; each generator licence also applies. Do not use in commercial/distributable weights without explicit rights review."
     }
   ],
-  "last_reviewed": "2026-12-06"
+  "last_reviewed": "2026-12-12"
 }
