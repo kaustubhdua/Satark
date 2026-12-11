@@ -71,3 +71,16 @@ def test_uci_phishing_feature_benchmark_is_valid_and_provenanced():
     assert entry["positive_label"] == "-1 (phishing)"
     assert entry["negative_label"] == "1 (legitimate)"
     assert entry["licence"] == "CC BY 4.0"
+
+
+
+def test_dataset_manifest_rejects_missing_or_unknown_labels_and_empty_content():
+    spec = m.SOURCES["uci-sms-spam-collection"]
+    with pytest.raises(ValueError, match="dataset is empty"):
+        m.validate_samples("fixture", spec, [])
+    with pytest.raises(ValueError, match="missing label"):
+        m.validate_samples("fixture", spec, [("", "message")])
+    with pytest.raises(ValueError, match="unknown label"):
+        m.validate_samples("fixture", spec, [("phishing", "message")])
+    with pytest.raises(ValueError, match="empty sample content"):
+        m.validate_samples("fixture", spec, [("spam", "  ")])

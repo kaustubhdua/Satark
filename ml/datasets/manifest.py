@@ -143,9 +143,35 @@ SOURCES = {
 }
 
 
+def validate_samples(source_id: str, spec: dict, samples: list[tuple[str, str]]) -> None:
+    """Reject empty datasets, missing labels/features and labels outside the source contract."""
+    if not samples:
+        raise ValueError(f"{source_id}: dataset is empty")
+
+    allowed_labels = {
+        str(spec["positive_label"]).split(" (", 1)[0].strip(),
+        str(spec["negative_label"]).split(" (", 1)[0].strip(),
+    }
+    for row_number, sample in enumerate(samples, 1):
+        if not isinstance(sample, tuple) or len(sample) != 2:
+            raise ValueError(f"{source_id}: row {row_number} is not a (label, content) pair")
+        label, content = sample
+        normalized_label = str(label or "").strip()
+        if not normalized_label:
+            raise ValueError(f"{source_id}: row {row_number} has a missing label")
+        if normalized_label not in allowed_labels:
+            raise ValueError(
+                f"{source_id}: row {row_number} has unknown label {normalized_label!r}; "
+                f"expected one of {sorted(allowed_labels)}"
+            )
+        if content is None or not str(content).strip():
+            raise ValueError(f"{source_id}: row {row_number} has empty sample content")
+
+
 def describe(source_id: str, spec: dict) -> dict:
     path = HERE / spec["path"]
     samples = spec["reader"](path)
+    validate_samples(source_id, spec, samples)
     labels = Counter(label for label, _ in samples)
     by_content: dict[str, set[str]] = {}
     for label, content in samples:
