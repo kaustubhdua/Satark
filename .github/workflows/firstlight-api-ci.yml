@@ -36,8 +36,6 @@ on:
       - "tests/test_satark_postgres.py"
       - "tests/test_satark_backup.py"
       - "scripts/check_no_supabase_runtime.py"
-      - "scripts/check_no_wazuh_runtime.py"
-      - "tests/test_check_no_wazuh_runtime.py"
       - "scripts/satark_backup.py"
       - "scripts/harden_postgres_roles.py"
       - "scripts/start_firstlight_api.sh"
