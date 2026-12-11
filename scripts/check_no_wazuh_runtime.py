@@ -34,7 +34,7 @@ SCANNED_NAMES = {"Dockerfile", "Caddyfile"}
 
 def tracked_files(root: Path) -> list[str]:
     result = subprocess.run(["git", "-C", str(root), "ls-files", "-z"], capture_output=True, check=True)
-    return [item.decode() for item in result.stdout.split(b"\\0") if item]
+    return [item.decode() for item in result.stdout.split(b"\0") if item]
 
 
 def find_violations(root: Path = ROOT, files: list[str] | None = None) -> list[str]:
