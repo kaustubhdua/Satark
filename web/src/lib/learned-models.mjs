@@ -67,7 +67,7 @@ export function scoreHost(rawHost) {
   let host = String(rawHost || '').toLowerCase().replace(/\.$/, '');
   if (host.startsWith('www.')) host = host.slice(4);
   if (!host || host.length > 253 || !/^[a-z0-9._-]+$/.test(host)) return null;
-  return decide(MODELS.url, hostTokens(hostDoc(host)));
+  return { ...decide(MODELS.url, hostTokens(hostDoc(host))), model: 'url', version: MODELS.url.name };
 }
 
 export function scoreMessage(text) {
@@ -223,7 +223,7 @@ export function scoreImage(stats) {
   if (!stats || typeof stats !== 'object') return null;
   const tokens = imageTokens(stats);
   if (!tokens.size) return null;
-  return { ...decide(MODELS.image, tokens), model: 'image' };
+  return { ...decide(MODELS.image, tokens), model: 'image', version: MODELS.image.name };
 }
 
 export function modelSummary() {
