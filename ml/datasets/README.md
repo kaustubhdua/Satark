@@ -2,14 +2,15 @@
 
 This directory is the source of truth for training-data provenance, acquisition and reproducible preparation. The machine-readable registry is [catalog.json](catalog.json).
 
-**Important:** not every listed source is approved for training. A source marked research-only, access-by-request, mixed licence or unclear licence must not be copied into SATARK or used to produce distributable model weights until its exact terms are checked. Dataset counts below are source-reported, not counts downloaded into this repository.
+**Important:** not every listed source is approved for training. A source marked research-only, access-by-request, mixed licence or unclear licence must not be copied into SATARK or used to produce distributable model weights until its exact terms are checked. Counts are identified as committed-file counts or upstream source-reported counts.
 
 ## Data already committed
 
 | File | Records in committed file | Label distribution | Use |
 |---|---:|---|---|
 | [raw/uci_sms_spam_collection.tsv](raw/uci_sms_spam_collection.tsv) | 5,574 | 4,827 ham / 747 spam | Existing SMS/message trainer |
-| [raw/PDFMalware2022.csv](raw/PDFMalware2022.csv) | 10,025 | 5,557 malicious / 4,468 benign | Existing PDF structural trainer |\n| [raw/uci_phishing_websites_327.arff](raw/uci_phishing_websites_327.arff) | 11,055 | 4,898 phishing / 6,157 legitimate | Historical page-feature benchmark only |
+| [raw/PDFMalware2022.csv](raw/PDFMalware2022.csv) | 10,025 | 5,557 malicious / 4,468 benign | Existing PDF structural trainer |
+| [raw/uci_phishing_websites_327.arff](raw/uci_phishing_websites_327.arff) | 11,055 | 4,898 phishing / 6,157 legitimate | Historical page-feature benchmark only |
 
 ### SMS provenance
 
