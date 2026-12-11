@@ -198,6 +198,16 @@ def test_investigation_jobs_are_tenant_scoped_idempotent_and_role_checked(make_c
 
 
 
+def test_empty_and_oversized_uploads_are_rejected_with_413(make_client):
+    c = make_client("size@example.test")
+    tenant, case = new_tenant_with_case(c, "Size")
+    assert upload(c, tenant, case, b"").status_code == 413
+    assert upload(c, tenant, case, b"x" * (backend.MAX_UPLOAD + 1)).status_code == 413
+    accepted = upload(c, tenant, case, b"x" * backend.MAX_UPLOAD)
+    assert accepted.status_code == 201, accepted.text
+    rows = c.get("/api/evidence", params={"tenant_id": tenant, "case_id": case}).json()["evidence"]
+    assert len(rows) == 1 and rows[0]["size_bytes"] == backend.MAX_UPLOAD
+
 def test_uploads_between_2_and_4_mib_are_accepted(make_client):
     """Regression: a global 2 MiB request cap used to reject files the API advertises as valid (up to 4 MiB)."""
     c = make_client("mid@example.test")
