@@ -1,9 +1,11 @@
 // Inference for SATARK's trained models (see ml/; each model file carries its held-out metrics). Dependency-free and
 // bit-for-bit compatible with the Python reference (ml/train_*.py); parity is enforced by tests.
+import urlModel from './models/url-host-v3.json' with { type: 'json' };
+import messageModel from './models/message-v2.json' with { type: 'json' };
 import emailModel from './models/email-v2.json' with { type: 'json' };
 import pdfModel from './models/pdf-v2.json' with { type: 'json' };
 
-export const MODELS = { email: emailModel, pdf: pdfModel };
+export const MODELS = { url: urlModel, message: messageModel, email: emailModel, pdf: pdfModel };
 
 // Messages shorter than this are scored by the SMS model, longer ones by the email model.
 export const EMAIL_MIN_CHARS = 300;
@@ -60,17 +62,19 @@ function decide(model, tokens) {
   return { score, band };
 }
 
-export function scoreHost(_rawHost) {
-  // The previous URL weights used a composite Tranco input with mixed provider terms.
-  // Keep deterministic URL parsing available, but do not ship a learned score until
-  // the UCI-only candidate passes evaluation and rights/provenance review.
-  return null;
+export function scoreHost(rawHost) {
+  const host = String(rawHost || '').toLowerCase().replace(/^www\\./, '').replace(/\\.$/, '');
+  if (!/^[a-z0-9._-]+$/.test(host) || host.length > 253 || host.split('.').some((label) => !label || label.length > 63 || label.startsWith('-') || label.endsWith('-'))) return null;
+  return { ...decide(MODELS.url, hostTokens(hostDoc(host))), model: 'url', version: MODELS.url.name };
 }
 export function scoreMessage(text) {
-  const input = String(text || '');
-  if (codePoints(input.trim()).length < EMAIL_MIN_CHARS) return null;
-  const clipped = codePoints(input.trim()).slice(0, MODELS.email.max_chars).join('');
-  return { ...decide(MODELS.email, messageTokens(clipped)), model: 'email', version: MODELS.email.name };
+  const trimmed = String(text || '').trim();
+  const length = codePoints(trimmed).length;
+  if (!length) return null;
+  const kind = length >= EMAIL_MIN_CHARS ? 'email' : 'message';
+  const model = MODELS[kind];
+  const clipped = codePoints(trimmed).slice(0, model.max_chars ?? 3000).join('');
+  return { ...decide(model, messageTokens(clipped)), model: kind, version: model.name };
 }
 
 export function pdfTokens(stats) {
@@ -219,7 +223,7 @@ export function scoreImage(_stats) {
 }
 
 export function modelSummary() {
-  return ['email', 'pdf'].map((k) => ({
+  return ['url', 'message', 'email', 'pdf'].map((k) => ({
     name: MODELS[k].name, trained_on: MODELS[k].training.phishing_source || MODELS[k].training.source,
     test_roc_auc: Number(MODELS[k].metrics.test_roc_auc.toFixed(3)),
     recall_at_high: Number(MODELS[k].metrics.at_high_threshold.recall.toFixed(3)),
