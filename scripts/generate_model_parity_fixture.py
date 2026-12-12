@@ -39,6 +39,9 @@ def build():
     msgs = []
     for m in MESSAGES + LONG:
         t = m.strip()
+        if not t:
+            msgs.append({"text": m})
+            continue
         model, model_name = (em, "email") if len(t) >= 300 else (mm, "message")
         if model is None:
             msgs.append({"text": m})
