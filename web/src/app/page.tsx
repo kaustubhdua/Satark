@@ -19,7 +19,7 @@ const stages = [
 
 const bento = [
   { icon: ScanSearch, title: 'Investigate a message or link', text: 'Paste a suspicious message or URL. See the signals behind the score, without SATARK opening the link.', href: '/investigate', cta: 'Start investigating', cls: 'span-3 wide-m', dots: true },
-  { icon: ShieldCheck, title: 'FIRSTLIGHT incident command', text: 'Investigate real Wazuh alerts or imported source evidence, verify findings, and access guarded response controls only when a private allowlisted lab is configured.', href: '/firstlight', cta: 'Open FIRSTLIGHT', cls: 'span-3 wide-m', dots: true },
+  { icon: ShieldCheck, title: 'FIRSTLIGHT incident command', text: 'Investigate first-party Linux sensor telemetry or permitted source evidence, verify findings, and access guarded response controls only after endpoint acceptance.', href: '/firstlight', cta: 'Open FIRSTLIGHT', cls: 'span-3 wide-m', dots: true },
   { icon: ScanLine, title: 'Decode a QR code', text: 'Read the destination as text before your phone opens it.', href: '/qr', cta: 'Decode a QR code', cls: 'span-2' },
   { icon: FileText, title: 'Review a document', text: 'Extract PDF or text locally and flag pressure and payment cues.', href: '/pdf-review', cta: 'Review a document', cls: 'span-2' },
   { icon: ImageIcon, title: 'Inspect an image', text: 'Read metadata markers and fingerprint the file in your browser.', href: '/image-review', cta: 'Inspect an image', cls: 'span-2' },
@@ -67,7 +67,7 @@ export default function Home() {
               <span><LockKeyhole size={14} aria-hidden="true" /> Links are never opened for you</span>
               <span><UserCheck size={14} aria-hidden="true" /> Human control over response decisions</span>
             </div>
-            <p className="field-note sentinel-privacy-note">Local deterministic checks by default. No third-party AI key is required and nothing leaves your browser. Connect your own server and Wazuh later for shared cases and live alerts.</p>
+            <p className="field-note sentinel-privacy-note">Local deterministic checks by default. No third-party AI key is required and nothing leaves your browser. Connect your own server for shared cases and first-party Linux telemetry.</p>
           </div>
           <IntegrityLedger />
         </section>
@@ -107,7 +107,7 @@ export default function Home() {
                 <strong>You approve</strong><small>Nothing runs on its own</small>
               </li>
             </ol>
-            <p className="pipeline-caption">Records that fail integrity checks are quarantined before findings are drawn. Live response is a separate saved-case Wazuh workflow, disabled until an authorized allowlisted lab is configured.</p>
+            <p className="pipeline-caption">Records that fail integrity checks are quarantined before findings are drawn. Native response is a separate saved-case workflow, disabled until endpoint acceptance and local policy configuration.</p>
           </div>
         </section>
 

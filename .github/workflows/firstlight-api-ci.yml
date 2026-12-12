@@ -9,6 +9,9 @@ on:
       - "scripts/android_emulator_smoke.py"
       - "tests/test_android*.py"
       - "firstlight_api.py"
+      - "firstlight_native_api.py"
+      - "firstlight_native_protocol.py"
+      - "firstlight_native_agent.py"
       - "firstlight_response_api.py"
       - "firstlight_response_executor.py"
       - "firstlight_engine.py"
@@ -16,8 +19,6 @@ on:
       - "firstlight_agents.py"
       - "ai_provider.py"
       - "firstlight_ingest.py"
-      - "firstlight_wazuh.py"
-      - "firstlight_wazuh_worker.py"
       - "firstlight_investigation_worker.py"
       - "firstlight_response_executor.py"
       - "integrations/**"
@@ -25,21 +26,29 @@ on:
       - "evidence_store.py"
       - "migrations/**"
       - "tests/test_firstlight*.py"
-      - "tests/test_wazuh_agent_response.py"
       - "scripts/postgres_backup_restore_drill.py"
-      - "scripts/bootstrap_wazuh_lab.sh"
       - "tests/test_satark_backend.py"
       - "tests/test_satark_migrations.py"
       - "tests/test_satark_postgres.py"
       - "tests/test_satark_backup.py"
       - "scripts/check_no_supabase_runtime.py"
       - "scripts/satark_backup.py"
+      - "scripts/harden_postgres_roles.py"
+      - "scripts/start_firstlight_api.sh"
+      - "Dockerfile.firstlight-backup"
+      - "requirements-s3.txt"
+      - "docker-compose.production.yml"
+      - "deploy/production.env.example"
+      - "docs/SELF_HOSTED_BACKEND.md"
+      - "docs/PRODUCTION_DEPLOYMENT.md"
+      - "docs/PRODUCTION_BACKUPS.md"
+      - "deploy/postgres-init/**"
       - "scripts/run_satark_backup.sh"
       - "Dockerfile.firstlight-backup"
+      - "docs/PRODUCTION_BACKUPS.md"
       - "scripts/check_no_microsoft_runtime.py"
       - "firstlight-api-requirements.txt"
       - "Dockerfile.firstlight-api"
-      - "Dockerfile.firstlight-worker"
       - "Dockerfile.firstlight-investigation-worker"
       - "docker-compose.local.yml"
       - "docker-compose.production.yml"
@@ -47,7 +56,11 @@ on:
       - "deploy/production.env.example"
       - "deploy/postgres-init/**"
       - ".github/workflows/firstlight-api-ci.yml"
+      - "release-gate/EXACT_SHA.md"
       - ".github/workflows/ci.yml"
+      - ".github/workflows/release-gate.yml"
+      - "docs/RELEASE_READINESS.md"
+      - "docs/FIRSTLIGHT_IMPLEMENTATION_STATUS.md"
   pull_request:
     paths:
       - "web/**"
@@ -56,21 +69,21 @@ on:
       - "scripts/android_emulator_smoke.py"
       - "tests/test_android*.py"
       - "firstlight_api.py"
+      - "firstlight_native_api.py"
+      - "firstlight_native_protocol.py"
+      - "firstlight_native_agent.py"
       - "firstlight_response_api.py"
       - "firstlight_response_executor.py"
       - "firstlight_engine.py"
       - "firstlight_rules.py"
       - "firstlight_agents.py"
       - "firstlight_ingest.py"
-      - "firstlight_wazuh.py"
-      - "firstlight_wazuh_worker.py"
       - "firstlight_investigation_worker.py"
       - "integrations/**"
       - "evidence_store.py"
       - "satark_backend.py"
       - "migrations/**"
       - "tests/test_firstlight*.py"
-      - "tests/test_wazuh_agent_response.py"
       - "tests/test_satark_backend.py"
       - "tests/test_satark_migrations.py"
       - "tests/test_satark_postgres.py"
@@ -79,11 +92,14 @@ on:
       - "scripts/satark_backup.py"
       - "firstlight-api-requirements.txt"
       - "Dockerfile.firstlight-api"
-      - "Dockerfile.firstlight-worker"
       - "Dockerfile.firstlight-investigation-worker"
       - "docker-compose.local.yml"
       - ".github/workflows/firstlight-api-ci.yml"
+      - "release-gate/EXACT_SHA.md"
       - ".github/workflows/ci.yml"
+      - ".github/workflows/release-gate.yml"
+      - "docs/RELEASE_READINESS.md"
+      - "docs/FIRSTLIGHT_IMPLEMENTATION_STATUS.md"
   workflow_dispatch:
 
 permissions:
@@ -135,7 +151,7 @@ jobs:
 
       - name: Compile FIRSTLIGHT and SATARK backend modules
         run: |
-          python -m compileall -q firstlight_api.py firstlight_response_api.py firstlight_response_executor.py firstlight_engine.py firstlight_rules.py firstlight_agents.py firstlight_ingest.py firstlight_wazuh.py firstlight_wazuh_worker.py firstlight_investigation_worker.py satark_backend.py evidence_store.py integrations scripts
+          python -m compileall -q firstlight_api.py firstlight_native_api.py firstlight_native_protocol.py firstlight_native_agent.py firstlight_response_api.py firstlight_response_executor.py firstlight_engine.py firstlight_rules.py firstlight_agents.py firstlight_investigation_worker.py satark_backend.py evidence_store.py integrations scripts
 
       - name: Run FIRSTLIGHT engine, API, response and worker tests
         env:
@@ -144,30 +160,105 @@ jobs:
         run: |
           python -m pytest -q \
             tests/test_firstlight_api.py \
+            tests/test_firstlight_native_protocol.py \
+            tests/test_firstlight_native_agent.py \
+            tests/test_firstlight_native_api.py \
+            tests/test_firstlight_sensor_key_rotation.py \
+            tests/test_firstlight_native_idempotency.py \
+            tests/test_native_journal_spool.py \
+            tests/test_firstlight_native_response.py \
+            tests/test_satark_native_sensor.py \
             tests/test_firstlight_api_details.py \
             tests/test_firstlight_engine.py \
             tests/test_firstlight_agents.py \
             tests/test_firstlight_rules.py \
-            tests/test_firstlight_wazuh.py \
-            tests/test_firstlight_wazuh_worker.py \
-            tests/test_firstlight_wazuh_investigation_api.py \
             tests/test_firstlight_investigation_worker.py \
             tests/test_firstlight_response_executor.py \
             tests/test_firstlight_response_api.py \
-            tests/test_firstlight_wazuh_response_actions.py \
-            tests/test_firstlight_live_response_cli.py \
-            tests/test_firstlight_live_wazuh_investigation.py \
-            tests/test_firstlight_wazuh_live_acceptance.py \
-            tests/test_firstlight_worker_live_acceptance.py \
-            tests/test_wazuh_agent_response.py \
             tests/test_satark_backend.py \
             tests/test_satark_migrations.py \
             tests/test_satark_backup.py \
             tests/test_satark_postgres.py
 
+      - name: Verify PostgreSQL runtime role is DML-only
+        env:
+          SATARK_DATABASE_URL: postgresql+psycopg://satark:satark@localhost:5432/satark_test
+          SATARK_WORKER_DB_PASSWORD: satark-worker-test-password-long-enough
+          PGHOST: localhost
+          PGUSER: satark
+          PGPASSWORD: satark
+          PGDATABASE: satark_test
+        run: |
+          psql -v ON_ERROR_STOP=1 <<'SQL'
+          ALTER ROLE satark_runtime LOGIN NOSUPERUSER NOBYPASSRLS PASSWORD 'runtime-test';
+          ALTER ROLE satark_backup LOGIN NOINHERIT NOSUPERUSER BYPASSRLS PASSWORD 'backup-test';
+          ALTER ROLE satark_rls_definer NOLOGIN NOSUPERUSER NOBYPASSRLS;
+          GRANT CREATE ON SCHEMA public TO satark_runtime;
+          CREATE TABLE IF NOT EXISTS public.satark_memberships (tenant_id varchar NOT NULL, user_id varchar NOT NULL);
+          CREATE TABLE IF NOT EXISTS public.satark_users (id varchar PRIMARY KEY);
+          CREATE TABLE IF NOT EXISTS public.satark_cases (id varchar PRIMARY KEY, tenant_id varchar NOT NULL);
+          CREATE TABLE IF NOT EXISTS public.satark_evidence (id varchar PRIMARY KEY, tenant_id varchar NOT NULL);
+          CREATE TABLE IF NOT EXISTS public.satark_findings (id varchar PRIMARY KEY, tenant_id varchar NOT NULL);
+          CREATE TABLE IF NOT EXISTS public.satark_reports (id varchar PRIMARY KEY, tenant_id varchar NOT NULL);
+          CREATE TABLE IF NOT EXISTS public.satark_audit_events (id varchar PRIMARY KEY, tenant_id varchar NOT NULL);
+          CREATE TABLE IF NOT EXISTS public.satark_investigation_jobs (id varchar PRIMARY KEY, tenant_id varchar NOT NULL);
+          CREATE OR REPLACE FUNCTION public.satark_has_tenant_access(target_tenant_id varchar)
+          RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public
+          AS $func$
+          SELECT EXISTS (SELECT 1 FROM public.satark_memberships WHERE tenant_id = target_tenant_id
+                         AND user_id = NULLIF(current_setting('satark.user_id', true), ''))
+          $func$;
+          CREATE TABLE public.role_hardening_existing (id integer PRIMARY KEY, value text NOT NULL);
+          INSERT INTO public.role_hardening_existing VALUES (1, 'before-hardening');
+          SQL
+          RUNTIME_URL="postgresql://satark_runtime:runtime-test@localhost:5432/satark_test"
+          psql "$RUNTIME_URL" -v ON_ERROR_STOP=1 -c "CREATE TABLE public.role_hardening_legacy_owned (id integer PRIMARY KEY, value text NOT NULL)"
+          python scripts/harden_postgres_roles.py
+          psql -v ON_ERROR_STOP=1 -c "CREATE TABLE public.role_hardening_future (id integer PRIMARY KEY, value text NOT NULL)"
+          psql "$RUNTIME_URL" -v ON_ERROR_STOP=1 -c "SELECT value FROM public.role_hardening_existing WHERE id = 1"
+          psql "$RUNTIME_URL" -v ON_ERROR_STOP=1 -c "INSERT INTO public.role_hardening_existing VALUES (2, 'runtime-write')"
+          psql "$RUNTIME_URL" -v ON_ERROR_STOP=1 -c "INSERT INTO public.role_hardening_future VALUES (1, 'future-default-privilege')"
+          python - "$RUNTIME_URL" <<'PY'
+          import subprocess
+          import sys
+          result = subprocess.run(
+              ["psql", sys.argv[1], "-v", "ON_ERROR_STOP=1", "-c",
+               "CREATE TABLE public.role_hardening_denied (id integer)"],
+              capture_output=True, text=True,
+          )
+          if result.returncode == 0:
+              raise SystemExit("Runtime role unexpectedly created a table.")
+          if "permission denied" not in result.stderr.lower():
+              raise SystemExit("Runtime DDL failed for an unexpected reason: " + result.stderr)
+          print("Runtime DDL correctly denied by PostgreSQL.")
+          PY
+          echo "Post-hardening privilege diagnostics:"
+          psql -x -c "SELECT proconfig[1] AS tenant_function_search_path, pg_get_userbyid(proowner) AS tenant_function_owner FROM pg_proc WHERE oid=to_regprocedure('public.satark_has_tenant_access(character varying)')"
+          psql -x -c "SELECT relname, pg_get_userbyid(relowner) AS owner FROM pg_class WHERE relname='role_hardening_legacy_owned'"
+          psql -x -c "SELECT rolname, rolcanlogin, rolsuper, rolbypassrls, rolinherit, rolcreatedb, rolcreaterole, rolreplication FROM pg_roles WHERE rolname IN ('satark_runtime','satark_backup','satark_worker','satark_rls_definer') ORDER BY rolname"
+          psql -x -c "SELECT has_schema_privilege('satark_runtime','public','CREATE') AS runtime_schema_create, has_database_privilege('satark_runtime',current_database(),'CREATE') AS runtime_db_create, has_database_privilege('satark_runtime',current_database(),'TEMP') AS runtime_temp, has_schema_privilege('satark_worker','public','CREATE') AS worker_schema_create, has_database_privilege('satark_worker',current_database(),'CREATE') AS worker_db_create, has_database_privilege('satark_worker',current_database(),'TEMP') AS worker_temp, has_database_privilege('satark_backup',current_database(),'TEMP') AS backup_temp"
+          psql -x -c "SELECT table_name, has_table_privilege('satark_worker', 'public.' || table_name, 'SELECT') AS can_select, has_table_privilege('satark_worker', 'public.' || table_name, 'INSERT') AS can_insert, has_table_privilege('satark_worker', 'public.' || table_name, 'UPDATE') AS can_update FROM (VALUES ('satark_users'),('satark_sessions'),('satark_mfa_factors'),('satark_password_reset_tokens'),('satark_email_verification_tokens'),('satark_workspace_invitations'),('satark_auth_throttles'),('satark_ingestion_checkpoints'),('satark_memberships'),('satark_investigation_jobs'),('satark_cases'),('satark_evidence'),('satark_findings'),('satark_reports'),('satark_audit_events')) AS t(table_name) WHERE to_regclass('public.' || table_name) IS NOT NULL ORDER BY table_name"
+          psql -x -c "SELECT granted.rolname AS granted_role, member.rolname AS member_role FROM pg_auth_members m JOIN pg_roles granted ON granted.oid=m.roleid JOIN pg_roles member ON member.oid=m.member WHERE member.rolname IN ('satark_runtime','satark_backup','satark_worker','satark_rls_definer') OR granted.rolname IN ('satark_runtime','satark_backup','satark_worker','satark_rls_definer')"
+          test "$(psql -Atc "SELECT rolsuper::text || ':' || rolbypassrls::text FROM pg_roles WHERE rolname='satark_runtime'")" = "false:false"
+          test "$(psql -Atc "SELECT rolsuper || ':' || rolbypassrls FROM pg_roles WHERE rolname='satark_backup'")" = "false:true"
+          test "$(psql -Atc "SELECT rolcanlogin::text || ':' || rolsuper::text || ':' || rolbypassrls::text || ':' || rolinherit::text || ':' || rolcreatedb::text || ':' || rolcreaterole::text || ':' || rolreplication::text FROM pg_roles WHERE rolname='satark_worker'")" = "true:false:false:false:false:false:false"
+          test "$(psql -Atc "SELECT pg_has_role('satark_backup','satark_runtime','MEMBER')")" = "f"
+          test "$(psql -Atc "SELECT pg_has_role('satark_worker','satark_runtime','MEMBER') OR pg_has_role('satark_worker','satark_backup','MEMBER') OR pg_has_role('satark_worker','satark_rls_definer','MEMBER')")" = "f"
+          test "$(psql -Atc "SELECT count(*) FROM pg_auth_members WHERE member=(SELECT oid FROM pg_roles WHERE rolname='satark_worker') OR roleid=(SELECT oid FROM pg_roles WHERE rolname='satark_worker')")" = "0"
+          test "$(psql -Atc "SELECT has_table_privilege('satark_worker','public.satark_users','SELECT')")" = "f"
+          test "$(psql -Atc "SELECT has_table_privilege('satark_worker','public.satark_investigation_jobs','SELECT') AND has_table_privilege('satark_worker','public.satark_investigation_jobs','UPDATE')")" = "t"
+          test "$(psql -Atc "SELECT has_database_privilege('satark_backup','satark_test','TEMP')")" = "t"
+          test "$(psql -Atc "SELECT proconfig[1] FROM pg_proc WHERE oid=to_regprocedure('public.satark_has_tenant_access(character varying)')")" = "search_path=pg_catalog, public, pg_temp"
+          test "$(psql -Atc "SELECT rolcanlogin::text || ':' || rolsuper::text || ':' || rolbypassrls::text FROM pg_roles WHERE rolname='satark_rls_definer'")" = "false:false:false"
+          test "$(psql -Atc "SELECT pg_get_userbyid(proowner) FROM pg_proc WHERE oid=to_regprocedure('public.satark_has_tenant_access(character varying)')")" = "satark_rls_definer"
+          test "$(psql -Atc "SELECT pg_get_userbyid(relowner) FROM pg_class WHERE relname='role_hardening_legacy_owned'")" = "satark"
+          BACKUP_URL="postgresql://satark_backup:backup-test@localhost:5432/satark_test"
+          psql "$BACKUP_URL" -v ON_ERROR_STOP=1 -c "CREATE TEMP TABLE role_hardening_backup_probe (id integer); DROP TABLE role_hardening_backup_probe"
+
       - name: Perform isolated PostgreSQL backup and restore drill
         env:
           SATARK_TEST_POSTGRES_URL: postgresql+psycopg://satark:satark@localhost:5432/satark_test
+          SATARK_WORKER_DB_PASSWORD: satark-worker-test-password-long-enough
           RUNNER_TEMP: ${{ runner.temp }}
         run: python scripts/postgres_backup_restore_drill.py
 
@@ -176,14 +267,24 @@ jobs:
 
       - name: Enforce Microsoft-free runtime provider boundary
         run: python scripts/check_no_microsoft_runtime.py
+      - name: Enforce first-party provider boundary
+        run: python scripts/check_first_party_runtime.py
 
-      - name: Validate Wazuh and backup shell scripts
-        run: |
-          bash -n scripts/bootstrap_wazuh_lab.sh
-          sh -n scripts/run_satark_backup.sh
+      - name: Validate backup scheduler shell
+        run: sh -n scripts/run_satark_backup.sh
 
       - name: Validate PostgreSQL role bootstrap shell
         run: sh -n deploy/postgres-init/01-create-roles.sh
+      - name: Validate native response scripts and systemd units
+        run: |
+          set -euo pipefail
+          bash -n scripts/accept_native_response_host.sh scripts/verify_native_response_host.sh scripts/install_firstlight_native_sensor.sh
+          # systemd-analyze checks ExecStart paths; stage the same interpreter/script
+          # locations the endpoint installer creates, without executing the helper.
+          sudo install -d -m 0755 /opt/satark-firstlight/venv/bin /opt/satark-firstlight/scripts
+          sudo ln -sfn "$(command -v python3)" /opt/satark-firstlight/venv/bin/python
+          sudo install -m 0644 scripts/satark_firstlight_response.py /opt/satark-firstlight/scripts/satark_firstlight_response.py
+          systemd-analyze verify deploy/firstlight/satark-firstlight-response.service deploy/firstlight/satark-firstlight-firewall.service deploy/firstlight/satark-firstlight-response.timer
 
       - name: Validate local self-hosted Compose configuration
         run: docker compose -f docker-compose.local.yml config --quiet
@@ -193,7 +294,10 @@ jobs:
           POSTGRES_PASSWORD: test-only-admin-password
           SATARK_RUNTIME_DB_PASSWORD: test-only-runtime-password
           SATARK_BACKUP_DB_PASSWORD: test-only-backup-password
+          SATARK_WORKER_DB_PASSWORD: test-only-worker-password-long-enough
           SATARK_DATABASE_URL: postgresql+psycopg://satark_runtime:test-only-runtime-password@db:5432/satark
+          SATARK_MIGRATION_DATABASE_URL: postgresql+psycopg://satark_admin:test-only-admin-password@db:5432/satark
+          SATARK_WORKER_DATABASE_URL: postgresql+psycopg://satark_worker:test-only-worker-password-long-enough@db:5432/satark
           SATARK_BACKUP_DATABASE_URL: postgresql+psycopg://satark_backup:test-only-backup-password@db:5432/satark
           SATARK_DOMAIN: satark.example.test
           ACME_EMAIL: ci@example.test
@@ -208,30 +312,22 @@ jobs:
           AWS_SECRET_ACCESS_KEY: test-only
           AWS_DEFAULT_REGION: us-east-1
           FIRSTLIGHT_API_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          FIRSTLIGHT_WAZUH_SYNC_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          FIRSTLIGHT_SENSOR_ENCRYPTION_KEY: MDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDA=
+          FIRSTLIGHT_NATIVE_PROTECTED_NETWORKS: 10.0.0.0/8,172.16.0.0/12,192.168.0.0/16
           REDIS_REST_TOKEN: ci-only-redis-rest-token-0000000000000000
-          FIRSTLIGHT_WAZUH_INDEXER_URL: https://wazuh-indexer.example.test:9200
-          FIRSTLIGHT_WAZUH_INDEXER_USERNAME: ci
-          FIRSTLIGHT_WAZUH_INDEXER_PASSWORD: test-only
-          FIRSTLIGHT_WAZUH_ALLOWED_AGENT_IDS: "001"
-          FIRSTLIGHT_WAZUH_TENANT_ID: 00000000-0000-4000-8000-000000000001
-          FIRSTLIGHT_WAZUH_CASE_ID: 00000000-0000-4000-8000-000000000002
-          FIRSTLIGHT_WAZUH_ACTOR_ID: 00000000-0000-4000-8000-000000000003
         run: |
           sh -n deploy/postgres-init/01-create-roles.sh
+          sh -n scripts/start_firstlight_api.sh
           docker compose -f docker-compose.production.yml config --quiet
 
-      - name: Build API and worker images
+      - name: Build API, investigation worker and backup images
         run: |
           docker build -f Dockerfile.firstlight-api -t satark-firstlight-api:ci .
-          docker build -f Dockerfile.firstlight-worker -t satark-firstlight-worker:ci .
           docker build -f Dockerfile.firstlight-investigation-worker -t satark-firstlight-investigation-worker:ci .
           docker build -f Dockerfile.firstlight-backup -t satark-firstlight-backup:ci .
 
       - name: Smoke-test API and worker imports
         run: |
-          docker run --rm --entrypoint python satark-firstlight-api:ci -c "import firstlight_api, firstlight_response_api, firstlight_response_executor, firstlight_engine, firstlight_rules, firstlight_agents, firstlight_wazuh, satark_backend, integrations.response_actions"
-          docker run --rm --entrypoint python satark-firstlight-worker:ci -c "import firstlight_wazuh_worker, firstlight_engine, firstlight_rules"
           docker run --rm --entrypoint python satark-firstlight-investigation-worker:ci -c "import firstlight_investigation_worker, firstlight_engine, firstlight_rules, firstlight_agents, ai_provider, satark_backend"
           docker run --rm --entrypoint restic satark-firstlight-backup:ci version
           docker run --rm --entrypoint pg_dump satark-firstlight-backup:ci --version | grep -E "pg_dump \(PostgreSQL\) 16\."

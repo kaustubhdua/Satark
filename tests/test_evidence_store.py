@@ -155,7 +155,7 @@ def test_duplicate_upload_discards_orphan_object(client, fake_s3):
 def test_imported_record_and_investigation_use_s3(client, fake_s3):
     tenant, case = setup_case(client)
     r = client.post("/api/evidence/records", json={
-        "tenant_id": tenant, "case_id": case, "source_label": "wazuh", "event_kind": "authentication",
+        "tenant_id": tenant, "case_id": case, "source_label": "native sensor", "event_kind": "authentication",
         "summary": "Successful login after repeated failures", "observed_at": "2026-11-09T00:00:00Z",
         "metadata": {"agent": "001"}}, headers=origin())
     assert r.status_code == 201, r.text

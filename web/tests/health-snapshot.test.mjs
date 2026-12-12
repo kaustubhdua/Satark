@@ -38,17 +38,17 @@ test('optional local model requires both URL and model', () => {
 
 test('FIRSTLIGHT integrations require safe URLs and strong server-side tokens', () => {
   const missing = buildHealthSnapshot({});
-  assert.deepEqual(missing.checks.firstlight, { investigationProxyConfigured: false, wazuhProxyConfigured: false });
+  assert.deepEqual(missing.checks.firstlight, { investigationProxyConfigured: false, nativeSensorProxyConfigured: false });
   const configured = buildHealthSnapshot({
     FIRSTLIGHT_API_URL: 'https://firstlight.internal.example',
     FIRSTLIGHT_API_TOKEN: 'a'.repeat(32),
-    FIRSTLIGHT_WAZUH_SYNC_TOKEN: 'b'.repeat(32),
+    FIRSTLIGHT_SENSOR_ENCRYPTION_KEY: 'b'.repeat(32),
   });
-  assert.deepEqual(configured.checks.firstlight, { investigationProxyConfigured: true, wazuhProxyConfigured: true });
+  assert.deepEqual(configured.checks.firstlight, { investigationProxyConfigured: true, nativeSensorProxyConfigured: true });
   for (const url of ['http://firstlight.example.com', 'https://user:pass@firstlight.example.com', 'https://firstlight.example.com?token=leak']) {
-    const unsafe = buildHealthSnapshot({ FIRSTLIGHT_API_URL: url, FIRSTLIGHT_API_TOKEN: 'a'.repeat(32), FIRSTLIGHT_WAZUH_SYNC_TOKEN: 'b'.repeat(32) });
+    const unsafe = buildHealthSnapshot({ FIRSTLIGHT_API_URL: url, FIRSTLIGHT_API_TOKEN: 'a'.repeat(32), FIRSTLIGHT_SENSOR_ENCRYPTION_KEY: 'b'.repeat(32) });
     assert.equal(unsafe.checks.firstlight.investigationProxyConfigured, false);
-    assert.equal(unsafe.checks.firstlight.wazuhProxyConfigured, false);
+    assert.equal(unsafe.checks.firstlight.nativeSensorProxyConfigured, false);
   }
 });
 

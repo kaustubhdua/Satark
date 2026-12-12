@@ -26,10 +26,10 @@ test('JS message scores match the Python reference, including unicode and empty 
   }
 });
 
-test('email model metadata discloses the modern source split limitation', () => {
+test('email model metadata records disjoint sender-domain/source split', () => {
   assert.equal(
     MODELS.email.training.split,
-    '80/10/10 by adjacent five-row blocks after prefix deduplication; not source/campaign isolated',
+    'StratifiedGroupKFold 5-fold; disjoint sender-domain/source groups',
   );
 });
 
@@ -55,6 +55,12 @@ test('JS PDF and image scores match the Python reference', () => {
     assert.ok(Math.abs(got.score - item.score) < 1e-9, `image: ${got.score} vs ${item.score}`);
     assert.equal(got.band, item.band);
   }
+});
+
+test('PDF v2 GBDT abstains on incomplete or non-finite structural features', () => {
+  assert.equal(scorePdf({}), null);
+  assert.equal(scorePdf({ pdfsizeKb: Number.NaN }), null);
+  assert.equal(scorePdf({ pdfsizeKb: 12, pages: 1 }), null);
 });
 
 test('image model abstains on missing, non-finite, or out-of-range measurements', () => {

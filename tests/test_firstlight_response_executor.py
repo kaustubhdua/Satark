@@ -1,6 +1,10 @@
 from datetime import datetime, timedelta, timezone
+import os
 import sqlite3
+import stat
+import tempfile
 import unittest
+from pathlib import Path
 
 from firstlight_response_executor import ResponseExecutionError, ResponseLedger
 
@@ -14,14 +18,16 @@ class Clock:
 
 
 class ResponseLedgerTests(unittest.TestCase):
+    SENSOR_ID = "44444444-4444-4444-8444-444444444444"
+
     def setUp(self):
         self.clock = Clock()
         self.ledger = ResponseLedger(":memory:", clock=self.clock)
         self.approval = self.ledger.create_approval(
             tenant_id="tenant-a", case_id="case-a", requested_by="analyst-a",
-            action="wazuh.block_ip", target="001",
-            reason="Case case-a: verified suspicious activity", payload={"ip_address": "203.0.113.42"},
-            idempotency_key="idem-0000000000000001", expires_in_seconds=600,
+            action="native.block_ip", target=self.SENSOR_ID,
+            reason="Case case-a: verified suspicious activity", payload={"sensor_id": self.SENSOR_ID, "ip_address": "8.8.8.8"},
+            idempotency_key="test-idempotency-key-001", expires_in_seconds=600,
         )
 
     def tearDown(self):
@@ -30,6 +36,71 @@ class ResponseLedgerTests(unittest.TestCase):
     def approve(self):
         return self.ledger.decide(self.approval.approval_id, tenant_id="tenant-a", case_id="case-a",
                                   decided_by="approver-b", approve=True, decision_reason="Reviewed evidence")
+
+    def test_native_response_command_is_bound_delivered_once_and_result_is_idempotent(self):
+        sensor_id = "44444444-4444-4444-8444-444444444444"
+        approval = self.ledger.create_approval(
+            tenant_id="tenant-a", case_id="case-a", requested_by="requester",
+            action="native.block_ip", target=sensor_id,
+            reason="Block confirmed malicious external source",
+            payload={"sensor_id": sensor_id, "ip_address": "8.8.8.8"},
+            idempotency_key="test-idempotency-key-002", expires_in_seconds=600,
+        )
+        self.ledger.decide(
+            approval.approval_id, tenant_id="tenant-a", case_id="case-a",
+            decided_by="approver", approve=True, decision_reason="Approved",
+        )
+
+        def enqueue(item):
+            command_id = self.ledger.enqueue_native_command(
+                item, sensor_id=sensor_id, executor_id="executor",
+            )
+            return {"status": "submitted", "provider_reference": command_id, "detail": "queued"}
+
+        outcome = self.ledger.execute_approved(
+            approval.approval_id, tenant_id="tenant-a", case_id="case-a",
+            executor_id="executor", handler=enqueue,
+        )
+        self.assertEqual(outcome.status, "submitted")
+        command = self.ledger.claim_next_native_command(sensor_id)
+        self.assertIsNotNone(command)
+        self.assertEqual(command["action"], "native.block_ip")
+        self.assertEqual(command["payload"]["ip_address"], "8.8.8.8")
+        self.assertIsNone(self.ledger.claim_next_native_command(sensor_id))
+
+        result = self.ledger.complete_native_command(
+            command["command_id"], sensor_id=sensor_id,
+            status="applied", detail="temporary firewall block installed",
+        )
+        self.assertEqual(result["status"], "applied")
+        retry = self.ledger.complete_native_command(
+            command["command_id"], sensor_id=sensor_id,
+            status="applied", detail="temporary firewall block installed",
+        )
+        self.assertTrue(retry["idempotent"])
+
+    def test_persistent_response_ledger_uses_private_file_and_directory_permissions(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            directory = Path(temporary) / "private-ledger"
+            database = directory / "response.sqlite3"
+            ledger = ResponseLedger(database)
+            try:
+                ledger.create_approval(
+                    tenant_id="tenant-a", case_id="case-a", requested_by="analyst-a",
+                    action="native.block_ip", target=self.SENSOR_ID, reason="test",
+                    payload={"sensor_id": self.SENSOR_ID, "ip_address": "8.8.8.8"},
+                    idempotency_key="test-idempotency-key-003",
+                )
+                if os.name != "nt":
+                    self.assertEqual(stat.S_IMODE(directory.stat().st_mode), 0o700)
+                    self.assertEqual(stat.S_IMODE(database.stat().st_mode), 0o600)
+                    for suffix in ("-wal", "-shm"):
+                        sidecar = Path(str(database) + suffix)
+                        if sidecar.exists():
+                            self.assertEqual(stat.S_IMODE(sidecar.stat().st_mode), 0o600)
+            finally:
+                ledger.close()
+
 
     def test_four_eyes_prevents_self_approval(self):
         with self.assertRaisesRegex(ResponseExecutionError, "requester cannot"):
@@ -45,14 +116,19 @@ class ResponseLedgerTests(unittest.TestCase):
                                decided_by="approver-b", approve=True, decision_reason="wrong case")
 
     def test_payload_allowlist_and_idempotency(self):
+        with self.assertRaisesRegex(ResponseExecutionError, "not allowlisted"):
+            self.ledger.create_approval(tenant_id="tenant-a", case_id="case-a", requested_by="analyst-a",
+                action="shell.execute", target=self.SENSOR_ID, reason="reason", payload={"shell": "bad"},
+                idempotency_key="test-idempotency-key-004")
         with self.assertRaisesRegex(ResponseExecutionError, "payload"):
             self.ledger.create_approval(tenant_id="tenant-a", case_id="case-a", requested_by="analyst-a",
-                action="wazuh.block_ip", target="001", reason="reason", payload={"shell": "bad"},
-                idempotency_key="idem-0000000000000002")
+                action="native.block_ip", target=self.SENSOR_ID, reason="reason",
+                payload={"sensor_id": self.SENSOR_ID, "ip_address": "8.8.8.8", "shell": "bad"},
+                idempotency_key="test-idempotency-key-005")
         with self.assertRaisesRegex(ResponseExecutionError, "idempotency"):
             self.ledger.create_approval(tenant_id="tenant-a", case_id="case-a", requested_by="analyst-a",
-                action="wazuh.disable_account", target="001", reason="reason", payload={"username": "lab-user"},
-                idempotency_key="idem-0000000000000001")
+                action="native.block_ip", target=self.SENSOR_ID, reason="reason", payload={"sensor_id": self.SENSOR_ID, "ip_address": "8.8.8.8"},
+                idempotency_key="test-idempotency-key-001")
 
     def test_expired_approval_cannot_execute(self):
         self.approve()
@@ -77,7 +153,7 @@ class ResponseLedgerTests(unittest.TestCase):
             verifier_id="verifier-d", status="verified", provider_reference="action-123", detail="Provider state independently checked")
         self.assertEqual(verified.status, "verified")
 
-    def test_legacy_action_without_executor_identity_fails_closed(self):
+    def test_preexisting_approval_without_executor_identity_fails_closed(self):
         self.approve()
         self.ledger.execute_approved(
             self.approval.approval_id, tenant_id="tenant-a", case_id="case-a",
@@ -163,7 +239,7 @@ class ResponseLedgerTests(unittest.TestCase):
                 "UPDATE response_approvals SET payload_json='{}' WHERE approval_id=?",
                 (self.approval.approval_id,),
             )
-        self.assertEqual(self.ledger.get_approval(self.approval.approval_id, tenant_id="tenant-a", case_id="case-a").target, "001")
+        self.assertEqual(self.ledger.get_approval(self.approval.approval_id, tenant_id="tenant-a", case_id="case-a").target, self.SENSOR_ID)
 
     def test_denial_is_terminal(self):
         denied = self.ledger.decide(self.approval.approval_id, tenant_id="tenant-a", case_id="case-a",

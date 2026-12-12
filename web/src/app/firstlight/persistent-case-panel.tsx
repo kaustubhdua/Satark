@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import LiveResponsePanel from './live-response-panel';
+import NativeSensorsPanel from './native-sensors-panel';
 import CaseTaskBoard from './case-task-board';
 import { filterCases } from '../../lib/case-search.mjs';
 import { useLocalMode } from '../local-workspace-panel';
@@ -586,6 +587,7 @@ export default function PersistentCasePanel({
           <button className="btn btn-secondary" type="button" disabled={busy || !['owner','responder'].includes(tenant.role)} onClick={()=>void assignCase()}>Save assignment</button>
         </div>
         <CaseTaskBoard tenantId={tenant.id} caseId={currentCaseId} role={tenant.role} members={members} localOnly={localMode.active} />
+        <NativeSensorsPanel tenantId={tenant.id} caseId={currentCaseId} role={tenant.role} />
         <LiveResponsePanel tenantId={tenant.id} caseId={currentCaseId} userId={session.user.id} role={tenant.role} />
         <div className="private-upload" aria-labelledby="original-evidence-heading">
           <strong id="original-evidence-heading">Original evidence files</strong>

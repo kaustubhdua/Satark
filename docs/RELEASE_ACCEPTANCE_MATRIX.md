@@ -1,0 +1,68 @@
+# SATARK release acceptance matrix
+
+**Candidate:** [PR #283](https://github.com/kaustubhdua/Satark/pull/283), branch `codex/satark-mainline-integration`  
+**Base:** `main` at `c667c73bd280d9f4b8605824cc7957ef81c04164`  
+**Exact final candidate SHA:** see the final PR head and final handover report. Every PASS below must be backed by a workflow run whose `head_sha` equals that final head.  
+**Production deployment:** NOT DEPLOYED
+
+Status meanings: **PASS** = evidence-backed; **FAIL** = executed and failed; **BLOCKED** = requires unavailable external setup/approval; **NOT TESTED** = no qualifying test evidence; **N/A** = outside supported scope.
+
+## SATARK File Guard — independent Android release
+
+| Gate | Status | Evidence / limitation |
+|---|---|---|
+| Source/bridge parity and Python engine tests | PASS | Android File Guard workflow; Python 3.12/3.13 engine and bridge suites |
+| Offline/privacy source contract | PASS | Source manifest and built-APK permission checks; no Internet or broad storage permission |
+| EMBER2024 provenance | PASS | Pinned Hugging Face revision, Apache-2.0 metadata, APK-split SHA-256/size pins; see [runbook](FILE_GUARD_ACCEPTANCE.md) |
+| Debug APK build and signer record | PASS | CI debug-signed evaluation APK; record artifact SHA-256 and certificate from final-head run |
+| Unsigned release APK/AAB build | PASS | Build validation only; these artifacts are not production-signed |
+| Android 15 x86_64 emulator install/launch | PASS | Final-head Android emulator job required |
+| Physical ARM device install/upgrade | NOT TESTED | Owner/operator device matrix required |
+| SAF, Sharesheet, folder grants and revocation on device | NOT TESTED | Physical-device acceptance runbook |
+| Offline traffic capture and no-upload verification | NOT TESTED | Requires real device traffic observation |
+| TalkBack, 200% font scaling and accessibility | NOT TESTED | Manual device acceptance |
+| Production release signing | BLOCKED | Owner-controlled signing key and release process not configured |
+| Independent malware accuracy evaluation | NOT TESTED | Hash snapshot is triage only; no certified AV metrics |
+
+**File Guard decision: NOT RELEASE-ACCEPTED** until physical-device, accessibility, privacy traffic and owner-controlled signing evidence is recorded.
+
+## FIRSTLIGHT — independent hosted/native platform release
+
+| Gate | Status | Evidence / limitation |
+|---|---|---|
+| Native sensor protocol, enrollment and no-store behavior | PASS | API tests for HMAC, nonce, bounded payloads, enrollment and response headers |
+| Encryption-key rotation and recovery | PASS | Dry-run/apply/repeat and missing-old-key rollback tests |
+| Event identity and DB idempotency | PASS | Unique `(sensor_id,event_id)`, concurrent duplicate/conflict PostgreSQL tests |
+| Bounded journal/spool recovery | PASS | Native sensor tests for partial records, restart, checkpoint and retention |
+| Native detection rule registry | PASS | 14 registered entries; four native rules have stable IDs, review dates and limitations |
+| Browser/Python detection parity | PASS | Generated Python reference fixture and browser regression suite |
+| Detection quality metrics | NOT TESTED | No independently labelled holdout corpus or measured precision/recall/FPR/FNR/latency |
+| Filesystem/S3 reconciliation logic | PASS | Filesystem and fake-S3 tests; real bucket remains untested |
+| PostgreSQL migrations and RLS | PASS | PostgreSQL CI upgrade and multi-tenant negative tests |
+| Runtime/worker/backup role hardening | PASS | Actual non-superuser role assertions; runtime lacks SUPERUSER/BYPASSRLS |
+| Isolated PostgreSQL backup/restore drill | PASS | CI restores into an isolated database; not an off-host production restore |
+| Durable worker job/lease/retry logic | PASS | API/worker regression tests |
+| Native response policy and receipt logic | PASS | Unit/integration tests for fixed schema, expiry, replay and recovery |
+| Systemd unit and shell syntax | PASS | `systemd-analyze verify` and shell checks; not live service execution |
+| Active first-party runtime boundary | PASS | Automated guard over app, UI, dependencies, deployment and workflow files |
+| Live Linux enrollment/telemetry | NOT TESTED | Requires disposable supported Linux endpoint |
+| Live nftables response and independent verification | NOT TESTED | Requires disposable Linux host with systemd/nftables |
+| Real S3 object-store fault injection | NOT TESTED | Requires owner-controlled bucket and credentials |
+| Hosted login, MFA and session recovery | NOT TESTED | Requires hosted identity environment and test identities |
+| Worker termination/restart in hosted topology | NOT TESTED | Requires deployed worker and persistent database |
+| Off-host backup and isolated restore | NOT TESTED | Requires external backup repository and restore target |
+| Multi-replica response ledger | N/A | Current response ledger is explicitly single-host SQLite |
+| Production exact-SHA deployment | NOT DEPLOYED | No production change made |
+
+**FIRSTLIGHT decision: NOT RELEASE-ACCEPTED** until live Linux, hosted identity, real object-store, worker recovery and off-host restore gates are completed.
+
+## Evidence links
+
+- [PR #283](https://github.com/kaustubhdua/Satark/pull/283)
+- [GitHub Actions runs](https://github.com/kaustubhdua/Satark/actions)
+- [Native endpoint installation and acceptance](NATIVE_ENDPOINT_SENSOR.md)
+- [Threat model](THREAT_MODEL.md)
+- [File Guard Android acceptance](FILE_GUARD_ACCEPTANCE.md)
+- [Final completion audit](FINAL_COMPLETION_AUDIT.md)
+
+A PASS in CI is valid only for the exact commit SHA shown in that workflow run. Do not carry a PASS forward to a later SHA without rerunning the relevant workflow.

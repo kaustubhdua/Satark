@@ -1,9 +1,9 @@
 // Inference for SATARK's trained models (see ml/; each model file carries its held-out metrics). Dependency-free and
 // bit-for-bit compatible with the Python reference (ml/train_*.py); parity is enforced by tests.
-import urlModel from './models/url-host-v1.json' with { type: 'json' };
+import urlModel from './models/url-host-v2.json' with { type: 'json' };
 import messageModel from './models/message-v1.json' with { type: 'json' };
-import emailModel from './models/email-v1.json' with { type: 'json' };
-import pdfModel from './models/pdf-v1.json' with { type: 'json' };
+import emailModel from './models/email-v2.json' with { type: 'json' };
+import pdfModel from './models/pdf-v2.json' with { type: 'json' };
 import imageModel from './models/image-v1.json' with { type: 'json' };
 
 export const MODELS = { url: urlModel, message: messageModel, email: emailModel, pdf: pdfModel, image: imageModel };
@@ -158,11 +158,43 @@ export function extractPdfStats(bytes, pages = -1) {
   };
 }
 
-export function scorePdf(stats) {
+export function pdfFeatures(stats) {
   if (!stats || typeof stats !== 'object') return null;
-  const tokens = pdfTokens(stats);
-  if (!tokens.size) return null;
-  return { ...decide(MODELS.pdf, tokens), model: 'pdf' };
+  const features = MODELS.pdf.feature_names.map((name) => stats[name]);
+  if (features.some((value) => typeof value !== 'number' || !Number.isFinite(value))) return null;
+  return features;
+}
+
+function scorePdfGbdt(model, features) {
+  let score = model.init_logit;
+  for (const tree of model.trees) {
+    let nodeIndex = 0;
+    let steps = 0;
+    while (steps++ <= tree.length) {
+      const node = tree[nodeIndex];
+      if (!Array.isArray(node) || node.length !== 5) throw new Error('Invalid PDF GBDT tree node.');
+      const [featureIndex, threshold, leftIndex, rightIndex, value] = node;
+      if (featureIndex < 0) {
+        score += model.learning_rate * value;
+        break;
+      }
+      if (!Number.isInteger(featureIndex) || featureIndex >= features.length ||
+          !Number.isInteger(leftIndex) || !Number.isInteger(rightIndex)) {
+        throw new Error('Invalid PDF GBDT feature or child index.');
+      }
+      nodeIndex = features[featureIndex] <= threshold ? leftIndex : rightIndex;
+      if (nodeIndex < 0 || nodeIndex >= tree.length) throw new Error('PDF GBDT child index is out of range.');
+      if (steps === tree.length) throw new Error('PDF GBDT tree traversal exceeded its node bound.');
+    }
+  }
+  const band = score >= model.thresholds.high ? 'high' : score >= model.thresholds.elevated ? 'elevated' : 'low';
+  return { score, band };
+}
+
+export function scorePdf(stats) {
+  const features = pdfFeatures(stats);
+  if (!features) return null;
+  return { ...scorePdfGbdt(MODELS.pdf, features), model: 'pdf' };
 }
 
 export function imageTokens(stats) {

@@ -2,6 +2,7 @@ import { isIP } from 'node:net';
 import { isPublicIpAddress } from './public-ip.mjs';
 import { lookupLocalIocs } from './local-ioc-cache.mjs';
 import { scoreHost, scoreMessage, modelSummary } from './learned-models.mjs';
+import { parseEml } from './eml-parser.mjs';
 
 const URL_PATTERN = /https?:\/\/[^\s<>"']{1,2048}/gi;
 const URGENCY = /\b(urgent|act now|immediately|last chance|account suspended|verify your account|unusual sign-in|limited time)\b/ig;
@@ -129,6 +130,42 @@ export function analyzeLocally(input) {
       ? 'A local model trained on multi-corpus phishing and safe email datasets scored the wording. Treat it as an advisory signal alongside deterministic checks, not a standalone verdict.'
       : 'A local model trained on SMS spam and short phishing datasets scored the wording. Treat it as an advisory signal alongside deterministic checks, not a standalone verdict.',
   });
+
+  // Parse MIME evidence locally when the input is an .eml message. Only bounded
+  // header metadata and attachment names are emitted; message bodies and attachment
+  // bytes are not copied into the evidence summary.
+  if (/^(?:From|Subject|MIME-Version|Content-Type):/im.test(input)) {
+    const eml = parseEml(input);
+    if (eml.ok) {
+      if (eml.replyToMismatch) signals.push({
+        category: 'email-mime', label: 'Reply-To domain differs from From domain', severity: 'high',
+        evidence: (eml.fromDomain + ' → ' + eml.replyToDomain).slice(0, 180),
+        explanation: 'The reply destination differs from the visible sender domain. This is a review signal, not proof of spoofing.',
+      });
+      if (eml.returnPathMismatch) signals.push({
+        category: 'email-mime', label: 'Return-Path domain differs from From domain', severity: 'medium',
+        evidence: (eml.fromDomain + ' → ' + eml.returnPathDomain).slice(0, 180),
+        explanation: 'The envelope return path differs from the visible sender domain; mailing services can make this legitimate.',
+      });
+      if (eml.displaySpoof) signals.push({
+        category: 'email-mime', label: 'Display name domain differs from sender domain', severity: 'high',
+        evidence: (eml.displaySpoof.displayDomain + ' → ' + eml.displaySpoof.actualDomain).slice(0, 180),
+        explanation: 'The display text embeds a domain different from the actual sender address.',
+      });
+      const failedAuth = Object.entries(eml.authResults).filter(([, value]) => value === 'fail' || value === 'softfail');
+      if (failedAuth.length) signals.push({
+        category: 'email-mime', label: 'SPF, DKIM, DMARC authentication results require review', severity: 'high',
+        evidence: failedAuth.map(([name, value]) => name.toUpperCase() + '=' + value).join(', '),
+        explanation: eml.authBoundaryNote,
+      });
+      const riskyAttachments = eml.attachments.filter(item => item.riskyExtension);
+      if (riskyAttachments.length) signals.push({
+        category: 'email-mime', label: 'Email contains a risky attachment extension', severity: 'high',
+        evidence: riskyAttachments.map(item => item.filename).slice(0, 8).join(', '),
+        explanation: 'The filename extension can execute code or contain active content; extension checks are not malware scanning.',
+      });
+    }
+  }
 
   addMatches(input, URGENCY, 'language', 'Urgency or pressure language', 'low', signals);
   addMatches(input, CREDENTIALS, 'language', 'Credential or secret-related language', 'medium', signals);

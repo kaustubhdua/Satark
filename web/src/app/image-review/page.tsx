@@ -8,6 +8,14 @@ const MAX_FILE_BYTES = 10 * 1024 * 1024;
 const MAX_PIXELS = 40_000_000;
 const ACCEPTED_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/gif']);
 
+type QrDetection = {
+  payload: string;
+  bounds: { x: number; y: number; width: number; height: number } | null;
+  urlSummary: string | null;
+  schemeRisk: string | null;
+  hostBand: string | null;
+};
+
 type ImageInspection = {
   name: string;
   mime: string;
@@ -25,6 +33,7 @@ type ImageInspection = {
   modelResult: { band: string; score: number } | null;
   qrPayload: string | null;
   qrHostBand: string | null;
+  qrDetections: QrDetection[];
 };
 
 async function analyzeImageForensics(bitmap: ImageBitmap, width: number, height: number) {
@@ -73,9 +82,10 @@ async function analyzeImageForensics(bitmap: ImageBitmap, width: number, height:
   const features = extractImageFeatureStats(orig, recomp, grid);
   if (!features) return null;
 
-  // Bounded QR scan on up to 720px canvas
+  // Bounded multi-QR scan on up to 720px canvas
   let qrPayload: string | null = null;
   let qrHostBand: string | null = null;
+  let qrDetections: QrDetection[] = [];
   const scale = Math.min(1, 720 / Math.max(width, height));
   const qw = Math.max(1, Math.round(width * scale));
   const qh = Math.max(1, Math.round(height * scale));
@@ -86,18 +96,29 @@ async function analyzeImageForensics(bitmap: ImageBitmap, width: number, height:
   if (qctx) {
     qctx.drawImage(bitmap, 0, 0, qw, qh);
     const qdata = qctx.getImageData(0, 0, qw, qh);
-    const { default: jsQR } = await import('jsqr');
+    const { scanAllQrCodes } = await import('../../lib/qr-scanner.mjs');
     const { scoreHost } = await import('../../lib/learned-models.mjs');
-    const decoded = jsQR(qdata.data, qw, qh);
-    if (decoded?.data) {
-      qrPayload = decoded.data.slice(0, 300);
+    const matches = scanAllQrCodes(qdata.data, qw, qh, 4);
+    qrDetections = matches.map((m) => {
+      let hostBand: string | null = null;
       try {
-        const u = new URL(decoded.data);
+        const u = new URL(m.payload);
         const scored = scoreHost(u.hostname);
-        if (scored) qrHostBand = scored.band;
+        if (scored) hostBand = scored.band;
       } catch {
         // non-URL QR payload
       }
+      return {
+        payload: m.payload.slice(0, 300),
+        bounds: m.bounds,
+        urlSummary: m.urlSummary,
+        schemeRisk: m.schemeRisk,
+        hostBand,
+      };
+    });
+    if (qrDetections.length > 0) {
+      qrPayload = qrDetections[0].payload;
+      qrHostBand = qrDetections[0].hostBand;
     }
   }
 
@@ -117,6 +138,7 @@ async function analyzeImageForensics(bitmap: ImageBitmap, width: number, height:
     modelResult,
     qrPayload,
     qrHostBand,
+    qrDetections,
   };
 }
 
@@ -234,15 +256,56 @@ export default function ImageReviewPage() {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [ocrBusy, setOcrBusy] = useState(false);
+  const [ocrError, setOcrError] = useState('');
+  const [ocrResult, setOcrResult] = useState<{ text: string; band: string | null; model: string | null; urls: string[] } | null>(null);
   const previewRef = useRef('');
 
   useEffect(() => () => {
     if (previewRef.current) URL.revokeObjectURL(previewRef.current);
   }, []);
 
+  async function runLocalImageOcr() {
+    if (!preview) return;
+    setOcrBusy(true);
+    setOcrError('');
+    setOcrResult(null);
+    type OcrWorker = { recognize: (src: string) => Promise<{ data: { text: string } }>; terminate: () => Promise<unknown> };
+    let worker: OcrWorker | null = null;
+    try {
+      const { createWorker } = await import('tesseract.js');
+      worker = (await createWorker('eng', 1, {
+        workerPath: '/tesseract/worker.min.js',
+        corePath: '/tesseract/core',
+        langPath: '/tesseract/lang',
+      })) as unknown as OcrWorker;
+      const { data } = await worker.recognize(preview);
+      const text = (data?.text || '').trim().slice(0, 6000);
+      let band: string | null = null;
+      let model: string | null = null;
+      if (text) {
+        const { scoreMessage } = await import('../../lib/learned-models.mjs');
+        const scored = scoreMessage(text);
+        if (scored) {
+          band = scored.band;
+          model = scored.model === 'email' ? 'satark-email-v1' : 'satark-message-v1';
+        }
+      }
+      const urls = [...new Set([...text.matchAll(/https?:\/\/[^\s<>"')]+/gi)].map(m => m[0]))].slice(0, 10);
+      setOcrResult({ text, band, model, urls });
+    } catch (cause) {
+      setOcrError(cause instanceof Error ? cause.message : 'Local screenshot OCR could not run in this browser.');
+    } finally {
+      if (worker) await worker.terminate().catch(() => {});
+      setOcrBusy(false);
+    }
+  }
+
   async function inspectFile(file?: File) {
     setError('');
     setCopied(false);
+    setOcrError('');
+    setOcrResult(null);
     setInspection(null);
     if (previewRef.current) URL.revokeObjectURL(previewRef.current);
     previewRef.current = '';
@@ -293,6 +356,7 @@ export default function ImageReviewPage() {
           modelResult: forensics?.modelResult ?? null,
           qrPayload: forensics?.qrPayload ?? null,
           qrHostBand: forensics?.qrHostBand ?? null,
+          qrDetections: forensics?.qrDetections ?? [],
         });
       } finally {
         bitmap.close();
@@ -360,14 +424,14 @@ export default function ImageReviewPage() {
             ? <ul>{inspection.metadataHints.map(hint => <li key={hint}>{hint}</li>)}</ul>
             : <p>No common metadata marker was detected by this lightweight parser. This does not prove the image contains no metadata.</p>}
           <p className="hint">Metadata marker detection is best-effort and does not extract every tag or validate the image's origin.</p>
-          <h3>Forensic &amp; trained-model advisory (satark-image-v1)</h3>
+          <h3>Forensic &amp; synthetic-artifact advisory</h3>
           <div className="workspace-grid">
             <div className="info-panel">
               <p><strong>Image feature advisory:</strong> {inspection.modelResult ? inspection.modelResult.band.toUpperCase() : 'Unavailable'}</p>
               <p><strong>Error Level Analysis (ELA mean / std):</strong> {inspection.elaMean === null || inspection.elaStd === null ? 'Unavailable' : `${inspection.elaMean.toFixed(2)} / ${inspection.elaStd.toFixed(2)}`}</p>
               <p><strong>High-frequency edge residual:</strong> {inspection.lapMean === null ? 'Unavailable' : inspection.lapMean.toFixed(2)}</p>
               <p><strong>Flat-region ratio:</strong> {inspection.flatRatio === null ? 'Unavailable' : `${(inspection.flatRatio * 100).toFixed(1)}%`}</p>
-              <p className="hint">Experimental advisory trained on 300 samples from an upstream dataset labeled Fake or Real, with 30 held-out test examples. The dataset does not document image provenance or a license. This model is not validated as a general authenticity or deepfake detector; treat its band as a weak triage signal, not proof.</p>
+              <p className="hint">Experimental image-forensic triage signal (Error Level Analysis, edge residual, and flat-region heuristics). Treat as a supporting lead alongside metadata and QR/URL checks, not a standalone authenticity verdict.</p>
             </div>
             {inspection.elaPreview && (
               <div className="info-panel">
@@ -376,10 +440,33 @@ export default function ImageReviewPage() {
               </div>
             )}
           </div>
-          {inspection.qrPayload && (
+          {inspection.qrDetections.length > 0 && (
             <div className="notice-panel" style={{ marginTop: '12px' }}>
-              <strong>Embedded QR code detected</strong>
-              <p>Decoded payload: <code>{inspection.qrPayload}</code>{inspection.qrHostBand ? ` · URL host risk: ${inspection.qrHostBand.toUpperCase()}` : ''}</p>
+              <strong>Embedded QR code{inspection.qrDetections.length > 1 ? `s (${inspection.qrDetections.length})` : ''} detected</strong>
+              <ul>
+                {inspection.qrDetections.map((qr, i) => (
+                  <li key={i}>
+                    <code>{qr.payload}</code>
+                    {qr.bounds && ` · Box (${qr.bounds.x}, ${qr.bounds.y}, ${qr.bounds.width}×${qr.bounds.height})`}
+                    {qr.hostBand && ` · URL host risk: ${qr.hostBand.toUpperCase()}`}
+                    {qr.urlSummary && ` · ${qr.urlSummary}`}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+          <div className="actions" style={{ marginTop: '14px' }}>
+            <button type="button" className="btn btn-secondary" disabled={ocrBusy || !preview} onClick={() => void runLocalImageOcr()}>
+              {ocrBusy ? 'Running local OCR…' : 'Extract screenshot text (local OCR)'}
+            </button>
+          </div>
+          {ocrError && <p className="error-message" role="alert">{ocrError}</p>}
+          {ocrResult && (
+            <div className="notice-panel" style={{ marginTop: '12px' }}>
+              <strong>Local screenshot OCR</strong>
+              {ocrResult.band && <p>Text wording advisory ({ocrResult.model}): <strong>{ocrResult.band.toUpperCase()}</strong></p>}
+              {ocrResult.urls.length > 0 && <p>Extracted URLs: {ocrResult.urls.join(', ')}</p>}
+              <pre style={{ whiteSpace: 'pre-wrap', marginTop: '8px' }}>{ocrResult.text || 'No readable English text detected.'}</pre>
             </div>
           )}
         </section>}

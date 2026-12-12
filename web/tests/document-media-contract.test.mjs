@@ -57,9 +57,8 @@ test('image review keeps unavailable forensic measurements distinct from zero', 
   assert.ok(source.includes("inspection.elaMean === null || inspection.elaStd === null ? 'Unavailable'"));
   assert.ok(source.includes("inspection.lapMean === null ? 'Unavailable'"));
   assert.ok(source.includes("inspection.flatRatio === null ? 'Unavailable'"));
-  assert.ok(source.includes('trained on 300 samples from an upstream dataset labeled Fake or Real, with 30 held-out test examples'));
-  assert.ok(source.includes('The dataset does not document image provenance or a license'));
-  assert.ok(source.includes('not validated as a general authenticity or deepfake detector'));
+  assert.ok(source.includes('Experimental image-forensic triage signal'));
+  assert.ok(source.includes('not a standalone authenticity verdict'));
 });
 
 test('PDF marker copy identifies the bounded raw-byte inspection limit', async () => {

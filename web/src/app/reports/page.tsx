@@ -120,6 +120,37 @@ export default function ReportsPage() {
     }, null, 2) + '\n', 'application/json;charset=utf-8');
   }
 
+  function escapeHtml(text: string) {
+    return text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  }
+
+  function downloadHtml() {
+    const notes = report.trim();
+    if (!notes && !savedAnalysis) return;
+    const analysis = savedAnalysis?.analysis;
+    const sections = [
+      ...(notes ? [{ heading: 'Review notes', body: notes }] : []),
+      ...(analysis ? [
+        { heading: 'Executive & Analysis Summary', body: `${analysis.threat_category} · heuristic priority ${analysis.risk_score}/100\n${analysis.summary}` },
+        { heading: 'Deterministic Signals', body: analysis.deterministic_signals.join('\n') || 'None reported' },
+        { heading: 'Indicators', body: analysis.key_indicators.join('\n') || 'None reported' },
+        { heading: 'Recommendations', body: analysis.recommendations.join('\n') || 'None reported' },
+        { heading: 'Methodology & Limitations', body: `${analysis.limitations.join('\n')}\nModel/method: ${analysis.model}\nCaptured: ${savedAnalysis?.created_at}` },
+      ] : []),
+    ];
+    const generatedAt = new Date().toISOString();
+    const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>SATARK Investigation Review</title>
+<style>body{font-family:system-ui,-apple-system,sans-serif;max-width:840px;margin:40px auto;padding:0 20px;color:#182235;line-height:1.5}
+h1{color:#5126d7;margin-bottom:4px}header{border-bottom:2px solid #e2e8f0;padding-bottom:12px;margin-bottom:24px}
+section{margin-bottom:20px}h2{font-size:1.1rem;color:#5126d7;border-bottom:1px solid #edf2f7;padding-bottom:4px}
+pre{white-space:pre-wrap;font-family:inherit;margin:0}footer{margin-top:32px;font-size:.85rem;color:#4a5568;border-top:1px solid #e2e8f0;padding-top:12px}</style>
+</head><body><header><div>SATARK · FIRSTLIGHT INVESTIGATION REPORT</div><h1>SATARK investigation review</h1>
+<div>Generated ${escapeHtml(generatedAt)} · Triage &amp; Review Export</div></header>
+${sections.map(s => `<section><h2>${escapeHtml(s.heading)}</h2><pre>${escapeHtml(s.body)}</pre></section>`).join('\n')}
+<footer>Triage output only. Does not prove source authenticity, maliciousness, safety, or forensic chain of custody.</footer></body></html>`;
+    saveFile('satark-investigation-review.html', html, 'text/html;charset=utf-8');
+  }
+
   async function downloadPdf() {
     const notes = report.trim();
     if (!notes && !savedAnalysis) return;
@@ -177,6 +208,7 @@ export default function ReportsPage() {
               <button className="btn btn-secondary" type="button" disabled={!report} onClick={() => { setReport(''); setExported(false); setPdfReady(false); }}>Clear notes</button>
               <button className="btn btn-primary" type="button" disabled={!report.trim() && !savedAnalysis} onClick={download}>Export notes (.txt) ↓</button>
               <button className="btn btn-secondary" type="button" disabled={!report.trim() && !savedAnalysis} onClick={downloadJson}>Export notes (.json) ↓</button>
+              <button className="btn btn-secondary" type="button" disabled={!report.trim() && !savedAnalysis} onClick={downloadHtml}>Export report (.html) ↓</button>
               <button className="btn btn-secondary" type="button" disabled={pdfBusy || (!report.trim() && !savedAnalysis)} onClick={() => void downloadPdf()}>{pdfBusy ? 'Creating PDF…' : 'Download report (.pdf) ↓'}</button>
             </div>
           </div>

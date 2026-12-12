@@ -8,7 +8,7 @@ test('missing integrations are disabled and never healthy', () => {
   const registry = buildCapabilityRegistry({});
   assert.equal(registry.productionReady, false);
   assert.equal(registry.healthProbesRun, false);
-  for (const id of ['storage.self_hosted', 'ai.local_model', 'telemetry.wazuh', 'response.live']) {
+  for (const id of ['storage.self_hosted', 'ai.local_model', 'telemetry.native', 'response.live']) {
     assert.equal(byId(registry, id).status, 'disabled');
   }
   assert.ok(registry.capabilities.every(item => item.status !== 'healthy'));
@@ -21,16 +21,13 @@ test('configured integrations remain unverified until real probes exist', () => 
     UPSTASH_REDIS_REST_TOKEN: 'private-token',
     SATARK_OLLAMA_BASE_URL: 'http://localhost:11434',
     SATARK_OLLAMA_MODEL: 'local-model',
-    FIRSTLIGHT_WAZUH_INDEXER_URL: 'https://wazuh.internal.example',
-    FIRSTLIGHT_WAZUH_INDEXER_USERNAME: 'readonly',
-    FIRSTLIGHT_WAZUH_INDEXER_PASSWORD: 'private-token',
-    FIRSTLIGHT_WAZUH_ALLOWED_AGENT_IDS: '004,005',
+    FIRSTLIGHT_SENSOR_ENCRYPTION_KEY: 'private-token',
   });
-  for (const id of ['storage.self_hosted', 'rate_limit.shared', 'ai.local_model', 'firstlight.investigation', 'telemetry.wazuh']) {
+  for (const id of ['storage.self_hosted', 'rate_limit.shared', 'ai.local_model', 'firstlight.investigation', 'telemetry.native']) {
     assert.equal(byId(registry, id).status, 'configured');
     assert.equal(byId(registry, id).healthVerified, false);
   }
-  assert.doesNotMatch(JSON.stringify(registry), /private-token|readonly|satark\.internal|wazuh\.internal/i);
+  assert.doesNotMatch(JSON.stringify(registry), /private-token|satark\.internal/i);
 });
 
 test('unsafe self-hosted API URLs are disabled', () => {
@@ -57,7 +54,7 @@ test('unconfigured integrations that have a built-in substitute are marked as fa
   assert.equal(byId(registry, 'storage.self_hosted').fallback, 'local');
   assert.match(byId(registry, 'storage.self_hosted').details, /Browser-only mode/);
   assert.equal(byId(registry, 'firstlight.investigation').fallback, 'local');
-  assert.equal(byId(registry, 'telemetry.wazuh').fallback, 'optional');
+  assert.equal(byId(registry, 'telemetry.native').fallback, 'optional');
   assert.equal(byId(registry, 'response.live').fallback, undefined);
   const hosted = buildCapabilityRegistry({ VERCEL: '1', SATARK_API_INTERNAL_URL: 'https://api.example.com' });
   assert.equal(byId(hosted, 'storage.self_hosted').fallback, undefined);

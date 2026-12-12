@@ -15,6 +15,7 @@ import secrets
 import shutil
 import struct
 import subprocess
+import tempfile
 import time
 import uuid
 import smtplib
@@ -22,16 +23,16 @@ import ssl
 from email.message import EmailMessage
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from typing import Any
 
 from argon2 import PasswordHasher
 from cryptography.fernet import Fernet, InvalidToken
 from argon2.exceptions import VerificationError, VerifyMismatchError
 from fastapi import APIRouter, Depends, Header, HTTPException, Request, UploadFile, File, Form
-from fastapi.responses import Response
+from fastapi.responses import FileResponse, Response
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import Boolean, DateTime, ForeignKey, Integer, JSON, String, Text, UniqueConstraint, create_engine, select, update, func, delete, text
 from sqlalchemy.exc import IntegrityError
-from firstlight_wazuh import fetch_configured_alerts, WazuhConfigurationError, WazuhConnectorError
 import evidence_store
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, sessionmaker, Session
 from sqlalchemy import event
@@ -43,20 +44,20 @@ SESSION_TTL_DAYS = 14
 DUMMY_PASSWORD_HASH = PASSWORDS.hash("not-a-real-user-password-for-timing-equalization")
 MAX_UPLOAD = 4 * 1024 * 1024
 
-EXPECTED_SCHEMA_REVISION = "20261109_0011"
+EXPECTED_SCHEMA_REVISION = "20261208_0014"
 REQUIRED_SCHEMA_TABLES = (
     "satark_users", "satark_sessions", "satark_tenants", "satark_memberships",
     "satark_cases", "satark_case_notes", "satark_evidence", "satark_findings",
     "satark_reports", "satark_audit_events", "satark_approvals",
     "satark_investigation_jobs", "satark_ingestion_checkpoints",
     "satark_email_verification_tokens", "satark_password_reset_tokens",
-    "satark_auth_throttles", "satark_mfa_factors", "satark_workspace_invitations", "satark_case_tasks",
+    "satark_auth_throttles", "satark_mfa_factors", "satark_workspace_invitations", "satark_case_tasks", "firstlight_native_sensors", "firstlight_native_sensor_nonces", "firstlight_native_events",
 )
 POSTGRES_RLS_TABLES = (
     "satark_tenants", "satark_memberships", "satark_cases", "satark_case_notes", "satark_evidence",
     "satark_findings", "satark_reports", "satark_audit_events", "satark_approvals",
     "satark_ingestion_checkpoints", "satark_investigation_jobs",
-    "satark_workspace_invitations", "satark_case_tasks",
+    "satark_workspace_invitations", "satark_case_tasks", "firstlight_native_sensors", "firstlight_native_sensor_nonces", "firstlight_native_events",
 )
 EVIDENCE_CONTENT_TYPES = frozenset({"application/pdf", "image/png", "image/jpeg", "application/zip", "text/plain", "application/json"})
 
@@ -231,15 +232,13 @@ def valid_email_address(value: str) -> bool:
 
 
 def default_state_dir() -> Path:
-    """Owner-only directory for local state. Never a shared, world-writable path with a predictable name."""
+    """Owner-only directory for local state; avoid predictable shared /tmp paths."""
     try:
         base = Path(os.getenv("XDG_STATE_HOME") or Path.home() / ".local" / "state") / "satark"
         base.mkdir(parents=True, exist_ok=True, mode=0o700)
         base.chmod(0o700)
         return base
     except (OSError, RuntimeError):
-        # No usable home (read-only container, unset HOME): use a private, unpredictable temp directory.
-        import tempfile
         return Path(tempfile.mkdtemp(prefix="satark-"))
 
 
@@ -268,8 +267,6 @@ def _apply_satark_rls_identity(session, transaction, connection):
         user_id = session.info.get("satark_user_id")
         if user_id:
             connection.execute(text("SELECT set_config('satark.user_id', :user_id, true)"), {"user_id": user_id})
-        if session.info.get("satark_worker"):
-            connection.execute(text("SELECT set_config('satark.worker', 'on', true)"))
         invitation_token = session.info.get("satark_invitation_token")
         if invitation_token:
             connection.execute(text("SELECT set_config('satark.invitation_token', :token_hash, true)"), {"token_hash": invitation_token})
@@ -288,10 +285,18 @@ def set_rls_user_context(db: Session, user_id: str) -> None:
 
 
 def set_rls_worker_context(db: Session) -> None:
-    """Mark an internal worker transaction so it can claim durable queue rows."""
-    db.info["satark_worker"] = True
-    if db.in_transaction() and db.bind is not None and db.bind.dialect.name == "postgresql":
-        db.execute(text("SELECT set_config('satark.worker', 'on', true)"))
+    """Require the dedicated database login before accessing cross-tenant queue rows.
+
+    A custom PostgreSQL GUC can be set by any database role and is therefore not
+    an authorization boundary. Queue access is tied to current_user instead.
+    """
+    if db.bind is not None and db.bind.dialect.name == "postgresql":
+        actual_role = db.execute(text("SELECT current_user")).scalar_one()
+        if actual_role != "satark_worker":
+            raise HTTPException(
+                503,
+                "Investigation workers must use the dedicated satark_worker database role.",
+            )
 
 
 def set_rls_invitation_context(db: Session, token_hash: str) -> None:
@@ -416,6 +421,46 @@ class WorkspaceInvitation(Base):
     accepted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     created_by: Mapped[str] = mapped_column(ForeignKey("satark_users.id", ondelete="RESTRICT"))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class NativeSensor(Base):
+    __tablename__ = "firstlight_native_sensors"
+    __table_args__ = (UniqueConstraint("tenant_id", "id", name="uq_firstlight_sensor_tenant_id"),)
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
+    tenant_id: Mapped[str] = mapped_column(ForeignKey("satark_tenants.id", ondelete="CASCADE"), index=True)
+    case_id: Mapped[str] = mapped_column(ForeignKey("satark_cases.id", ondelete="CASCADE"), index=True)
+    actor_id: Mapped[str] = mapped_column(ForeignKey("satark_users.id", ondelete="RESTRICT"))
+    name: Mapped[str] = mapped_column(String(120))
+    key_encrypted: Mapped[str] = mapped_column(String(1024))
+    key_fingerprint: Mapped[str] = mapped_column(String(64))
+    status: Mapped[str] = mapped_column(String(16), default="active")
+    last_seen_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_by: Mapped[str] = mapped_column(ForeignKey("satark_users.id", ondelete="RESTRICT"))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class NativeSensorNonce(Base):
+    __tablename__ = "firstlight_native_sensor_nonces"
+    __table_args__ = (UniqueConstraint("sensor_id", "nonce", name="uq_firstlight_sensor_nonce"),)
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
+    tenant_id: Mapped[str] = mapped_column(ForeignKey("satark_tenants.id", ondelete="CASCADE"), index=True)
+    sensor_id: Mapped[str] = mapped_column(ForeignKey("firstlight_native_sensors.id", ondelete="CASCADE"), index=True)
+    nonce: Mapped[str] = mapped_column(String(64))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class NativeEvent(Base):
+    """Idempotency registry: the database, not application code, decides duplicates."""
+    __tablename__ = "firstlight_native_events"
+    __table_args__ = (UniqueConstraint("sensor_id", "event_id", name="uq_firstlight_native_event_sensor_event"),)
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
+    tenant_id: Mapped[str] = mapped_column(ForeignKey("satark_tenants.id", ondelete="CASCADE"), index=True)
+    sensor_id: Mapped[str] = mapped_column(ForeignKey("firstlight_native_sensors.id", ondelete="CASCADE"))
+    event_id: Mapped[str] = mapped_column(String(64))
+    content_sha256: Mapped[str] = mapped_column(String(64))
+    evidence_id: Mapped[str] = mapped_column(ForeignKey("satark_evidence.id", ondelete="CASCADE"), index=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
 
@@ -777,8 +822,13 @@ def require_membership(db: Session, user: User, tenant_id: str, roles: set[str] 
 
 
 def audit(db: Session, tenant_id: str, actor: str, event_type: str, payload: dict) -> None:
-    # Serialize audit-head reads/writes per tenant on PostgreSQL to prevent forked chains.
-    db.scalar(select(Tenant).where(Tenant.id == tenant_id).with_for_update())
+    # Serialize audit-head reads/writes per tenant without granting the worker
+    # UPDATE rights on the tenant row merely to acquire a lock.
+    if db.bind is not None and db.bind.dialect.name == "postgresql":
+        lock_key = int.from_bytes(hashlib.sha256(tenant_id.encode("utf-8")).digest()[:8], "big", signed=True)
+        db.execute(text("SELECT pg_advisory_xact_lock(:lock_key)"), {"lock_key": lock_key})
+    else:
+        db.scalar(select(Tenant).where(Tenant.id == tenant_id).with_for_update())
     previous = db.scalar(select(AuditEvent).where(AuditEvent.tenant_id == tenant_id).order_by(AuditEvent.sequence.desc()).limit(1))
     previous_hash = previous.event_hash if previous else "0" * 64
     sequence = (previous.sequence + 1) if previous else 1
@@ -905,6 +955,139 @@ def initialize_self_hosted_backend():
         Base.metadata.create_all(engine)
 
 
+def _assert_postgres_runtime_role_is_safe(connection) -> None:
+    """Fail readiness when the API connects as a PostgreSQL RLS-bypass role.
+
+    FORCE ROW LEVEL SECURITY does not constrain superusers or roles with
+    BYPASSRLS. The API must use a dedicated least-privilege runtime role;
+    schema migrations and backups must use separate credentials.
+    """
+    role = connection.execute(text("""
+        SELECT rolsuper, rolbypassrls, rolinherit, rolcreatedb, rolcreaterole, rolreplication
+        FROM pg_roles
+        WHERE rolname = current_user
+    """)).one_or_none()
+    if role is None or any(bool(value) for value in role):
+        raise HTTPException(
+            503,
+            "PostgreSQL runtime credentials must not have superuser, BYPASSRLS, or inherited administrative attributes.",
+        )
+    runtime_memberships = connection.execute(text("""
+        SELECT EXISTS (
+            SELECT 1 FROM pg_auth_members
+            WHERE member = (SELECT oid FROM pg_roles WHERE rolname = current_user)
+               OR roleid = (SELECT oid FROM pg_roles WHERE rolname = current_user)
+        )
+    """)).scalar_one()
+    if runtime_memberships:
+        raise HTTPException(503, "PostgreSQL runtime credentials must not have or grant role memberships.")
+    create_privileges = connection.execute(text("""
+        SELECT
+            has_schema_privilege(current_user, 'public', 'CREATE'),
+            has_database_privilege(current_user, current_database(), 'CREATE'),
+            has_database_privilege(current_user, current_database(), 'TEMP')
+    """)).one()
+    if any(bool(value) for value in create_privileges):
+        raise HTTPException(
+            503,
+            "PostgreSQL runtime credentials must not have CREATE or TEMP privileges on the database or public schema.",
+        )
+    owns_rls_tables = connection.execute(text("""
+        SELECT EXISTS (
+            SELECT 1
+            FROM pg_class AS relation
+            JOIN pg_namespace AS namespace ON namespace.oid = relation.relnamespace
+            WHERE namespace.nspname = 'public'
+              AND relation.relkind IN ('r', 'p')
+              AND relation.relrowsecurity
+              AND relation.relowner = (SELECT oid FROM pg_roles WHERE rolname = current_user)
+        )
+    """)).one()
+    if bool(owns_rls_tables[0]):
+        raise HTTPException(
+            503,
+            "PostgreSQL runtime credentials must not own tenant-isolated tables.",
+        )
+    definer_role = connection.execute(text("""
+        SELECT rolcanlogin, rolsuper, rolbypassrls, rolinherit, rolcreatedb, rolcreaterole,
+               rolreplication, has_schema_privilege('satark_rls_definer', 'public', 'CREATE'),
+               has_database_privilege('satark_rls_definer', current_database(), 'CREATE'),
+               has_database_privilege('satark_rls_definer', current_database(), 'TEMP'),
+               EXISTS (
+                   SELECT 1 FROM pg_auth_members
+                   WHERE member = (SELECT oid FROM pg_roles WHERE rolname = 'satark_rls_definer')
+                      OR roleid = (SELECT oid FROM pg_roles WHERE rolname = 'satark_rls_definer')
+               )
+        FROM pg_roles
+        WHERE rolname = 'satark_rls_definer'
+    """)).one_or_none()
+    function_security = connection.execute(text("""
+        SELECT pg_get_userbyid(proowner), proconfig
+        FROM pg_proc
+        WHERE oid = to_regprocedure('public.satark_has_tenant_access(character varying)')
+    """)).one_or_none()
+    if (definer_role is None or bool(definer_role[0]) or bool(definer_role[1]) or bool(definer_role[2])
+            or bool(definer_role[3]) or bool(definer_role[4]) or bool(definer_role[5]) or bool(definer_role[6])
+            or bool(definer_role[7]) or bool(definer_role[8]) or bool(definer_role[9]) or bool(definer_role[10])
+            or function_security is None or function_security[0] != "satark_rls_definer"
+            or "search_path=pg_catalog, public, pg_temp" not in (function_security[1] or [])):
+        raise HTTPException(
+            503,
+            "PostgreSQL tenant access function must use the NOLOGIN, non-bypass RLS owner.",
+        )
+    worker_role = connection.execute(text("""
+        SELECT rolcanlogin, rolsuper, rolbypassrls, rolinherit, rolcreatedb, rolcreaterole, rolreplication
+        FROM pg_roles
+        WHERE rolname = 'satark_worker'
+    """)).one_or_none()
+    worker_privileges = connection.execute(text("""
+        SELECT
+            has_schema_privilege('satark_worker', 'public', 'CREATE'),
+            (has_database_privilege('satark_worker', current_database(), 'CREATE') OR has_database_privilege('satark_worker', current_database(), 'TEMP')),
+            has_table_privilege('satark_worker', 'public.satark_users', 'SELECT'),
+            has_table_privilege('satark_worker', 'public.satark_sessions', 'SELECT'),
+            has_table_privilege('satark_worker', 'public.satark_mfa_factors', 'SELECT'),
+            has_table_privilege('satark_worker', 'public.satark_password_reset_tokens', 'SELECT'),
+            has_table_privilege('satark_worker', 'public.satark_email_verification_tokens', 'SELECT'),
+            has_table_privilege('satark_worker', 'public.satark_workspace_invitations', 'SELECT'),
+            has_table_privilege('satark_worker', 'public.satark_auth_throttles', 'SELECT'),
+            has_table_privilege('satark_worker', 'public.satark_ingestion_checkpoints', 'SELECT'),
+            has_table_privilege('satark_worker', 'public.satark_memberships', 'SELECT'),
+            pg_has_role('satark_worker', 'satark_runtime', 'MEMBER'),
+            pg_has_role('satark_runtime', 'satark_worker', 'MEMBER'),
+            pg_has_role('satark_worker', 'satark_backup', 'MEMBER'),
+            pg_has_role('satark_backup', 'satark_worker', 'MEMBER'),
+            pg_has_role('satark_worker', 'satark_rls_definer', 'MEMBER'),
+            EXISTS (
+                SELECT 1 FROM pg_auth_members
+                WHERE member = (SELECT oid FROM pg_roles WHERE rolname = 'satark_worker')
+                   OR roleid = (SELECT oid FROM pg_roles WHERE rolname = 'satark_worker')
+            ),
+            has_table_privilege('satark_worker', 'public.satark_investigation_jobs', 'SELECT'),
+            has_table_privilege('satark_worker', 'public.satark_investigation_jobs', 'UPDATE'),
+            has_table_privilege('satark_worker', 'public.satark_cases', 'SELECT'),
+            has_table_privilege('satark_worker', 'public.satark_evidence', 'SELECT'),
+            (has_table_privilege('satark_worker', 'public.satark_findings', 'SELECT') AND has_table_privilege('satark_worker', 'public.satark_findings', 'INSERT')),
+            (has_table_privilege('satark_worker', 'public.satark_reports', 'SELECT') AND has_table_privilege('satark_worker', 'public.satark_reports', 'INSERT')),
+            (has_table_privilege('satark_worker', 'public.satark_audit_events', 'SELECT') AND has_table_privilege('satark_worker', 'public.satark_audit_events', 'INSERT')),
+            EXISTS (
+                SELECT 1 FROM pg_class AS relation
+                JOIN pg_namespace AS namespace ON namespace.oid = relation.relnamespace
+                WHERE namespace.nspname = 'public' AND relation.relrowsecurity
+                  AND relation.relowner = (SELECT oid FROM pg_roles WHERE rolname = 'satark_worker')
+            )
+    """)).one()
+    if (worker_role is None or not bool(worker_role[0]) or bool(worker_role[1]) or bool(worker_role[2])
+            or bool(worker_role[3]) or bool(worker_role[4]) or bool(worker_role[5]) or bool(worker_role[6])
+            or any(bool(value) for value in worker_privileges[:17])
+            or any(not bool(value) for value in worker_privileges[17:24])
+            or bool(worker_privileges[24])):
+        raise HTTPException(
+            503,
+            "PostgreSQL investigation worker role is missing or has unsafe privileges.",
+        )
+
+
 @router.get("/health")
 @router.get("/health/storage")
 def storage_health():
@@ -931,6 +1114,10 @@ def storage_health():
                 except (InvalidToken, UnicodeDecodeError, ValueError):
                     raise HTTPException(503, "The configured MFA encryption key cannot decrypt enrolled factors.")
             if DB_URL.startswith("postgresql"):
+                # Verify the effective connection role, not merely that RLS
+                # policies exist. A superuser/BYPASSRLS API credential silently
+                # defeats every tenant policy even when FORCE RLS is enabled.
+                _assert_postgres_runtime_role_is_safe(connection)
                 revision = connection.execute(text(
                     "SELECT version_num FROM alembic_version"
                 )).scalar_one_or_none()
@@ -943,18 +1130,20 @@ def storage_health():
                         'satark_evidence', 'satark_findings', 'satark_reports',
                         'satark_audit_events', 'satark_approvals',
                         'satark_ingestion_checkpoints', 'satark_investigation_jobs',
-                        'satark_workspace_invitations', 'satark_case_tasks'
+                        'satark_workspace_invitations', 'satark_case_tasks',
+                        'firstlight_native_sensors', 'firstlight_native_sensor_nonces', 'firstlight_native_events'
                     )
                 """)).all()
                 policies = connection.execute(text("""
-                    SELECT count(*) FROM pg_policies
+                    SELECT count(DISTINCT tablename) FROM pg_policies
                     WHERE schemaname = 'public'
                       AND tablename IN (
                         'satark_tenants', 'satark_memberships', 'satark_cases', 'satark_case_notes',
                         'satark_evidence', 'satark_findings', 'satark_reports',
                         'satark_audit_events', 'satark_approvals',
                         'satark_ingestion_checkpoints', 'satark_investigation_jobs',
-                        'satark_workspace_invitations', 'satark_case_tasks'
+                        'satark_workspace_invitations', 'satark_case_tasks',
+                        'firstlight_native_sensors', 'firstlight_native_sensor_nonces', 'firstlight_native_events'
                       )
                 """)).scalar_one()
                 function_ready = connection.execute(text("""
@@ -1680,7 +1869,7 @@ def list_cases(tenant_id: str, user: User = Depends(current_user), db: Session =
 @router.post("/cases", status_code=201)
 def create_case(body: CaseInput, user: User = Depends(current_user), db: Session = Depends(db_session)):
     require_membership(db, user, body.tenant_id, {"owner", "responder", "analyst"})
-    if body.status not in {"open", "contained", "resolved", "archived"} or body.severity not in {"unknown", "low", "medium", "high", "critical"}:
+    if body.status not in {"open", "contained", "resolved", "archived"} or body.severity not in {"unknown", "info", "low", "medium", "high", "critical"}:
         raise HTTPException(400, "Invalid case status or severity.")
     row = Case(tenant_id=body.tenant_id, title=body.title.strip(), status=body.status, severity=body.severity, created_by=user.id, metadata_json=body.metadata)
     db.add(row)
@@ -2047,28 +2236,6 @@ def create_evidence_record(body: dict, user: User = Depends(current_user), db: S
         "metadata": metadata, "created_at": row.created_at.isoformat()}}
 
 
-@router.get("/firstlight/evidence/source")
-def download_wazuh_source(tenant_id: str, case_id: str, path: str, user: User = Depends(current_user), db: Session = Depends(db_session)):
-    require_membership(db, user, tenant_id)
-    parts = path.split("/") if isinstance(path, str) else []
-    if (len(parts) != 4 or parts[0] != tenant_id or parts[1] != case_id
-            or parts[2] != "wazuh" or not parts[3].endswith(".json")):
-        raise HTTPException(400, "The source-object path is invalid for this case.")
-    digest = parts[3][:-5]
-    if len(digest) != 64 or any(char not in "0123456789abcdef" for char in digest):
-        raise HTTPException(400, "The source-object path is invalid for this case.")
-    row = db.scalar(select(Evidence).where(Evidence.tenant_id == tenant_id,
-        Evidence.case_id == case_id, Evidence.source_sha256 == digest,
-        Evidence.content_type == "application/json"))
-    if not row:
-        raise HTTPException(404, "The preserved source object was not found.")
-    raw = read_evidence_object(row.object_key)
-    if not hmac.compare_digest(hashlib.sha256(raw).hexdigest(), row.source_sha256):
-        raise HTTPException(409, "Source-object integrity verification failed.")
-    return Response(content=raw, media_type="application/json",
-        headers={"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"})
-
-
 @router.get("/evidence")
 def list_evidence(tenant_id: str, case_id: str, user: User = Depends(current_user), db: Session = Depends(db_session)):
     require_membership(db, user, tenant_id)
@@ -2164,7 +2331,7 @@ def get_report(report_id: str, tenant_id: str, user: User = Depends(current_user
 
 
 # Legacy simulation-only approval endpoints were retired. Real endpoint actions
-# are exposed only by firstlight_response_api.py's guarded Wazuh response routes.
+# are exposed only by firstlight_response_api.py's guarded native response routes.
 
 
 @router.get("/firstlight/jobs")
@@ -2242,7 +2409,10 @@ def investigate_persisted_case(body: dict, user: User = Depends(current_user), d
         actual = hashlib.sha256(raw).hexdigest()
         valid = hmac.compare_digest(actual, row.source_sha256)
         try:
-            details = json.loads(raw.decode("utf-8")) if row.content_type == "application/json" else {}
+            parsed = json.loads(raw.decode("utf-8")) if row.content_type == "application/json" else {}
+            details = row.metadata_json if isinstance(row.metadata_json, dict) and row.metadata_json else (parsed if isinstance(parsed, dict) else {})
+            if isinstance(details.get("source_details"), dict):
+                details = details["source_details"]
         except (ValueError, UnicodeDecodeError):
             details = {}
         record = {"event_id": row.id, "timestamp": row.observed_at.isoformat(), "source": row.source_label,
@@ -2259,32 +2429,3 @@ def investigate_persisted_case(body: dict, user: User = Depends(current_user), d
         "limitations": ["Only evidence already stored in this SATARK case was analyzed.",
         "Evidence digest verification is limited to the stored bytes and does not independently prove original source authenticity.",
         "No live response action was executed."]}
-
-
-
-@router.get("/firstlight/wazuh/alerts")
-def list_wazuh_alerts(tenant_id: str, limit: int = 100, since: str | None = None,
-                      user: User = Depends(current_user), db: Session = Depends(db_session)):
-    require_membership(db, user, tenant_id)
-    if not 1 <= limit <= 500:
-        raise HTTPException(422, "limit must be between 1 and 500")
-    configured_tenant = os.getenv("FIRSTLIGHT_WAZUH_TENANT_ID", "").strip().lower()
-    if not UUID_RE.fullmatch(configured_tenant):
-        raise HTTPException(503, "Wazuh connector tenant is not configured.")
-    if not hmac.compare_digest(tenant_id.lower(), configured_tenant):
-        raise HTTPException(403, "Wazuh source is not configured for this workspace.")
-    if len(os.getenv("FIRSTLIGHT_WAZUH_INDEXER_USERNAME", "")) == 0 or len(os.getenv("FIRSTLIGHT_WAZUH_INDEXER_PASSWORD", "")) == 0:
-        raise HTTPException(503, "Wazuh connector is not configured.")
-    try:
-        events = fetch_configured_alerts(limit=limit, since=since, order="desc")
-    except WazuhConfigurationError as exc:
-        raise HTTPException(503, "Wazuh connector configuration is invalid.") from exc
-    except ValueError as exc:
-        raise HTTPException(422, str(exc)) from exc
-    except WazuhConnectorError as exc:
-        raise HTTPException(502, "Wazuh Indexer is temporarily unavailable.") from exc
-    return {"source": "wazuh-indexer", "mode": "read_only_fetch", "persisted": False,
-        "count": len(events), "events": events,
-        "limitations": ["One bounded page only; alerts are not automatically persisted.",
-            "Requires a dedicated read-only Wazuh Indexer account.",
-            "A source digest does not independently prove authenticity."]}

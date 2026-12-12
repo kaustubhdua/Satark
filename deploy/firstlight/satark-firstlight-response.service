@@ -1,0 +1,32 @@
+[Unit]
+Description=FIRSTLIGHT unprivileged native endpoint response command agent
+Wants=network-online.target
+After=network-online.target satark-firstlight-firewall.service
+Requires=satark-firstlight-firewall.service
+Documentation=https://github.com/kaustubhdua/Satark/blob/main/docs/NATIVE_ENDPOINT_SENSOR.md
+
+[Service]
+Type=oneshot
+User=satark-sensor
+Group=satark-sensor
+EnvironmentFile=/etc/satark-firstlight/agent.env
+LoadCredential=sensor.key:/etc/satark-firstlight/sensor.key
+AmbientCapabilities=
+CapabilityBoundingSet=
+ExecStart=/opt/satark-firstlight/venv/bin/python /opt/satark-firstlight/firstlight_native_agent.py respond-once --url ${FIRSTLIGHT_SENSOR_URL} --agent-id ${FIRSTLIGHT_SENSOR_ID} --key-file %d/sensor.key --receipt-file /var/lib/satark-firstlight/response-receipts.json
+StateDirectory=satark-firstlight
+StateDirectoryMode=0700
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+NoNewPrivileges=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+LockPersonality=true
+MemoryDenyWriteExecute=true
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+ReadWritePaths=/var/lib/satark-firstlight
+UMask=0077

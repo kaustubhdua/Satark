@@ -1,5 +1,3 @@
-import attackCatalog from './firstlight-attack-techniques.json' with { type: 'json' };
-
 /** FIRSTLIGHT deterministic investigation engine — JavaScript port of firstlight_engine.py + firstlight_rules.py.
  *
  * It lets the browser-only workspace run the same ten rules the hosted worker runs, over the same sealed
@@ -12,8 +10,8 @@ import attackCatalog from './firstlight-attack-techniques.json' with { type: 'js
  * reproduced exactly. Rules read strings and small integers, so these do not change findings on real telemetry.
  */
 
-const ATTACK_TECHNIQUES = new Map(attackCatalog.techniques.map(item => [item.id, item]));
-const attackContext = ids => (ids || []).map(id => ATTACK_TECHNIQUES.get(id)).filter(Boolean).map(item => structuredClone(item));
+import attackCatalog from './firstlight-attack-techniques.json' with { type: 'json' };
+import { correlateEvidence } from './firstlight-correlation.mjs';
 
 export const RULE_VERSION = '1.1.0';
 export const RULE_REVIEW_DATE = '2026-12-03';
@@ -30,12 +28,19 @@ const RULES = {
   'Potentially suspicious network activity': { rule_id: 'FL-NETWORK-001', description: 'Flags network activity summaries with indicators that merit destination and process review.', severity: 'medium', attack_techniques: [], logic_type: 'network_indicator_heuristic', limitations: ['Destination reputation is not independently checked; temporal correlation does not prove causation.'], false_positive_notes: ['Shared hosting, CDNs, security scanners, and newly provisioned services can appear unusual.'], test_fixture_refs: ['tests/test_firstlight_rules.py'] },
   'Possible data staging': { rule_id: 'FL-DISCOVERY-001', description: 'Flags file paths or archive names that may indicate data staging for further investigation.', severity: 'high', attack_techniques: ['T1074'], logic_type: 'file_path_heuristic', limitations: ['File paths and archive names do not prove collection, staging, or exfiltration.'], false_positive_notes: ['Backups, packaging, build artifacts, and ordinary archive workflows can match these patterns.'], test_fixture_refs: ['tests/test_firstlight_rules.py'] },
   'Follow-on identity session': { rule_id: 'FL-IDENTITY-003', description: 'Correlates a session event with a preceding authentication event for analyst review.', severity: 'info', attack_techniques: ['T1078'], logic_type: 'temporal_correlation', limitations: ['A session following authentication is expected in normal activity; verify account and session provenance.'], false_positive_notes: ['Normal application sessions and token refresh activity commonly follow authentication.'], test_fixture_refs: ['tests/test_firstlight_rules.py'] },
+  'Repeated failed endpoint authentications': { rule_id: 'FL-NATIVE-AUTH-001', description: 'Flags at least five failed authentication events from one source IP within five minutes on a native sensor.', severity: 'high', attack_techniques: ['T1110'], logic_type: 'time_window_threshold', limitations: ['A failure burst does not prove password guessing, account compromise, or intent.'], false_positive_notes: ['Shared NAT, scanners, misconfigured clients, and mistyped credentials can produce bursts.'], test_fixture_refs: ['tests/test_firstlight_engine.py::test_native_auth_failure_burst'], review_date: '2026-12-08' },
+  'Successful authentication after a failure burst': { rule_id: 'FL-NATIVE-AUTH-002', description: 'Flags a successful authentication from the same source IP within thirty minutes after a five-failure burst.', severity: 'critical', attack_techniques: ['T1110', 'T1078'], logic_type: 'sequence_correlation', limitations: ['The sequence is a triage signal and does not establish that credentials were guessed or used by an adversary.'], false_positive_notes: ['Shared NAT, scanners, password resets, and legitimate users retrying credentials can produce this sequence.'], test_fixture_refs: ['tests/test_firstlight_engine.py::test_native_auth_success_after_failure_burst'], review_date: '2026-12-08' },
+  'Outbound connection to a commonly abused service port': { rule_id: 'FL-NATIVE-NET-001', description: 'Flags native sensor observations of outbound connections to public IPs on a small set of commonly abused service ports.', severity: 'medium', attack_techniques: [], logic_type: 'network_port_heuristic', limitations: ['Port and destination metadata alone do not establish command and control, process intent, or malicious payload.'], false_positive_notes: ['Legitimate remote administration, custom services, labs, and application protocols may use these ports.'], test_fixture_refs: ['tests/test_firstlight_engine.py::test_native_outbound_abused_port'], review_date: '2026-12-08' },
+  'Script-capable process launched from a temporary directory': { rule_id: 'FL-NATIVE-PROC-001', description: 'Flags script-capable processes whose executable path is under a temporary or shared-memory directory.', severity: 'high', attack_techniques: ['T1059'], logic_type: 'process_path_heuristic', limitations: ['The rule does not inspect script contents, parent process, command line, or execution intent.'], false_positive_notes: ['Installers, package managers, test runners, and legitimate temporary scripts can match.'], test_fixture_refs: ['tests/test_firstlight_engine.py::test_native_temp_directory_script_process'], review_date: '2026-12-08' },
 };
 
 export function ruleMetadata(title) {
   const entry = RULES[title];
   if (!entry) return { rule_id: 'FL-UNMAPPED-000', rule_version: RULE_VERSION, rule_source: 'FIRSTLIGHT', rule_author: RULE_AUTHOR, rule_review_date: RULE_REVIEW_DATE, attack_techniques: [], attack_context: [], logic_type: 'unmapped', rule_limitations: ['No versioned rule metadata is registered for this finding.'], false_positive_notes: ['Unmapped findings require analyst review; no precision claim is available.'], test_fixture_refs: [] };
-  return { ...structuredClone(entry), attack_context: attackContext(entry.attack_techniques), rule_version: RULE_VERSION, rule_source: 'FIRSTLIGHT', rule_author: RULE_AUTHOR, rule_review_date: RULE_REVIEW_DATE, rule_limitations: [...entry.limitations], false_positive_notes: [...entry.false_positive_notes], test_fixture_refs: [...entry.test_fixture_refs] };
+  const metadata = structuredClone(entry);
+  const reviewDate = metadata.review_date || RULE_REVIEW_DATE;
+  delete metadata.review_date;
+  return { ...metadata, attack_context: attackContext(entry.attack_techniques), rule_version: RULE_VERSION, rule_source: 'FIRSTLIGHT', rule_author: RULE_AUTHOR, rule_review_date: reviewDate, rule_limitations: [...entry.limitations], false_positive_notes: [...entry.false_positive_notes], test_fixture_refs: [...entry.test_fixture_refs] };
 }
 export function ruleTitles() { return Object.keys(RULES); }
 
@@ -208,6 +213,8 @@ export async function prioritizeEvidence(evidence, now) {
 }
 
 // ---------- investigation ----------
+const ATTACK_TECHNIQUES = new Map(attackCatalog.techniques.map(item => [item.id, item]));
+const attackContext = ids => (ids || []).map(id => ATTACK_TECHNIQUES.get(id)).filter(Boolean).map(item => structuredClone(item));
 const NO_MATCH_TITLE = 'No rule matched — analyst review required';
 
 export async function investigateCase(caseObj, evidence, options = {}) {
@@ -242,6 +249,7 @@ export async function investigateCase(caseObj, evidence, options = {}) {
   };
 
   const records = [...validRecords.entries()];
+  const nativeAuth = new Map();
   for (const [evidenceId, record] of records) {
     const kind = strGet(record, 'kind').toLowerCase();
     const source = strGet(record, 'source').toLowerCase();
@@ -295,11 +303,41 @@ export async function investigateCase(caseObj, evidence, options = {}) {
         'medium', [evidenceId], 'low');
     }
 
-    const parent = strGet(details, 'parent').toLowerCase();
-    const processName = strGet(details, 'process').toLowerCase();
+    const nativeProvider = details.provider === 'firstlight-native-sensor';
+    const nativeDetails = nativeProvider && isObject(details.details) ? details.details : {};
+    const processContext = nativeProvider ? nativeDetails : details;
+    const parent = strGet(processContext, 'parent').toLowerCase();
+    const processName = strGet(processContext, 'process').toLowerCase();
+    const executable = strGet(processContext, 'executable').toLowerCase();
     const unusualParent = containsAny(parent, ['outlook', 'winword', 'excel', 'browser', 'email']);
     const scriptProcess = containsAny(processName, ['powershell', 'wscript', 'cscript', 'cmd.exe', 'bash', 'python']);
-    if (kind === 'process' && (get(details, 'rule', null) === 'unusual_parent_child' || (unusualParent && scriptProcess))) {
+
+    if (nativeProvider && kind === 'network_connection') {
+      const remoteIp = strGet(nativeDetails, 'remote_ip');
+      const remotePort = get(nativeDetails, 'remote_port', null);
+      if (isGlobalIp(remoteIp) && [1337, 2323, 4444, 5555, 6667, 31337].includes(remotePort)) {
+        addRule('Outbound connection to a commonly abused service port',
+          'The native Linux sensor observed an outbound connection to a public address on a port sometimes associated with remote-control or botnet services. Port usage alone is not proof of compromise; validate the destination, process owner and business context.',
+          'medium', [evidenceId], 'low');
+      }
+    }
+    if (nativeProvider && kind === 'process_start' && scriptProcess &&
+        ['/tmp/', '/var/tmp/', '/dev/shm/'].some(prefix => executable.startsWith(prefix))) {
+      addRule('Script-capable process launched from a temporary directory',
+        'The native Linux sensor observed a script-capable executable running from a temporary or shared-memory directory. This location is unusual but not proof of malicious execution; validate package provenance, owner and process ancestry.',
+        'high', [evidenceId], 'medium');
+    }
+    if (nativeProvider && ['auth_failed', 'auth_success'].includes(kind) &&
+        typeof nativeDetails.source_ip === 'string' && nativeDetails.source_ip.trim()) {
+      const observed = timestampMs(get(record, 'timestamp', null));
+      if (Number.isFinite(observed)) {
+        const group = nativeAuth.get(nativeDetails.source_ip) || [];
+        group.push({ observed, evidenceId, kind });
+        nativeAuth.set(nativeDetails.source_ip, group);
+      }
+    }
+
+    if (kind === 'process' && (get(processContext, 'rule', null) === 'unusual_parent_child' || (unusualParent && scriptProcess))) {
       addRule('Unusual process ancestry',
         'The source records a script-capable process with a potentially unusual parent or rule match. Correlate with endpoint telemetry before inferring intent.',
         'high', [evidenceId], 'medium');
@@ -339,6 +377,34 @@ export async function investigateCase(caseObj, evidence, options = {}) {
         addRule('Follow-on identity session',
           'A session record follows an authentication event for the same account or an unspecified account. Confirm session provenance before taking action.',
           'medium', [priorAuth[priorAuth.length - 1][0], evidenceId], 'medium');
+      }
+    }
+  }
+
+  for (const [sourceIp, authEvents] of nativeAuth) {
+    authEvents.sort((a, b) => a.observed - b.observed);
+    const failures = authEvents.filter(item => item.kind === 'auth_failed');
+    let start = 0;
+    let burstRefs = [];
+    let burstEnd = null;
+    for (let end = 0; end < failures.length; end++) {
+      while (start < end && failures[end].observed - failures[start].observed > 5 * 60 * 1000) start++;
+      if (end - start + 1 >= 5) {
+        burstRefs = failures.slice(start, end + 1).slice(-20).map(item => item.evidenceId);
+        burstEnd = failures[end].observed;
+        break;
+      }
+    }
+    if (burstEnd !== null) {
+      addRule('Repeated failed endpoint authentications',
+        `At least five failed authentication events from source ${sourceIp} occurred within five minutes on a FIRSTLIGHT native-sensor endpoint. Shared NAT, scanners and mistyped credentials can produce similar patterns; validate the endpoint and source context.`,
+        'high', burstRefs, 'medium');
+      const laterSuccess = authEvents.find(item => item.kind === 'auth_success' &&
+        item.observed >= burstEnd && item.observed <= burstEnd + 30 * 60 * 1000);
+      if (laterSuccess) {
+        addRule('Successful authentication after a failure burst',
+          `A successful authentication from ${sourceIp} followed a five-failure burst within 30 minutes. This sequence is a triage signal, not proof that credentials were guessed.`,
+          'critical', burstRefs.slice(-5).concat([laterSuccess.evidenceId]), 'medium');
       }
     }
   }
@@ -383,11 +449,39 @@ export async function investigateCase(caseObj, evidence, options = {}) {
     { agent_id: 'verification', name: 'Verification & Gap Agent', mode: 'deterministic', status: 'completed', inputs: findings.length, outputs: findings.filter(f => f.evidence_ids.length).length,
       evidence_ids: referencedIds, summary: `Checked evidence references and recorded ${gaps.length} explicit evidence gap(s); unsupported claims remain unverified.` },
   ];
+  const correlations = correlateEvidence(
+    records.map(([id, record]) => ({
+      id,
+      source: strGet(record, 'source'),
+      summary: strGet(record, 'summary'),
+      details: isObject(record.details) ? record.details : {},
+    })),
+  );
   return { schema_version: '1.1', case_id: caseId,
     orchestrator: { status: 'completed', mode: 'bounded_deterministic', strategy: 'Preserve → triage → detect/correlate → reconstruct → verify',
       agent_count: agentTrace.length, model_agents_enabled: false,
       note: 'Named stages are deterministic workflow agents in this prototype, not independent LLM agents.' },
-    agents: agentTrace, agent_trace: agentTrace, findings, evidence_priorities: evidencePriorities, timeline, gaps };
+    agents: agentTrace, agent_trace: agentTrace, findings, correlations, evidence_priorities: evidencePriorities, timeline, gaps };
+}
+
+function isGlobalIp(value) {
+  if (typeof value !== 'string') return false;
+  const parts = value.split('.');
+  if (parts.length === 4 && parts.every(part => /^\d{1,3}$/.test(part) && Number(part) <= 255)) {
+    const [a, b, c] = parts.map(Number);
+    if (a === 0 || a === 10 || a === 127 || a >= 224 || (a === 169 && b === 254) ||
+        (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) ||
+        (a === 100 && b >= 64 && b <= 127) || (a === 192 && b === 0) ||
+        (a === 192 && b === 0 && c === 2) || (a === 198 && (b === 18 || b === 19 || b === 51)) ||
+        (a === 203 && b === 0 && c === 113)) return false;
+    return true;
+  }
+  const ip = value.toLowerCase();
+  if (!ip.includes(':') || ip === '::' || ip === '::1' || ip.startsWith('fc') ||
+      ip.startsWith('fd') || ip.startsWith('fe8') || ip.startsWith('fe9') ||
+      ip.startsWith('fea') || ip.startsWith('feb') || ip.startsWith('ff') ||
+      ip.startsWith('2001:db8:')) return false;
+  return /^[23][0-9a-f:]+$/.test(ip);
 }
 
 function cmpNum(a, b) { return a === b ? 0 : a < b ? -1 : 1; }

@@ -1,0 +1,6 @@
+# Verified non-secret fixtures introduced in the integration branch.
+# These are a local PostgreSQL test password, deterministic idempotency labels,
+# and a documented placeholder sensor key. Current files use obvious dummy values.
+b55818c927789feb17ab9658136e123ba7c93dbc:tests/test_firstlight_native_idempotency.py:generic-api-key:22
+b55818c927789feb17ab9658136e123ba7c93dbc:tests/test_firstlight_response_executor.py:generic-api-key:92
+b55818c927789feb17ab9658136e123ba7c93dbc:deploy/production.env.example:generic-api-key:44

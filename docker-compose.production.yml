@@ -7,6 +7,7 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set a strong POSTGRES_PASSWORD in the private .env file}
       SATARK_RUNTIME_DB_PASSWORD: ${SATARK_RUNTIME_DB_PASSWORD:?Set a strong runtime DB password}
       SATARK_BACKUP_DB_PASSWORD: ${SATARK_BACKUP_DB_PASSWORD:?Set a separate backup DB password}
+      SATARK_WORKER_DB_PASSWORD: ${SATARK_WORKER_DB_PASSWORD:?Set a separate worker DB password}
     volumes:
       - postgres_data:/var/lib/postgresql/data
       - ./deploy/postgres-init:/docker-entrypoint-initdb.d:ro
@@ -24,9 +25,21 @@ services:
     build:
       context: .
       dockerfile: Dockerfile.firstlight-api
+    env_file:
+      - path: ./secrets/aws-api.env
+        required: false
     environment:
-      SATARK_DATABASE_URL: ${SATARK_DATABASE_URL:?Set a URL using postgresql+psycopg and the private DB password}
+      SATARK_DATABASE_URL: ${SATARK_DATABASE_URL:?Set a URL using postgresql+psycopg and the private runtime DB password}
+      SATARK_MIGRATION_DATABASE_URL: ${SATARK_MIGRATION_DATABASE_URL:?Set the privileged startup migration URL}
+      SATARK_WORKER_DB_PASSWORD: ${SATARK_WORKER_DB_PASSWORD:?Set a separate investigation worker DB password}
       SATARK_EVIDENCE_DIR: /data/evidence
+      SATARK_EVIDENCE_BACKEND: ${SATARK_EVIDENCE_BACKEND:-filesystem}
+      SATARK_S3_BUCKET: ${SATARK_S3_BUCKET:-}
+      SATARK_S3_PREFIX: ${SATARK_S3_PREFIX:-}
+      SATARK_S3_ENDPOINT_URL: ${SATARK_S3_ENDPOINT_URL:-}
+      SATARK_S3_REGION: ${SATARK_S3_REGION:-}
+      SATARK_S3_SSE: ${SATARK_S3_SSE:-}
+      SATARK_S3_KMS_KEY_ID: ${SATARK_S3_KMS_KEY_ID:-}
       FIRSTLIGHT_RESPONSE_DB: /data/firstlight-response.sqlite3
       SATARK_AUTO_CREATE_SCHEMA: "false"
       SATARK_PUBLIC_BASE_URL: https://${SATARK_DOMAIN:?Set SATARK_DOMAIN}
@@ -40,24 +53,13 @@ services:
       SATARK_SMTP_FROM: ${SATARK_SMTP_FROM:?Configure SMTP}
       SATARK_SMTP_USE_SSL: ${SATARK_SMTP_USE_SSL:-false}
       FIRSTLIGHT_API_TOKEN: ${FIRSTLIGHT_API_TOKEN:?Set an independent 32+ byte random API token}
-      FIRSTLIGHT_WAZUH_SYNC_TOKEN: ${FIRSTLIGHT_WAZUH_SYNC_TOKEN:?Set an independent 32+ byte Wazuh sync token}
-      FIRSTLIGHT_WAZUH_INDEXER_URL: ${FIRSTLIGHT_WAZUH_INDEXER_URL:-}
-      FIRSTLIGHT_WAZUH_INDEXER_USERNAME: ${FIRSTLIGHT_WAZUH_INDEXER_USERNAME:-}
-      FIRSTLIGHT_WAZUH_INDEXER_PASSWORD: ${FIRSTLIGHT_WAZUH_INDEXER_PASSWORD:-}
-      FIRSTLIGHT_WAZUH_INDEXER_CA_BUNDLE: ${FIRSTLIGHT_WAZUH_INDEXER_CA_BUNDLE:-}
-      FIRSTLIGHT_WAZUH_INDEX_PATTERN: ${FIRSTLIGHT_WAZUH_INDEX_PATTERN:-wazuh-alerts-*}
-      FIRSTLIGHT_WAZUH_ALLOWED_AGENT_IDS: ${FIRSTLIGHT_WAZUH_ALLOWED_AGENT_IDS:-}
-      FIRSTLIGHT_WAZUH_MANAGER_API_URL: ${FIRSTLIGHT_WAZUH_MANAGER_API_URL:-}
-      FIRSTLIGHT_WAZUH_MANAGER_USERNAME: ${FIRSTLIGHT_WAZUH_MANAGER_USERNAME:-}
-      FIRSTLIGHT_WAZUH_MANAGER_PASSWORD: ${FIRSTLIGHT_WAZUH_MANAGER_PASSWORD:-}
-      FIRSTLIGHT_WAZUH_MANAGER_CA_BUNDLE: ${FIRSTLIGHT_WAZUH_MANAGER_CA_BUNDLE:-}
-      FIRSTLIGHT_WAZUH_RESPONSE_AGENT_IDS: ${FIRSTLIGHT_WAZUH_RESPONSE_AGENT_IDS:-}
-      FIRSTLIGHT_WAZUH_MANAGER_ALLOW_HTTP: "false"
-      SATARK_ENABLE_LIVE_RESPONSE: "false"
+      FIRSTLIGHT_SENSOR_ENCRYPTION_KEY: ${FIRSTLIGHT_SENSOR_ENCRYPTION_KEY:-}
+      FIRSTLIGHT_SENSOR_ENCRYPTION_KEYS: ${FIRSTLIGHT_SENSOR_ENCRYPTION_KEYS:-}
+      SATARK_ENABLE_LIVE_RESPONSE: ${SATARK_ENABLE_LIVE_RESPONSE:-false}
+      FIRSTLIGHT_NATIVE_PROTECTED_NETWORKS: ${FIRSTLIGHT_NATIVE_PROTECTED_NETWORKS:-}
       SATARK_TRUSTED_PROXY_IPS: 172.31.240.0/24
     volumes:
       - satark_data:/data
-      - ./secrets/wazuh:/run/secrets:ro
     depends_on:
       db:
         condition: service_healthy
@@ -85,9 +87,19 @@ services:
         /app/scripts/run_satark_backup.sh
         sleep "${SATARK_BACKUP_INTERVAL_SECONDS:-86400}"
       done
+    env_file:
+      - path: ./secrets/aws-backup.env
+        required: false
     environment:
       SATARK_BACKUP_DATABASE_URL: ${SATARK_BACKUP_DATABASE_URL:?Set the satark_backup BYPASSRLS connection URL}
       SATARK_EVIDENCE_DIR: /data/evidence
+      SATARK_EVIDENCE_BACKEND: ${SATARK_EVIDENCE_BACKEND:-filesystem}
+      SATARK_S3_BUCKET: ${SATARK_S3_BUCKET:-}
+      SATARK_S3_PREFIX: ${SATARK_S3_PREFIX:-}
+      SATARK_S3_ENDPOINT_URL: ${SATARK_S3_ENDPOINT_URL:-}
+      SATARK_S3_REGION: ${SATARK_S3_REGION:-}
+      SATARK_S3_SSE: ${SATARK_S3_SSE:-}
+      SATARK_S3_KMS_KEY_ID: ${SATARK_S3_KMS_KEY_ID:-}
       FIRSTLIGHT_RESPONSE_DB: /data/firstlight-response.sqlite3
       RESTIC_REPOSITORY: ${RESTIC_REPOSITORY:?Set an independent off-host Restic repository}
       RESTIC_PASSWORD_FILE: /run/secrets/restic-password
@@ -98,9 +110,6 @@ services:
       RESTIC_KEEP_DAILY: ${RESTIC_KEEP_DAILY:-7}
       RESTIC_KEEP_WEEKLY: ${RESTIC_KEEP_WEEKLY:-4}
       RESTIC_KEEP_MONTHLY: ${RESTIC_KEEP_MONTHLY:-12}
-      AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID:-}
-      AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY:-}
-      AWS_DEFAULT_REGION: ${AWS_DEFAULT_REGION:-}
     volumes:
       - satark_data:/data:ro
       - satark_backups:/backups
@@ -117,14 +126,26 @@ services:
     networks: [backend]
 
   firstlight-investigation-worker:
+    stop_grace_period: 60s
     build:
       context: .
       dockerfile: Dockerfile.firstlight-investigation-worker
+    env_file:
+      - path: ./secrets/aws-evidence-read.env
+        required: false
     environment:
-      SATARK_DATABASE_URL: ${SATARK_DATABASE_URL:?Set SATARK_DATABASE_URL}
+      SATARK_DATABASE_URL: ${SATARK_WORKER_DATABASE_URL:?Set a separate satark_worker connection URL}
       SATARK_EVIDENCE_DIR: /data/evidence
+      SATARK_EVIDENCE_BACKEND: ${SATARK_EVIDENCE_BACKEND:-filesystem}
+      SATARK_S3_BUCKET: ${SATARK_S3_BUCKET:-}
+      SATARK_S3_PREFIX: ${SATARK_S3_PREFIX:-}
+      SATARK_S3_ENDPOINT_URL: ${SATARK_S3_ENDPOINT_URL:-}
+      SATARK_S3_REGION: ${SATARK_S3_REGION:-}
+      SATARK_S3_SSE: ${SATARK_S3_SSE:-}
+      SATARK_S3_KMS_KEY_ID: ${SATARK_S3_KMS_KEY_ID:-}
       FIRSTLIGHT_JOB_POLL_SECONDS: ${FIRSTLIGHT_JOB_POLL_SECONDS:-5}
       FIRSTLIGHT_JOB_LEASE_SECONDS: ${FIRSTLIGHT_JOB_LEASE_SECONDS:-120}
+      FIRSTLIGHT_JOB_RETRY_BASE_SECONDS: ${FIRSTLIGHT_JOB_RETRY_BASE_SECONDS:-5}
       OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-http://ollama:11434}
       FIRSTLIGHT_OLLAMA_MODEL: ${FIRSTLIGHT_OLLAMA_MODEL:-qwen2.5:3b}
       FIRSTLIGHT_MODEL_AGENTS_ENABLED: ${FIRSTLIGHT_MODEL_AGENTS_ENABLED:-false}
@@ -134,41 +155,16 @@ services:
       firstlight-api:
         condition: service_healthy
     restart: unless-stopped
-    security_opt:
-      - no-new-privileges:true
-    cap_drop: [ALL]
-    read_only: true
-    tmpfs: ["/tmp:size=32m,mode=1777"]
-    networks: [backend]
-
-  firstlight-wazuh-worker:
-    profiles: ["wazuh"]
-    build:
-      context: .
-      dockerfile: Dockerfile.firstlight-worker
-    environment:
-      SATARK_DATABASE_URL: ${SATARK_DATABASE_URL:?Set SATARK_DATABASE_URL}
-      SATARK_EVIDENCE_DIR: /data/evidence
-      FIRSTLIGHT_WAZUH_INDEXER_URL: ${FIRSTLIGHT_WAZUH_INDEXER_URL:?Configure private Wazuh Indexer}
-      FIRSTLIGHT_WAZUH_INDEXER_USERNAME: ${FIRSTLIGHT_WAZUH_INDEXER_USERNAME:?Configure read-only Indexer identity}
-      FIRSTLIGHT_WAZUH_INDEXER_PASSWORD: ${FIRSTLIGHT_WAZUH_INDEXER_PASSWORD:?Configure read-only Indexer identity}
-      FIRSTLIGHT_WAZUH_INDEXER_CA_BUNDLE: ${FIRSTLIGHT_WAZUH_INDEXER_CA_BUNDLE:-}
-      FIRSTLIGHT_WAZUH_INDEX_PATTERN: ${FIRSTLIGHT_WAZUH_INDEX_PATTERN:-wazuh-alerts-*}
-      FIRSTLIGHT_WAZUH_ALLOWED_AGENT_IDS: ${FIRSTLIGHT_WAZUH_ALLOWED_AGENT_IDS:?Set agent allowlist}
-      FIRSTLIGHT_WAZUH_TENANT_ID: ${FIRSTLIGHT_WAZUH_TENANT_ID:?Set tenant ID}
-      FIRSTLIGHT_WAZUH_CASE_ID: ${FIRSTLIGHT_WAZUH_CASE_ID:?Set case ID}
-      FIRSTLIGHT_WAZUH_ACTOR_ID: ${FIRSTLIGHT_WAZUH_ACTOR_ID:?Set actor ID}
-      FIRSTLIGHT_WAZUH_INITIAL_SINCE: ${FIRSTLIGHT_WAZUH_INITIAL_SINCE:-}
-      FIRSTLIGHT_WAZUH_PAGE_SIZE: ${FIRSTLIGHT_WAZUH_PAGE_SIZE:-100}
-      FIRSTLIGHT_WAZUH_OVERLAP_SECONDS: ${FIRSTLIGHT_WAZUH_OVERLAP_SECONDS:-300}
-      FIRSTLIGHT_WAZUH_POLL_SECONDS: ${FIRSTLIGHT_WAZUH_POLL_SECONDS:-60}
-    volumes:
-      - satark_data:/data
-      - ./secrets/wazuh:/run/secrets:ro
-    depends_on:
-      firstlight-api:
-        condition: service_healthy
-    restart: unless-stopped
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import os; from sqlalchemy import create_engine, text; engine=create_engine(os.environ['SATARK_DATABASE_URL']); connection=engine.connect(); assert connection.execute(text('SELECT current_user')).scalar_one() == 'satark_worker'; connection.close(); engine.dispose()"
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
     security_opt:
       - no-new-privileges:true
     cap_drop: [ALL]
@@ -185,7 +181,6 @@ services:
       SATARK_API_INTERNAL_URL: http://firstlight-api:8788
       FIRSTLIGHT_API_URL: http://firstlight-api:8788
       FIRSTLIGHT_API_TOKEN: ${FIRSTLIGHT_API_TOKEN:?Set an independent 32+ byte random API token}
-      FIRSTLIGHT_WAZUH_SYNC_TOKEN: ${FIRSTLIGHT_WAZUH_SYNC_TOKEN:?Set an independent 32+ byte Wazuh sync token}
       # Shared rate limiting through the self-hosted Redis REST proxy below
       # (same protocol as Upstash, so no hosted account is needed).
       UPSTASH_REDIS_REST_URL: http://redis-rest:80

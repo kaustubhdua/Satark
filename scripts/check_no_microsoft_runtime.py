@@ -43,7 +43,7 @@ def runtime_files() -> list[Path]:
     for path in ROOT.iterdir():
         if path.is_file() and (path.suffix in EXTENSIONS or path.name in {
             ".env.example", "Dockerfile", "Dockerfile.firstlight-api",
-            "Dockerfile.firstlight-worker", "Dockerfile.firstlight-investigation-worker",
+            "Dockerfile.firstlight-investigation-worker",
         }):
             files.add(path)
     scan_roots = (

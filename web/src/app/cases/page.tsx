@@ -15,13 +15,13 @@ type CaseRow = {
   tenant_id: string;
   title: string;
   status: 'open' | 'contained' | 'resolved' | 'archived';
-  severity: 'unknown' | 'low' | 'medium' | 'high' | 'critical';
+  severity: 'unknown' | 'info' | 'low' | 'medium' | 'high' | 'critical';
   created_at: string;
   updated_at: string;
 };
 
 const STATUSES: CaseRow['status'][] = ['open', 'contained', 'resolved', 'archived'];
-const SEVERITIES: CaseRow['severity'][] = ['unknown', 'low', 'medium', 'high', 'critical'];
+const SEVERITIES: CaseRow['severity'][] = ['unknown', 'info', 'low', 'medium', 'high', 'critical'];
 
 function formatDate(value: string) {
   const date = new Date(value);
@@ -40,6 +40,7 @@ export default function CasesPage() {
   const [severity, setSeverity] = useState<CaseRow['severity']>('unknown');
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<'all' | CaseRow['status']>('all');
+  const [severityFilter, setSeverityFilter] = useState<'all' | CaseRow['severity']>('all');
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [busyCase, setBusyCase] = useState('');
@@ -180,9 +181,12 @@ export default function CasesPage() {
 
   const visibleCases = useMemo(() => {
     const needle = search.trim().toLowerCase();
-    return cases.filter(item => (statusFilter === 'all' || item.status === statusFilter) &&
-      (!needle || item.title.toLowerCase().includes(needle) || item.id.toLowerCase().includes(needle)));
-  }, [cases, search, statusFilter]);
+    return cases.filter(item =>
+      (statusFilter === 'all' || item.status === statusFilter) &&
+      (severityFilter === 'all' || item.severity === severityFilter) &&
+      (!needle || item.title.toLowerCase().includes(needle) || item.id.toLowerCase().includes(needle)),
+    );
+  }, [cases, search, statusFilter, severityFilter]);
 
   const summary = useMemo(() => ({
     open: cases.filter(item => item.status === 'open').length,
@@ -243,6 +247,7 @@ export default function CasesPage() {
               <div className="workspace-grid case-metrics" aria-label="Case summary">
                 <article className="workspace-card"><div className="eyebrow">Open</div><h3>{summary.open}</h3><p>Cases needing active review.</p></article>
                 <article className="workspace-card"><div className="eyebrow">Contained</div><h3>{summary.contained}</h3><p>Cases marked as contained.</p></article>
+                <article className="workspace-card"><div className="eyebrow">Resolved</div><h3>{summary.resolved}</h3><p>Cases closed or resolved.</p></article>
                 <article className="workspace-card"><div className="eyebrow">High priority</div><h3>{summary.highPriority}</h3><p>Cases with high or critical severity.</p></article>
               </div>
               {error && <p className="error-message" role="alert">{error}</p>}
@@ -284,6 +289,10 @@ export default function CasesPage() {
                   <select id="case-status-filter" value={statusFilter} onChange={event => setStatusFilter(event.target.value as typeof statusFilter)}>
                     <option value="all">All statuses</option>{STATUSES.map(item => <option key={item} value={item}>{item[0].toUpperCase() + item.slice(1)}</option>)}
                   </select></div>
+                <div><label className="field-label" htmlFor="case-severity-filter">Filter by severity</label>
+                  <select id="case-severity-filter" value={severityFilter} onChange={event => setSeverityFilter(event.target.value as typeof severityFilter)}>
+                    <option value="all">All severities</option>{SEVERITIES.map(item => <option key={item} value={item}>{item[0].toUpperCase() + item.slice(1)}</option>)}
+                  </select></div>
               </div>
               {loading ? <p className="empty-state" role="status">Loading workspace cases…</p> :
                 visibleCases.length ? <div className="case-register">
@@ -323,7 +332,7 @@ export default function CasesPage() {
                     <Activity size={22} />
                     <h3>{cases.length ? 'No cases match these filters' : 'No cases in this workspace yet'}</h3>
                     <p>{cases.length ? 'Clear the search or choose another status.' : 'Create the first case above. Your saved cases remain scoped to this workspace.'}</p>
-                    {cases.length > 0 && <button type="button" className="btn btn-secondary" onClick={() => { setSearch(''); setStatusFilter('all'); }}>Clear filters</button>}
+                    {cases.length > 0 && <button type="button" className="btn btn-secondary" onClick={() => { setSearch(''); setStatusFilter('all'); setSeverityFilter('all'); }}>Clear filters</button>}
                   </div>}
               {summary.resolved > 0 && <p className="hint">{summary.resolved} resolved case{summary.resolved === 1 ? '' : 's'} retained in the workspace history.</p>}
             </section>

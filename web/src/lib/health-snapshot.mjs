@@ -22,7 +22,6 @@ export function buildHealthSnapshot(env = {}) {
   const localModelConfigured = hasValue(env.SATARK_OLLAMA_BASE_URL) && hasValue(env.SATARK_OLLAMA_MODEL);
   const firstlightApiUrlValid = isFirstlightBackendUrl(env.FIRSTLIGHT_API_URL, env.VERCEL !== '1');
   const firstlightApiTokenConfigured = hasValue(env.FIRSTLIGHT_API_TOKEN) && env.FIRSTLIGHT_API_TOKEN.trim().length >= 32;
-  const firstlightWazuhSyncTokenConfigured = hasValue(env.FIRSTLIGHT_WAZUH_SYNC_TOKEN) && env.FIRSTLIGHT_WAZUH_SYNC_TOKEN.trim().length >= 32;
   const persistentStorageConfigured = isFirstlightBackendUrl(env.SATARK_API_INTERNAL_URL, env.VERCEL !== '1');
   const redisUrlPresent = hasValue(env.UPSTASH_REDIS_REST_URL);
   const redisTokenPresent = hasValue(env.UPSTASH_REDIS_REST_TOKEN);
@@ -38,7 +37,7 @@ export function buildHealthSnapshot(env = {}) {
       localModel: { configured: localModelConfigured },
       firstlight: {
         investigationProxyConfigured: firstlightApiUrlValid && firstlightApiTokenConfigured,
-        wazuhProxyConfigured: firstlightApiUrlValid && firstlightWazuhSyncTokenConfigured,
+        nativeSensorProxyConfigured: firstlightApiUrlValid,
       },
       rateLimit: {
         mode: sharedLimiterConfigured ? 'shared-upstash' : limiterMisconfigured ? 'misconfigured' : sharedLimiterRequired ? 'local-fallback' : 'in-process',

@@ -153,11 +153,53 @@ def get_object(object_key: str) -> bytes:
         raise EvidenceStoreError("S3 evidence storage is unavailable.") from exc
 
 
-def delete_object(object_key: str) -> None:
-    """Best-effort removal of an object that never got a database row."""
+def list_objects() -> list[tuple[str, Any]]:
+    """List objects under the configured evidence prefix with their S3 LastModified."""
+    bucket, prefix = _config()
+    client = client_factory()
+    found: list[tuple[str, Any]] = []
+    token: str | None = None
+    try:
+        while True:
+            arguments: dict[str, Any] = {"Bucket": bucket, "Prefix": prefix, "MaxKeys": 1000}
+            if token:
+                arguments["ContinuationToken"] = token
+            response = client.list_objects_v2(**arguments)
+            contents = response.get("Contents", [])
+            if not isinstance(contents, list):
+                raise EvidenceStoreError("S3 list response is malformed.")
+            for item in contents:
+                if not isinstance(item, dict):
+                    continue
+                key = item.get("Key")
+                if not isinstance(key, str) or not key.startswith(prefix):
+                    continue
+                found.append((S3Location(bucket, key).uri(), item.get("LastModified")))
+            if not response.get("IsTruncated"):
+                break
+            token = response.get("NextContinuationToken")
+            if not isinstance(token, str) or not token:
+                raise EvidenceStoreError("S3 listing is truncated without a continuation token.")
+    except EvidenceStoreError:
+        raise
+    except Exception as exc:
+        raise EvidenceStoreError("S3 evidence listing is unavailable.") from exc
+    return found
+
+
+def delete_object_strict(object_key: str) -> None:
+    """Delete one configured-bucket object and propagate failures to reconciliation."""
     location = parse_location(object_key)
     try:
         client_factory().delete_object(Bucket=location.bucket, Key=location.key)
+    except Exception as exc:
+        raise EvidenceStoreError("S3 orphan deletion failed; the object was not confirmed deleted.") from exc
+
+
+def delete_object(object_key: str) -> None:
+    """Best-effort removal of an object that never got a database row."""
+    try:
+        delete_object_strict(object_key)
     except Exception:
         # An orphan is recoverable; never mask the original request error.
         pass

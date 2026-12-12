@@ -1,0 +1,12 @@
+[Unit]
+Description=Poll FIRSTLIGHT for approved native endpoint response commands
+
+[Timer]
+OnBootSec=60s
+OnUnitActiveSec=30s
+AccuracySec=5s
+Persistent=true
+Unit=satark-firstlight-response.service
+
+[Install]
+WantedBy=timers.target

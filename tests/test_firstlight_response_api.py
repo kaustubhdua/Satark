@@ -3,6 +3,7 @@ from __future__ import annotations
 from types import SimpleNamespace
 
 import pytest
+from cryptography.fernet import Fernet
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
 from sqlalchemy.pool import StaticPool
@@ -10,7 +11,6 @@ from sqlalchemy.pool import StaticPool
 import satark_backend as backend
 import firstlight_response_api as response_api
 from firstlight_api import app
-from integrations.response_actions import ActionResult
 
 
 @pytest.fixture()
@@ -21,13 +21,9 @@ def response_app(monkeypatch, tmp_path):
     backend.Base.metadata.create_all(engine)
     monkeypatch.setenv("FIRSTLIGHT_RESPONSE_DB", str(tmp_path / "response.sqlite3"))
     monkeypatch.delenv("SATARK_ENABLE_LIVE_RESPONSE", raising=False)
-    monkeypatch.setenv("FIRSTLIGHT_WAZUH_MANAGER_API_URL", "https://wazuh-manager.example.test:55000")
-    monkeypatch.setenv("FIRSTLIGHT_WAZUH_MANAGER_USERNAME", "test-user")
-    monkeypatch.setenv("FIRSTLIGHT_WAZUH_MANAGER_PASSWORD", "test-password")
-    monkeypatch.setenv("FIRSTLIGHT_WAZUH_RESPONSE_AGENT_IDS", "001")
-    monkeypatch.setenv("FIRSTLIGHT_WAZUH_PROTECTED_IPS", "10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,127.0.0.0/8")
-    monkeypatch.setenv("FIRSTLIGHT_WAZUH_RESPONSE_TTL_VERIFIED", "true")
-    monkeypatch.setenv("FIRSTLIGHT_WAZUH_RESPONSE_TTL_SECONDS", "300")
+    monkeypatch.setenv("FIRSTLIGHT_NATIVE_PROTECTED_NETWORKS", "10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,127.0.0.0/8,::1/128")
+    encryption_key = Fernet.generate_key()
+    monkeypatch.setenv("FIRSTLIGHT_SENSOR_ENCRYPTION_KEY", encryption_key.decode())
 
     db = backend.SessionLocal()
     users = []
@@ -43,11 +39,22 @@ def response_app(monkeypatch, tmp_path):
         db.add(backend.Membership(tenant_id=tenant.id, user_id=user.id, role=role))
     case = backend.Case(tenant_id=tenant.id, title="Authorized lab incident", created_by=users[0].id)
     db.add(case)
+    db.flush()
+    sensor_key = b"n" * 32
+    sensor = backend.NativeSensor(
+        tenant_id=tenant.id, case_id=case.id, actor_id=users[0].id,
+        name="Disposable Linux lab endpoint",
+        key_encrypted=Fernet(encryption_key).encrypt(sensor_key).decode(),
+        key_fingerprint=__import__("hashlib").sha256(sensor_key).hexdigest(),
+        status="active", created_by=users[0].id,
+    )
+    db.add(sensor)
     db.commit()
     ids = {
         "tenant": tenant.id,
         "case": case.id,
         "users": [user.id for user in users],
+        "sensor": sensor.id,
     }
     db.close()
 
@@ -73,28 +80,26 @@ def response_app(monkeypatch, tmp_path):
     backend.SessionLocal.configure(bind=backend.engine)
 
 
-def test_response_workflow_is_persistent_four_eyes_and_disabled_by_default(response_app, monkeypatch):
+def test_native_response_requires_four_eyes_and_endpoint_acknowledgement(response_app, monkeypatch):
     client, ids, active_user = response_app
-    tenant_id, case_id = ids["tenant"], ids["case"]
+    tenant_id, case_id, sensor_id = ids["tenant"], ids["case"], ids["sensor"]
     requester, approver, executor, verifier = ids["users"]
     active_user[0] = SimpleNamespace(id=requester)
 
     status = client.get(f"/api/firstlight/live-response/status?tenant_id={tenant_id}&case_id={case_id}")
     assert status.status_code == 200
     assert status.json()["enabled"] is False
+    assert status.json()["provider"] == "FIRSTLIGHT Native Linux Response"
 
-    # Approval requests are available only after the lab provider's action
-    # configuration has been explicitly enabled. Execution remains disabled
-    # until the third-operator step below enables it again.
     monkeypatch.setenv("SATARK_ENABLE_LIVE_RESPONSE", "true")
     created = client.post("/api/firstlight/live-response/approvals", json={
         "tenant_id": tenant_id,
         "case_id": case_id,
-        "action": "wazuh.block_ip",
-        "target": "001",
-        "reason": "Contain a confirmed test endpoint during the authorized lab exercise.",
-        "payload": {"ip_address": "8.8.8.8"},
-        "idempotency_key": "response-test-00000001",
+        "action": "native.block_ip",
+        "target": sensor_id,
+        "reason": "Block a confirmed malicious external source on the disposable lab endpoint.",
+        "payload": {"sensor_id": sensor_id, "ip_address": "8.8.8.8"},
+        "idempotency_key": "native-response-test-0001",
         "expires_in_seconds": 600,
     })
     assert created.status_code == 201
@@ -103,18 +108,16 @@ def test_response_workflow_is_persistent_four_eyes_and_disabled_by_default(respo
     active_user[0] = SimpleNamespace(id=approver)
     decision = client.patch("/api/firstlight/live-response/approvals", json={
         "tenant_id": tenant_id, "case_id": case_id, "approval_id": approval_id,
-        "decision": "approved", "reason": "Reviewed the authorized test evidence.",
+        "decision": "approved", "reason": "Reviewed the authorized endpoint evidence.",
     })
     assert decision.status_code == 200
     assert decision.json()["approval"]["status"] == "approved"
 
-    # A requester cannot approve their own action; and an approved action cannot run
-    # while the global live-response feature flag is disabled.
     monkeypatch.setenv("SATARK_ENABLE_LIVE_RESPONSE", "false")
     active_user[0] = SimpleNamespace(id=executor)
     blocked = client.post("/api/firstlight/live-response/execute", json={
         "tenant_id": tenant_id, "case_id": case_id, "approval_id": approval_id,
-        "confirmation": "CONFIRM BLOCK_IP 001",
+        "confirmation": f"CONFIRM BLOCK_IP {sensor_id} 8.8.8.8",
     })
     assert blocked.status_code == 503
 
@@ -122,27 +125,29 @@ def test_response_workflow_is_persistent_four_eyes_and_disabled_by_default(respo
         assert ledger.get_approval(approval_id, tenant_id=tenant_id, case_id=case_id).status == "approved"
 
     monkeypatch.setenv("SATARK_ENABLE_LIVE_RESPONSE", "true")
-    monkeypatch.setenv("FIRSTLIGHT_WAZUH_MANAGER_API_URL", "https://wazuh-manager.example.test:55000")
-    monkeypatch.setenv("FIRSTLIGHT_WAZUH_MANAGER_USERNAME", "test-user")
-    monkeypatch.setenv("FIRSTLIGHT_WAZUH_MANAGER_PASSWORD", "test-password")
-    monkeypatch.setenv("FIRSTLIGHT_WAZUH_RESPONSE_AGENT_IDS", "001")
-    monkeypatch.setattr(response_api, "execute_wazuh_response", lambda action, target, payload, **kwargs: ActionResult(
-        "Wazuh Active Response", "firewall-drop", target, "submitted",
-        "Mock Wazuh accepted the authorized lab request.", "wazuh-task-123",
-    ))
     executed = client.post("/api/firstlight/live-response/execute", json={
         "tenant_id": tenant_id, "case_id": case_id, "approval_id": approval_id,
-        "confirmation": "CONFIRM BLOCK_IP 001",
+        "confirmation": f"CONFIRM BLOCK_IP {sensor_id} 8.8.8.8",
     })
     assert executed.status_code == 200
     assert executed.json()["outcome"]["status"] == "submitted"
-    assert executed.json()["outcome"]["provider_reference"] == "wazuh-task-123"
+    command_id = executed.json()["outcome"]["provider_reference"]
+
+    with response_api._ledger_scope() as ledger:
+        command = ledger.claim_next_native_command(sensor_id)
+        assert command["command_id"] == command_id
+        assert command["payload"]["ip_address"] == "8.8.8.8"
+        assert ledger.claim_next_native_command(sensor_id) is None
+        ledger.complete_native_command(
+            command_id, sensor_id=sensor_id, status="applied",
+            detail="temporary nftables block installed",
+        )
 
     active_user[0] = SimpleNamespace(id=verifier)
     verified = client.post("/api/firstlight/live-response/verify", json={
         "tenant_id": tenant_id, "case_id": case_id, "approval_id": approval_id,
-        "status": "verified", "provider_reference": "wazuh-task-123",
-        "detail": "Independently checked the authorized lab machine action in Wazuh.",
+        "status": "verified", "provider_reference": command_id,
+        "detail": "Independently checked the nftables table and confirmed the temporary block.",
     })
     assert verified.status_code == 200
     assert verified.json()["approval"]["status"] == "verified"
@@ -154,10 +159,30 @@ def test_response_workflow_is_persistent_four_eyes_and_disabled_by_default(respo
     audit = client.get(f"/api/firstlight/live-response/audit?tenant_id={tenant_id}&case_id={case_id}")
     assert audit.status_code == 200
     assert audit.json()["chain_valid"] is True
-    assert [event["event_type"] for event in audit.json()["events"]] == [
-        "approval.requested", "approval.approved", "execution.claimed",
-        "execution.submitted", "verification.verified",
-    ]
+    event_types = [event["event_type"] for event in audit.json()["events"]]
+    assert "native_command.queued" in event_types
+    assert "native_command.delivered" in event_types
+    assert "native_command.applied" in event_types
+    assert "verification.verified" in event_types
+
+
+def test_native_response_rejects_protected_and_non_global_targets(response_app, monkeypatch):
+    client, ids, active_user = response_app
+    active_user[0] = SimpleNamespace(id=ids["users"][0])
+    monkeypatch.setenv("SATARK_ENABLE_LIVE_RESPONSE", "true")
+    base = {
+        "tenant_id": ids["tenant"], "case_id": ids["case"],
+        "action": "native.block_ip", "target": ids["sensor"],
+        "reason": "Test protected target rejection",
+        "payload": {"sensor_id": ids["sensor"], "ip_address": "10.1.2.3"},
+        "idempotency_key": "native-response-test-0002",
+    }
+    rejected = client.post("/api/firstlight/live-response/approvals", json=base)
+    assert rejected.status_code == 422
+    base["payload"]["ip_address"] = "127.0.0.1"
+    base["idempotency_key"] = "native-response-test-0003"
+    rejected = client.post("/api/firstlight/live-response/approvals", json=base)
+    assert rejected.status_code == 422
 
 
 def test_response_api_rejects_unknown_actions(response_app):
@@ -166,7 +191,7 @@ def test_response_api_rejects_unknown_actions(response_app):
     body = {
         "tenant_id": ids["tenant"], "case_id": ids["case"],
         "action": "shell.execute", "target": "host", "reason": "Not permitted",
-        "payload": {"command": "whoami"}, "idempotency_key": "response-test-00000002",
+        "payload": {"command": "whoami"}, "idempotency_key": "native-response-test-0004",
     }
     rejected = client.post("/api/firstlight/live-response/approvals", json=body)
     assert rejected.status_code == 409

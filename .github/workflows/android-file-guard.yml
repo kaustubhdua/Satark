@@ -199,6 +199,27 @@ jobs:
           test -s android/app/src/main/assets/ember2024-starter.json
       - name: Compile Android app
         run: gradle -p android :app:assembleDebug --no-daemon --stacktrace
+      - name: Verify merged manifest and built APK privacy permissions
+        shell: bash
+        run: |
+          set -euo pipefail
+          APK=android/app/build/outputs/apk/debug/app-debug.apk
+          MERGED_MANIFEST="$(find android/app/build/intermediates/merged_manifest/debug -type f -name AndroidManifest.xml | head -n 1)"
+          test -s "$APK"
+          test -s "$MERGED_MANIFEST"
+          if grep -Eqi 'android.permission.(INTERNET|READ_EXTERNAL_STORAGE|WRITE_EXTERNAL_STORAGE|MANAGE_EXTERNAL_STORAGE|READ_MEDIA_IMAGES|READ_MEDIA_VIDEO|READ_MEDIA_AUDIO)' "$MERGED_MANIFEST"; then
+            echo "::error::Merged Android manifest contains a network or broad-storage permission."
+            exit 1
+          fi
+          AAPT="$ANDROID_HOME/build-tools/36.0.0/aapt"
+          APK_PERMISSIONS="$("$AAPT" dump permissions "$APK")"
+          if grep -Eqi 'android.permission.(INTERNET|READ_EXTERNAL_STORAGE|WRITE_EXTERNAL_STORAGE|MANAGE_EXTERNAL_STORAGE|READ_MEDIA_IMAGES|READ_MEDIA_VIDEO|READ_MEDIA_AUDIO)' <<<"$APK_PERMISSIONS"; then
+            echo "::error::Built APK contains a network or broad-storage permission."
+            exit 1
+          fi
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --print-certs "$APK" | tee /tmp/satark-apk-signer.txt
+          sha256sum "$APK" | tee -a "$GITHUB_STEP_SUMMARY"
+          cat /tmp/satark-apk-signer.txt >> "$GITHUB_STEP_SUMMARY"
       - name: Upload debug APK
         uses: actions/upload-artifact@v4
         with:

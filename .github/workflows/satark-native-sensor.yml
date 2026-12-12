@@ -5,6 +5,8 @@ on:
     paths:
       - "satark_native_sensor.py"
       - "tests/test_satark_native_sensor.py"
+      - "firstlight_native_protocol.py"
+      - "tests/test_firstlight_native_protocol.py"
       - ".github/workflows/satark-native-sensor.yml"
   workflow_dispatch:
 
@@ -21,6 +23,6 @@ jobs:
         with:
           python-version: "3.12"
       - name: Compile sensor
-        run: python -m py_compile satark_native_sensor.py tests/test_satark_native_sensor.py
+        run: python -m py_compile satark_native_sensor.py tests/test_satark_native_sensor.py firstlight_native_protocol.py tests/test_firstlight_native_protocol.py
       - name: Run sensor unit tests
-        run: python -m unittest -v tests.test_satark_native_sensor
+        run: python -m unittest -v tests.test_satark_native_sensor tests.test_firstlight_native_protocol
