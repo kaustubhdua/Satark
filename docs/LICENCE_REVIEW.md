@@ -13,3 +13,14 @@ Scope: direct and transitive Python packages installed from `requirements*.txt`,
 | Wazuh | No Wazuh source, rules, package, service or runtime dependency is shipped. A narrow parser allowlist remains only for historical imported source-severity records. |
 
 Open items for the owner: confirm the project's own licence choice against the LGPL and MPL dependencies. Dev-only npm dependencies were not reviewed because they are not shipped.
+
+## npm lockfile record (all declared packages, including development-only and per-platform binaries)
+
+Counted from `web/package-lock.json` license fields (no network, no scanner), 154 entries, none without a licence field:
+
+| Group | Count | Licences |
+|---|---:|---|
+| Development-only (`dev: true`) | 10 | MIT 6, Apache-2.0 3, MPL-2.0 1 (`axe-core`, test-time accessibility checker, not shipped) |
+| Runtime and build | 144 | MIT 85, Apache-2.0 21, MPL-2.0 12, LGPL-3.0-or-later 10, OFL-1.1 3, Apache-2.0 AND LGPL-3.0-or-later 3, 0BSD 2, BlueOak-1.0.0 2, ISC 2, Apache-2.0 AND LGPL-3.0-or-later AND MIT 1, CC-BY-4.0 1, BSD-3-Clause 1, BSD-2-Clause 1 |
+
+The lockfile lists the platform-specific optional binaries for every platform; an install fetches only the host's variant. The LGPL entries are all `@img/sharp-*` prebuilt libvips binaries and the MPL entries are `lightningcss-*` platform binaries (plus `axe-core` in development). Both are used unmodified as separate packages. Redistributing a bundled build that includes the sharp libvips binary carries LGPL notice obligations; that is a distribution decision for the owner and is not resolved here. This is a metadata count from the lockfile, not a legal opinion.
