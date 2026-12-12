@@ -67,7 +67,7 @@ jobs:
               fpr = model["metrics"]["at_high_threshold"]["false_positive_rate"]
               if auc < min_auc or fpr > max_fpr:
                   raise SystemExit(f"{model_name} did not meet candidate gate: AUC={auc:.4f}, FPR={fpr:.4f}")
-              path.write_text(json.dumps(model, sort_keys=True, separators=(",", ":")) + "\\n")
+              path.write_text(json.dumps(model, sort_keys=True, separators=(",", ":")) + "\n")
               print(f"{model_name}: AUC={auc:.4f}; high-threshold FPR={fpr:.4f}; candidate only")
           PY
       - name: Upload candidate artifacts and provenance
