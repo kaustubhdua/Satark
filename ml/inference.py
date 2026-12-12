@@ -7,16 +7,18 @@ never a safe verdict.
 from __future__ import annotations
 
 import json
+import re
 from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
 from ml import train_message_model as _message
+from ml import train_url_model as _url
 from ml import train_pdf_v2 as _pdf
 
 MODEL_DIR = Path(__file__).resolve().parent / "models"
 EMAIL_MIN_CHARS = 300
-_FILES = {"email": "email-v2.json", "pdf": "pdf-v2.json"}
+_FILES = {"url": "url-host-v3.json", "message": "message-v2.json", "email": "email-v2.json", "pdf": "pdf-v2.json"}
 _PDF_KEYS = (
     "pdfsizeKb", "pages", "isEncrypted", "obj", "endobj", "stream", "endstream", "xref", "trailer",
     "startxref", "objstm", "js", "javascript", "aa", "openaction", "acroform", "jbig2", "richmedia",
@@ -30,7 +32,7 @@ def load_model(kind: str) -> dict[str, Any]:
 
 
 def model_versions() -> dict[str, str]:
-    """Return identifiers for the two active learned models."""
+    """Return identifiers for the four active learned models."""
     return {kind: load_model(kind)["name"] for kind in _FILES}
 
 
@@ -40,19 +42,24 @@ def _decide(model: dict[str, Any], tokens, kind: str) -> dict[str, Any]:
     return {"score": score, "band": band, "model": kind, "version": model["name"]}
 
 
-def score_host(_raw_host: str | None) -> None:
-    """No URL model is shipped pending rights-cleared, UCI-only candidate validation."""
-    return None
+def score_host(raw_host: str | None) -> dict[str, Any] | None:
+    host = str(raw_host or "").lower().removeprefix("www.").rstrip(".")
+    if not re.fullmatch(r"[a-z0-9._-]+", host) or len(host) > 253:
+        return None
+    labels = host.split(".")
+    if any(not label or len(label) > 63 or label.startswith("-") or label.endswith("-") for label in labels):
+        return None
+    return _decide(load_model("url"), _url.feature_tokens(_url.doc(host)), "url")
 
 
 def score_message(raw_text: str | None) -> dict[str, Any] | None:
-    """Only email-length text is scored; short-message weights await UCI-only retraining."""
-    value = str(raw_text or "")
-    stripped = value.strip()
-    if len(stripped) < EMAIL_MIN_CHARS:
+    """Score short SMS-like text with UCI-only weights and longer text with the email model."""
+    stripped = str(raw_text or "").strip()
+    if not stripped:
         return None
-    model = load_model("email")
-    return _decide(model, _message.feature_tokens(stripped[: model["max_chars"]]), "email")
+    kind = "email" if len(stripped) >= EMAIL_MIN_CHARS else "message"
+    model = load_model(kind)
+    return _decide(model, _message.feature_tokens(stripped[: model.get("max_chars", 3000)]), kind)
 
 
 def score_pdf(stats: dict[str, Any]) -> dict[str, Any] | None:
