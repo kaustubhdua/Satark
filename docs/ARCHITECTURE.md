@@ -26,7 +26,7 @@ Android File Guard
        +--> no required network service
 
 Browser (Next.js)
-  |-- browser-only workspace and deterministic analysis
+  |-- browser-only workspace and local deterministic + advisory learned analysis
   |-- authenticated same-origin API proxy
   v
 SATARK FastAPI

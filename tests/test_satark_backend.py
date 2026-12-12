@@ -538,6 +538,30 @@ def test_email_verification_is_single_use_and_blocks_unverified_login(client, mo
     assert client.get("/api/auth/session").status_code == 200
 
 
+def test_existing_verified_account_and_cases_work_without_smtp(client, monkeypatch):
+    register(client, "existing-no-mail@example.test")
+    client.cookies.clear()
+    monkeypatch.setenv("SATARK_REQUIRE_EMAIL_VERIFICATION", "true")
+    monkeypatch.delenv("SATARK_SMTP_HOST", raising=False)
+    monkeypatch.delenv("SATARK_SMTP_FROM", raising=False)
+    monkeypatch.delenv("SATARK_PUBLIC_BASE_URL", raising=False)
+
+    login = client.post(
+        "/api/auth/login",
+        json={"email": "existing-no-mail@example.test", "password": "Correct-Horse-Battery-42"},
+        headers=origin(),
+    )
+    assert login.status_code == 200, login.text
+    tenant = client.post("/api/workspaces", json={"name": "No SMTP workspace"}, headers=origin())
+    assert tenant.status_code == 201, tenant.text
+    case = client.post(
+        "/api/cases",
+        json={"tenant_id": tenant.json()["id"], "title": "Existing investigation without mail"},
+        headers=origin(),
+    )
+    assert case.status_code == 201, case.text
+
+
 def test_email_verification_requires_delivery_configuration_before_signup(client, monkeypatch):
     monkeypatch.setenv("SATARK_REQUIRE_EMAIL_VERIFICATION", "true")
     monkeypatch.delenv("SATARK_SMTP_HOST", raising=False)
@@ -743,14 +767,17 @@ def test_storage_health_fails_when_mandatory_security_controls_are_misconfigured
     monkeypatch.setenv("SATARK_REQUIRE_EMAIL_VERIFICATION", "true")
     monkeypatch.delenv("SATARK_SMTP_HOST", raising=False)
     monkeypatch.delenv("SATARK_SMTP_FROM", raising=False)
+    monkeypatch.delenv("SATARK_PUBLIC_BASE_URL", raising=False)
     response = client.get("/api/health/storage")
-    assert response.status_code == 503
+    assert response.status_code == 200
+    assert response.json()["optional_integrations"]["email_delivery"] == "unavailable"
 
     monkeypatch.setenv("SATARK_SMTP_HOST", "smtp.example.test")
     monkeypatch.setenv("SATARK_SMTP_FROM", "security@example.test")
     monkeypatch.setenv("SATARK_PUBLIC_BASE_URL", "https://satark.example")
     response = client.get("/api/health/storage")
     assert response.status_code == 200
+    assert response.json()["optional_integrations"]["email_delivery"] == "configured"
     assert response.json()["security_controls"] == {
         "mandatory_mfa": True, "mandatory_email_verification": True,
     }

@@ -2,7 +2,7 @@
 
 **Audit scope:** remote repository code, migrations, workflows, deployment files, tests and CI evidence  
 **Base:** `main` at `c667c73bd280d9f4b8605824cc7957ef81c04164`  
-**Working branch:** `codex/satark-mainline-integration`  
+**Working branch:** the PR #283 mainline integration branch  
 **Review PR:** [#283 — mainline native FIRSTLIGHT integration](https://github.com/kaustubhdua/Satark/pull/283) (draft; not merged)  
 **Production deployment:** not performed
 

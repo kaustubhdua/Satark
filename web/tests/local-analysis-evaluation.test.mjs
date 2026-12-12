@@ -13,7 +13,7 @@ test('synthetic local-analysis evaluation corpus is versioned and balanced', () 
   assert.equal(new Set(corpus.cases.map(item => item.id)).size, corpus.cases.length);
 });
 
-test('local-analysis evaluation reports confusion matrix, latency and evidence grounding', () => {
+test('deterministic local-analysis evaluation reports confusion matrix, latency and evidence grounding', () => {
   const report = evaluateLocalAnalysis(corpus.cases);
   assert.equal(report.sample_count, 12);
   assert.deepEqual(report.confusion_matrix, {

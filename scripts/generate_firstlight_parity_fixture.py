@@ -84,7 +84,43 @@ def build_cases():
     ]
     swapped = env("S1", "authentication", "IdP", "login new device success", "2025-08-01T00:00:00Z", {"result": "success", "novel_source": True})
     swapped["evidence_id"] = "S-other"
+    def native(event_id, kind, timestamp, inner):
+        return env(event_id, kind, "native-sensor", f"native {kind}", timestamp,
+                   {"provider": "firstlight-native-sensor", "details": inner})
+
+    native_case = []
+    for index in range(5):
+        native_case.append(native(f"NA{index}", "auth_failed", f"2025-10-01T08:0{index}:00Z", {"source_ip": "203.0.113.9"}))
+    native_case += [
+        native("NA5", "auth_success", "2025-10-01T08:20:00Z", {"source_ip": "203.0.113.9"}),
+        native("NB0", "auth_failed", "2025-10-01T08:00:00Z", {"source_ip": "198.51.100.4"}),
+        native("NB1", "auth_failed", "2025-10-01T09:30:00Z", {"source_ip": "198.51.100.4"}),
+        native("NC0", "auth_failed", "2025-10-01T08:00:00Z", {}),
+        native("NN0", "network_connection", "2025-10-01T08:30:00Z", {"remote_ip": "8.8.8.8", "remote_port": 4444}),
+        native("NN1", "network_connection", "2025-10-01T08:31:00Z", {"remote_ip": "10.0.0.5", "remote_port": 4444}),
+        native("NN2", "network_connection", "2025-10-01T08:32:00Z", {"remote_ip": "8.8.8.8", "remote_port": 443}),
+        native("NP0", "process_start", "2025-10-01T08:40:00Z", {"process": "bash", "executable": "/tmp/x.sh"}),
+        native("NP1", "process_start", "2025-10-01T08:41:00Z", {"process": "python3", "executable": "/dev/shm/y.py"}),
+        native("NP2", "process_start", "2025-10-01T08:42:00Z", {"process": "bash", "executable": "/usr/bin/bash"}),
+    ]
+    native_patterns = []
+    for index in range(5):   # slow guessing: five failures 30 minutes apart, then a login
+        native_patterns.append(native(f"SL{index}", "auth_failed", f"2025-10-02T0{index // 2}:{(index % 2) * 30:02d}:00Z", {"source_ip": "192.0.2.50"}))
+    native_patterns.append(native("SL5", "auth_success", "2025-10-02T02:20:00Z", {"source_ip": "192.0.2.50"}))
+    for index in range(10):  # distributed guessing across one IPv4 /24, then a member logs in
+        native_patterns.append(native(f"DS{index}", "auth_failed", f"2025-10-03T08:00:{index * 5:02d}Z", {"source_ip": f"203.0.113.{10 + index % 5}"}))
+    native_patterns.append(native("DS10", "auth_success", "2025-10-03T08:03:00Z", {"source_ip": "203.0.113.12"}))
+    native_patterns += [
+        native("IR0", "network_connection", "2025-10-04T08:00:00Z", {"remote_ip": "8.8.8.8", "remote_port": 6667}),
+        native("IR1", "network_connection", "2025-10-05T08:00:00Z", {"remote_ip": "8.8.8.8", "remote_port": 6667}),
+        native("IR2", "process_start", "2025-10-05T07:55:00Z", {"process": "bash", "executable": "/tmp/.k/sh"}),
+        native("PB0", "process_start", "2025-10-06T08:00:00Z", {"process": "python3", "executable": "/tmp/pip-build-1/setup.py"}),
+        native("PB1", "process_start", "2025-10-06T08:01:00Z", {"process": "python3", "executable": "/tmp/pip-build-2/setup.py", "parent": "pip", "lineage": ["pip", "bash"]}),
+        native("PB2", "process_start", "2025-10-06T08:02:00Z", {"process": "bash", "executable": "/tmp/pip-evil/run", "parent": "sshd", "lineage": ["sshd"]}),
+    ]
     cases = {
+        "native-sensor-patterns": native_patterns,
+        "native-sensor-rules": native_case,
         "account-takeover-chain": chain,
         "wazuh-levels": wazuh,
         "timestamps-and-correlation": timestamps,

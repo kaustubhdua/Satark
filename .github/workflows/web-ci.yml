@@ -12,6 +12,9 @@ on:
       - ".github/workflows/web-ci.yml"
       - ".github/workflows/ci.yml"
       - ".github/workflows/firstlight-api-ci.yml"
+      - ".github/workflows/release-gate.yml"
+      - "docs/RELEASE_ACCEPTANCE_MATRIX.md"
+      - "docs/FIRSTLIGHT_IMPLEMENTATION_STATUS.md"
   pull_request:
     paths:
       - "web/**"
@@ -23,6 +26,9 @@ on:
       - ".github/workflows/web-ci.yml"
       - ".github/workflows/ci.yml"
       - ".github/workflows/firstlight-api-ci.yml"
+      - ".github/workflows/release-gate.yml"
+      - "docs/RELEASE_ACCEPTANCE_MATRIX.md"
+      - "docs/FIRSTLIGHT_IMPLEMENTATION_STATUS.md"
   workflow_dispatch:
 
 permissions:
@@ -34,7 +40,7 @@ concurrency:
 
 jobs:
   frontend:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
     defaults:
       run:

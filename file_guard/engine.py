@@ -1,4 +1,4 @@
-"""Bounded static file inspection. No text extraction, rendering, unpacking or execution."""
+"""Bounded static inspection; ZIP members are checked in memory, never extracted to disk or executed."""
 from dataclasses import asdict, dataclass, field
 import hashlib
 import os
@@ -6,6 +6,8 @@ from pathlib import Path
 import stat
 
 from .structure import inspect_binary_structure
+from .archive import (MAX_ARCHIVE_INSPECTION_BYTES, inspect_zip_archive,
+                      archive_inspection_limit)
 from .agents import (route_file, inspect_filename, inspect_hash, inspect_builtin_signatures,
                      BuiltinSignatureMatcher, inspect_yara, fuse_evidence)
 
@@ -58,12 +60,15 @@ class FileScanResult:
     agent_trace: list = field(default_factory=list)
     content_extracted: bool = False
     executed: bool = False
+    archive_report: dict | None = None
     def to_dict(self):
         return asdict(self)
 
 def _type(header):
     # RIFF-based formats share a container signature; inspect only the fixed
     # four-byte form identifier, never parse or extract the payload.
+    if header.startswith((b"PK\x03\x04", b"PK\x05\x06", b"PK\x07\x08")):
+        return "ZIP container", {".zip", ".apk", ".docx", ".xlsx", ".pptx", ".jar"}
     if header.startswith(b"RIFF") and len(header) >= 12:
         form = header[8:12]
         if form == b"WEBP":
@@ -104,11 +109,14 @@ def scan_bytes(data, filename, *, intelligence=None, yara_rules_path=None, max_b
     metadata = inspect_filename(name)
     builtin_report = inspect_builtin_signatures(data, name, detected)
     structure_report = inspect_binary_structure(data[:4096], detected, len(data))
+    archive_report = inspect_zip_archive(data) if detected == "ZIP container" else None
     hash_report = inspect_hash(digest, intelligence)
     yara_report = inspect_yara(data, yara_rules_path)
     signals.extend(metadata["signals"])
     signals.extend(builtin_report["signals"])
     signals.extend(structure_report["signals"])
+    if archive_report:
+        signals.extend(archive_report["signals"])
     signals.extend(hash_report["signals"])
     signals.extend(yara_report["signals"])
     fusion = fuse_evidence(signals, hash_report["match"], yara_report["matches"])
@@ -120,6 +128,7 @@ def scan_bytes(data, filename, *, intelligence=None, yara_rules_path=None, max_b
         metadata,
         builtin_report,
         structure_report,
+        *([archive_report] if archive_report else []),
         hash_report,
         yara_report,
         fusion,
@@ -127,7 +136,7 @@ def scan_bytes(data, filename, *, intelligence=None, yara_rules_path=None, max_b
     return FileScanResult(
         name, len(data), digest, detected, ext, fusion["verdict"], fusion["risk_level"],
         fusion["score"], signals, hash_report["match"], yara_report["available"],
-        yara_report["matches"], yara_report["error"], trace
+        yara_report["matches"], yara_report["error"], trace, archive_report=archive_report
     )
 
 
@@ -140,11 +149,35 @@ def scan_stream(stream, filename, *, intelligence=None, yara_rules_path=None, ma
     yara_data = bytearray() if yara_rules_path else None
     name = Path(filename or "unnamed").name[:255]
     total = 0
+    archive_prefix = bytearray()
+    archive_initial = bytearray()
+    archive_data = None
+    archive_too_large = False
 
     while True:
         chunk = stream.read(min(1024 * 1024, max_bytes + 1 - total))
         if not chunk:
             break
+        if archive_data is not None:
+            if len(archive_data) + len(chunk) <= MAX_ARCHIVE_INSPECTION_BYTES:
+                archive_data.extend(chunk)
+            else:
+                archive_data = None
+                archive_too_large = True
+        elif not archive_too_large and len(archive_prefix) < 4:
+            archive_initial.extend(chunk)
+            needed = 4 - len(archive_prefix)
+            archive_prefix.extend(chunk[:needed])
+            if len(archive_prefix) == 4:
+                if bytes(archive_prefix) in (b"PK\x03\x04", b"PK\x05\x06", b"PK\x07\x08"):
+                    if len(archive_initial) <= MAX_ARCHIVE_INSPECTION_BYTES:
+                        archive_data = archive_initial
+                    else:
+                        archive_too_large = True
+                    archive_initial = bytearray()
+                else:
+                    archive_initial.clear()
+
         total += len(chunk)
         if total > max_bytes:
             raise ValueError("File exceeds the configured scan size limit.")
@@ -175,6 +208,12 @@ def scan_stream(stream, filename, *, intelligence=None, yara_rules_path=None, ma
         matcher.update(pending_prefix)
     builtin_report = matcher.result()
     structure_report = inspect_binary_structure(bytes(header), detected, total)
+    archive_report = None
+    if detected == "ZIP container":
+        if archive_too_large or archive_data is None:
+            archive_report = archive_inspection_limit()
+        else:
+            archive_report = inspect_zip_archive(bytes(archive_data))
 
     signals = []
     if detected == "Unknown / unrecognized":
@@ -191,6 +230,8 @@ def scan_stream(stream, filename, *, intelligence=None, yara_rules_path=None, ma
     signals.extend(metadata["signals"])
     signals.extend(builtin_report["signals"])
     signals.extend(structure_report["signals"])
+    if archive_report:
+        signals.extend(archive_report["signals"])
     signals.extend(hash_report["signals"])
     signals.extend(yara_report["signals"])
     fusion = fuse_evidence(signals, hash_report["match"], yara_report["matches"])
@@ -201,6 +242,7 @@ def scan_stream(stream, filename, *, intelligence=None, yara_rules_path=None, ma
         metadata,
         builtin_report,
         structure_report,
+        *([archive_report] if archive_report else []),
         hash_report,
         yara_report,
         fusion,
@@ -208,7 +250,7 @@ def scan_stream(stream, filename, *, intelligence=None, yara_rules_path=None, ma
     return FileScanResult(
         name, total, sha256, detected, ext, fusion["verdict"], fusion["risk_level"],
         fusion["score"], signals, hash_report["match"], yara_report["available"],
-        yara_report["matches"], yara_report["error"], trace
+        yara_report["matches"], yara_report["error"], trace, archive_report=archive_report
     )
 
 def scan_path(path, *, filename=None, intelligence=None, yara_rules_path=None, max_bytes=MAX_FILE_BYTES):
@@ -234,6 +276,7 @@ def scan_directory(root, *, intelligence=None, yara_rules_path=None,
     if base.is_symlink() or not base.is_dir():
         raise ValueError("Select an existing directory that is not a symlink.")
     results, errors, total_bytes = [], [], 0
+    limit_reached = False
     stack = [(base, 0)]
     while stack:
         current, depth = stack.pop()
@@ -250,6 +293,9 @@ def scan_directory(root, *, intelligence=None, yara_rules_path=None,
                         if entry.is_dir(follow_symlinks=False):
                             if depth < max_depth:
                                 stack.append((Path(entry.path), depth + 1))
+                            else:
+                                errors.append({"path": entry.path, "error": "DIRECTORY_DEPTH_LIMIT"})
+                                limit_reached = True
                             continue
                         if not entry.is_file(follow_symlinks=False):
                             continue
@@ -270,4 +316,4 @@ def scan_directory(root, *, intelligence=None, yara_rules_path=None,
         except OSError as exc:
             errors.append({"path": str(current), "error": type(exc).__name__})
     return {"results": results, "errors": errors, "files_scanned": len(results),
-            "bytes_scanned": total_bytes, "limit_reached": False}
+            "bytes_scanned": total_bytes, "limit_reached": limit_reached}

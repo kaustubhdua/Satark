@@ -1,34 +1,29 @@
 # SATARK Documentation Index
 
-SATARK is organized into two distinct product offerings under one security platform:
+SATARK has two product surfaces with distinct trust boundaries:
 
-1. **SATARK File Guard** — Offline-first Android and browser-local file, URL, QR, PDF, image, and media inspection. No server upload is required for local checks.
-2. **FIRSTLIGHT** — Self-hosted multi-tenant security investigation workspace backed by FastAPI, PostgreSQL with Row-Level Security (`satark_runtime`, `satark_worker`, `satark_ingest`, `satark_backup`, `satark_rls_definer`), durable workers, S3/filesystem evidence storage, Wazuh ingestion, and guarded response approvals.
+1. **SATARK File Guard** — offline-first Android and browser-local file, URL, QR, PDF, image and media inspection. Local checks do not require uploading the inspected content to a server.
+2. **FIRSTLIGHT** — a self-hosted, multi-tenant investigation workspace backed by FastAPI, PostgreSQL/RLS, durable workers, evidence storage and SATARK's native Linux endpoint sensor. FIRSTLIGHT has no Wazuh runtime dependency. It provides bounded Linux telemetry and guarded response; it is not a full EDR/SIEM replacement.
 
-## Product & Architecture
-- [Architecture](ARCHITECTURE.md) — System boundaries, trust zones, and data flows.
-- [Supported Formats](SUPPORTED_FORMATS.md) — Accepted file/media formats, size caps, and limits.
-- [Analysis Limitations](ANALYSIS_LIMITATIONS.md) — Explicit boundaries of static, heuristic, and ML checks.
-- [UI Design](UI_DESIGN.md) — Design tokens and responsive interface guidelines.
+## Architecture and deployment
 
-## SATARK File Guard (Android & Local Inspection)
-- [Offline File Guard](OFFLINE_FILE_GUARD.md) — Offline inspection workflow and guarantees.
-- [Android File Guard Architecture](ANDROID_FILE_GUARD_ARCHITECTURE.md) — Kotlin/SAF/WorkManager/Chaquopy architecture.
-- [Android Device QA](ANDROID_DEVICE_QA.md) — Physical-device vs emulator acceptance boundary.
-- [Privacy — File Guard](PRIVACY_FILE_GUARD.md) — Local processing and zero-upload boundaries.
-- [Local IOC Cache](LOCAL_IOC_CACHE.md) — Offline indicator cache format and sync boundaries.
-- [Local YARA Rules](LOCAL_YARA_RULES.md) — Deterministic byte/structure rule matching.
+- [System architecture](ARCHITECTURE.md) — product boundaries, trust zones, data flows and runtime dependencies.
+- [Native Linux endpoint sensor](NATIVE_ENDPOINT_SENSOR.md) — collection, enrollment, signed ingestion, journal recovery and guarded response.
+- [Production deployment](PRODUCTION_DEPLOYMENT.md) — self-hosted deployment, TLS and environment configuration.
+- [Production backups](PRODUCTION_BACKUPS.md) — PostgreSQL and evidence backup, verification and restore expectations.
 
-## FIRSTLIGHT (Self-Hosted Investigation Workspace)
-- [FIRSTLIGHT Overview](FIRSTLIGHT.md) — Case, evidence, findings, timeline, and report lifecycle.
-- [Self-Hosted Backend](SELF_HOSTED_BACKEND.md) — FastAPI, PostgreSQL roles, and worker setup.
-- [Hosted & Production Deployment](PRODUCTION_DEPLOYMENT.md) — Docker Compose, TLS, and environment configuration.
-- [Local-Only Deployment](LOCAL_ONLY_DEPLOYMENT.md) — Running the web workspace in browser-only mode.
-- [Wazuh Integration](FIRSTLIGHT_WAZUH_INTEGRATION.md) — Alert ingestion, checkpoints, and guarded response.
-- [Backup & Restore](PRODUCTION_BACKUPS.md) — Encrypted/verified PostgreSQL + evidence backup and recovery.
+## File Guard and local analysis
 
-## Models, Security, & Release
-- [Model Cards](MODEL_CARDS.md) — Dataset provenance, licences, evaluation metrics, and limitations.
-- [Security Review (ASVS)](SECURITY_REVIEW_ASVS.md) — Application security controls and boundaries.
-- [Authorization Matrix](AUTHORIZATION_MATRIX.md) — Role and tenant isolation rules.
-- [Release Readiness](RELEASE_READINESS.md) — Verification gates and sign-off criteria.
+- [Architecture](ARCHITECTURE.md) — offline processing boundaries and File Guard integration.
+- [Detection evaluation](DETECTION_EVALUATION.md) — deterministic regression corpus, held-out model metrics and evaluation limitations.
+- [Model cards](MODEL_CARDS.md) — dataset provenance, licences, model versions, evaluation metrics and known limitations.
+- [Licence review](LICENCE_REVIEW.md) — dataset/source rights decisions, withdrawn artifacts and attribution requirements.
+
+## Engineering, release and owner acceptance
+
+- [Engineering backlog](ENGINEERING_BACKLOG.md) — verified implementation state, remaining engineering work and evidence.
+- [Release acceptance matrix](RELEASE_ACCEPTANCE_MATRIX.md) — automated gates, deployment gates and acceptance status.
+- [Owner acceptance runbook](OWNER_ACCEPTANCE_RUNBOOK.md) — physical-device, Linux host, object-store, mail, signing-key and recovery checks that require the project owner or deployment operator.
+- [Final completion audit](FINAL_COMPLETION_AUDIT.md) — current release assessment and explicit limitations.
+
+**Release boundary:** automated tests do not prove physical-device compatibility, production deployment readiness, backup recoverability or real-world detection effectiveness. Those gates remain separate from code-level completion.

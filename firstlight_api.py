@@ -19,6 +19,7 @@ from typing import Any
 
 from fastapi import FastAPI, Header, HTTPException, Request
 from fastapi.responses import JSONResponse
+from starlette.requests import ClientDisconnect
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
 
 from firstlight_engine import investigate_case, sha256_record
@@ -128,6 +129,32 @@ async def bounded_request(request: Request, call_next):
                 return JSONResponse(status_code=413, content={"detail": "Request body is too large"})
         except ValueError:
             return JSONResponse(status_code=400, content={"detail": "Invalid Content-Length"})
+    # Content-Length is only an early rejection hint: chunked requests have no
+    # declared size. Buffer at most the route-specific limit, then replay the
+    # bounded body to FastAPI so JSON and multipart handlers retain normal semantics.
+    chunks: list[bytes] = []
+    total = 0
+    try:
+        async for chunk in request.stream():
+            total += len(chunk)
+            if total > _body_limit(request):
+                return JSONResponse(status_code=413, content={"detail": "Request body is too large"})
+            chunks.append(chunk)
+    except ClientDisconnect:
+        return JSONResponse(status_code=400, content={"detail": "Could not read request body"})
+
+    body = b"".join(chunks)
+    request._body = body
+    body_sent = False
+
+    async def replay_body():
+        nonlocal body_sent
+        if body_sent:
+            return {"type": "http.request", "body": b"", "more_body": False}
+        body_sent = True
+        return {"type": "http.request", "body": body, "more_body": False}
+
+    request._receive = replay_body
     response = await call_next(request)
     response.headers["Cache-Control"] = "no-store"
     return response

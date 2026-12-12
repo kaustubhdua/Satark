@@ -10,32 +10,36 @@ to the source code, and the AGPL notice does not relicense third-party data.
 
 ## Data used to train the shipped models
 
-Derived weight tables are shipped in `ml/models/` and `web/src/lib/models/`. The research branch also commits two
-source datasets under `ml/datasets/raw/`: a privacy-minimized UCI SMS derivative (CC BY 4.0) and the feature-only
-CIC-Evasive-PDFMal2022 table (redistribution permitted by CIC when the dataset and paper are cited). These datasets
-are separately attributed in `ml/datasets/raw/README.md`. Other candidate corpora are acquired into ignored local
-caches and are not redistributed by this repository.
+Derived weight tables are shipped in `ml/models/` and `web/src/lib/models/`. The branch commits a privacy-minimized
+UCI SMS derivative (CC BY 4.0) and the feature-only CIC-Evasive-PDFMal2022 table under `ml/datasets/raw/`. The
+PhiUSIIL URL source is fetched from UCI and its exact source/version, label mapping and derived-host checksums are
+recorded in `ml/datasets/provenance/uci-licensed-candidates-2026-12-12.json`. Each source is separately attributed
+below and in `ml/datasets/raw/README.md`. Other candidate corpora are acquired into ignored local caches and are not
+redistributed by this repository.
 
 | Model | Source | Terms |
 |---|---|---|
-| satark-url-host-v1 | `mitchellkrogza/Phishing.Database` (phishing URLs) | MIT |
-| satark-url-host-v1 | `zer0h/top-1000000-domains` (popularity-ranked domains) | no licence stated in the repository |
-| satark-message-v1 | Historical SMS Spam Collection v.1 (UCI) plus a third-party phishing-email corpus | UCI derivative: CC BY 4.0; the additional historical corpus has separate provenance and terms to verify |
-| satark-email-v1 | CEAS 2008 Live Spam Challenge corpus via `PHP4Life/Phishing-Email-Dataset` | redistribution terms not stated |
-| satark-pdf-v1 | CIC-Evasive-PDFMal2022 (UNB Canadian Institute for Cybersecurity) | CIC permits redistribution with dataset and paper citation; see `ml/datasets/raw/README.md` |
-| satark-image-v1 | `Hemg/AI-vs-Real-images` (Hugging Face), 300-image subset | see the dataset card |
-| Android File Guard | EMBER2024 (Elastic) subset | see the EMBER2024 repository licence |
+| satark-url-host-v3 | UCI PhiUSIIL Phishing URL (Website), dataset ID 967; locally reduced to hostnames | CC BY 4.0; attribute Prasad and Chandra (2024), DOI 10.1016/j.cose.2023.103545 |
+| satark-message-v2 | UCI SMS Spam Collection, dataset ID 228; privacy-minimized derivative | CC BY 4.0; attribute Almeida and Hidalgo (2011), DOI 10.24432/C5CC84 |
+| satark-email-v2 | Apache SpamAssassin + Dizzzy0x00/LLMGen-Phishing-Email-Dataset + darkknight25/phishing_benign_email_dataset | Apache-2.0 + Apache-2.0 + MIT |
+| satark-pdf-v2 | CIC-Evasive-PDFMal2022 (UNB Canadian Institute for Cybersecurity) | CIC permits redistribution with dataset and paper citation; see `ml/datasets/raw/README.md` |
 
-Where terms are unstated or mixed, treat the affected model as research-grade and do not rely on it commercially
-without checking the original data licence. In particular, the legacy URL model includes a source whose repository
-has no stated licence, the legacy email corpus has unstated redistribution terms, and the image model's 300-image
-source has no verified licence. The expanded candidate registry is not blanket approval for every listed source. See
+## Withdrawn model artifacts
+
+- `satark-url-host-v1` was removed because its benign source `zer0h/top-1000000-domains` had no documented licence.
+- `satark-url-host-v2` was removed pending rights review because its Tranco composite input includes provider data with CC BY-NC 4.0 and CC BY-SA 4.0 terms; the exact Tranco list ID was not recorded in the model metadata.
+- `satark-image-v1` was removed because the 300-image source had no documented dataset card or verified licence.
+- `satark-message-v1` was removed because the exact provenance/licence of the short-email mirror used alongside UCI SMS was not established; a related dataset card's LGPL-3.0 metadata does not establish the mirror's original Kaggle rights.
+
+No learned image weights are currently shipped. URL-hostname, short-message, email and PDF learned scoring are active as advisory signals; deterministic URL checks and local image metadata/ELA/QR analysis remain available.
+
+Where terms are mixed or an upstream mirror does not establish the original rights, do not rely on the affected model commercially without a separate review. The previous short-message mirror and Tranco-based URL weights remain withdrawn; their replacements use only UCI CC BY 4.0 datasets. The expanded candidate registry is not blanket approval for every listed source. See
 `docs/MODEL_CARDS.md` and `ml/datasets/catalog.json`.
 
 
 ## Additional datasets mirrored for candidate retraining
 
-The following data files are included for reproducible candidate training. They are **not** the source-data record for the already-shipped model weights above, and adding them does not promote any candidate model into production.
+The following data files are included for reproducible training. The UCI SMS derivative and CIC PDF table are sources for active model weights above; adding other candidate datasets does not promote a candidate model into production.
 
 | Dataset file | Source and attribution | Terms and modifications |
 |---|---|---|

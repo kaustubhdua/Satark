@@ -123,7 +123,7 @@ class DatasetPreparationTests(unittest.TestCase):
             self.assertEqual(prov["sources"]["uci_phiusiil_967"]["ambiguous_hosts_removed"], 1)
             self.assertIn("phiusiil_phishing_hosts.txt", prov["outputs"])
 
-    def test_evaluate_models_reports_complete_metrics_for_shipped_sms_and_pdf(self) -> None:
+    def test_evaluate_models_reports_complete_metrics_for_shipped_sms(self) -> None:
         import importlib.util
         if importlib.util.find_spec("sklearn") is None:
             self.skipTest("scikit-learn is only installed in the ML training environment")
@@ -131,11 +131,10 @@ class DatasetPreparationTests(unittest.TestCase):
         ml_dir = str(ROOT / "ml")
         if ml_dir not in sys.path:
             sys.path.insert(0, ml_dir)
-        from evaluate_models import eval_pdf, eval_sms
+        from evaluate_models import eval_sms
 
-        sms_metrics = eval_sms(ROOT / "ml" / "models" / "message-v1.json", ROOT / "ml" / "datasets" / "raw" / "uci_sms_spam_collection.tsv")
-        pdf_metrics = eval_pdf(ROOT / "ml" / "models" / "pdf-v1.json", ROOT / "ml" / "datasets" / "raw" / "PDFMalware2022.csv")
-        for report in (sms_metrics, pdf_metrics):
+        sms_metrics = eval_sms(ROOT / "ml" / "models" / "message-v2.json", ROOT / "ml" / "datasets" / "raw" / "uci_sms_spam_collection.tsv")
+        for report in (sms_metrics,):
             for key in ("accuracy", "precision", "recall", "f1", "macro_f1", "roc_auc", "pr_auc", "false_positive_rate", "false_negative_rate", "brier_score", "median_latency_ms", "confusion_matrix"):
                 self.assertIn(key, report)
             self.assertGreater(report["roc_auc"], 0.9)

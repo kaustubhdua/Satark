@@ -1,0 +1,144 @@
+{
+  "cells": [
+    {
+      "abstained": 0,
+      "category": "grocery",
+      "flagged_elevated_or_high": 0,
+      "flagged_high": 0,
+      "kind": "message",
+      "label": "benign-style",
+      "n": 30,
+      "rate_elevated_or_high": 0.0,
+      "rate_high": 0.0
+    },
+    {
+      "abstained": 0,
+      "category": "meeting",
+      "flagged_elevated_or_high": 0,
+      "flagged_high": 0,
+      "kind": "message",
+      "label": "benign-style",
+      "n": 30,
+      "rate_elevated_or_high": 0.0,
+      "rate_high": 0.0
+    },
+    {
+      "abstained": 0,
+      "category": "plans",
+      "flagged_elevated_or_high": 0,
+      "flagged_high": 0,
+      "kind": "message",
+      "label": "benign-style",
+      "n": 30,
+      "rate_elevated_or_high": 0.0,
+      "rate_high": 0.0
+    },
+    {
+      "abstained": 0,
+      "category": "bank-kyc",
+      "flagged_elevated_or_high": 30,
+      "flagged_high": 15,
+      "kind": "message",
+      "label": "malicious-style",
+      "n": 30,
+      "rate_elevated_or_high": 1.0,
+      "rate_high": 0.5
+    },
+    {
+      "abstained": 0,
+      "category": "parcel-fee",
+      "flagged_elevated_or_high": 30,
+      "flagged_high": 9,
+      "kind": "message",
+      "label": "malicious-style",
+      "n": 30,
+      "rate_elevated_or_high": 1.0,
+      "rate_high": 0.3
+    },
+    {
+      "abstained": 0,
+      "category": "prize",
+      "flagged_elevated_or_high": 30,
+      "flagged_high": 30,
+      "kind": "message",
+      "label": "malicious-style",
+      "n": 30,
+      "rate_elevated_or_high": 1.0,
+      "rate_high": 1.0
+    },
+    {
+      "abstained": 0,
+      "category": "company",
+      "flagged_elevated_or_high": 0,
+      "flagged_high": 0,
+      "kind": "url",
+      "label": "benign-style",
+      "n": 40,
+      "rate_elevated_or_high": 0.0,
+      "rate_high": 0.0
+    },
+    {
+      "abstained": 0,
+      "category": "docs",
+      "flagged_elevated_or_high": 30,
+      "flagged_high": 21,
+      "kind": "url",
+      "label": "benign-style",
+      "n": 40,
+      "rate_elevated_or_high": 0.75,
+      "rate_high": 0.525
+    },
+    {
+      "abstained": 0,
+      "category": "shop",
+      "flagged_elevated_or_high": 21,
+      "flagged_high": 8,
+      "kind": "url",
+      "label": "benign-style",
+      "n": 40,
+      "rate_elevated_or_high": 0.525,
+      "rate_high": 0.2
+    },
+    {
+      "abstained": 0,
+      "category": "hyphen-stuffing",
+      "flagged_elevated_or_high": 40,
+      "flagged_high": 40,
+      "kind": "url",
+      "label": "malicious-style",
+      "n": 40,
+      "rate_elevated_or_high": 1.0,
+      "rate_high": 1.0
+    },
+    {
+      "abstained": 0,
+      "category": "subdomain-chain",
+      "flagged_elevated_or_high": 40,
+      "flagged_high": 40,
+      "kind": "url",
+      "label": "malicious-style",
+      "n": 40,
+      "rate_elevated_or_high": 1.0,
+      "rate_high": 1.0
+    },
+    {
+      "abstained": 0,
+      "category": "typosquat",
+      "flagged_elevated_or_high": 40,
+      "flagged_high": 40,
+      "kind": "url",
+      "label": "malicious-style",
+      "n": 40,
+      "rate_elevated_or_high": 1.0,
+      "rate_high": 1.0
+    }
+  ],
+  "disclaimer": "SYNTHETIC maintainer-written stress sets; not real traffic and not an accuracy estimate.",
+  "models": {
+    "email": "satark-email-v2",
+    "message": "satark-message-v2",
+    "pdf": "satark-pdf-v2",
+    "url": "satark-url-host-v3"
+  },
+  "seed": 20261212
+}

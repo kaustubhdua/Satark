@@ -26,6 +26,10 @@ class ResponseExecutionError(RuntimeError):
 
 
 _ALLOWED_ACTIONS = {"native.block_ip"}
+# Blast-radius limits: a mistaken or abused approval flow can block at most this many addresses.
+MAX_BLOCK_REQUESTS_PER_HOUR = 30
+MAX_OPEN_BLOCKS_PER_SENSOR = 20
+_OPEN_STATUSES = ("pending", "approved", "executing", "submitted")
 _HEX_SHA256 = re.compile(r"^[0-9a-f]{64}$")
 
 
@@ -307,6 +311,7 @@ class ResponseLedger:
         with self._lock:
             try:
                 self._db.execute("BEGIN IMMEDIATE")
+                self._enforce_block_limits(tenant_id, target, normalized_payload, now, idempotency_key)
                 self._db.execute(
                     "INSERT INTO response_approvals(approval_id,tenant_id,case_id,action,target,reason,payload_json,requested_by,status,created_at,expires_at,idempotency_key,updated_at) VALUES(?,?,?,?,?,?,?,?,'pending',?,?,?,?)",
                     (approval_id, tenant_id, case_id, action, target, reason, _canonical(normalized_payload), requested_by,
@@ -323,6 +328,31 @@ class ResponseLedger:
                 self._db.rollback()
                 raise
         return self.get_approval(approval_id, tenant_id=tenant_id, case_id=case_id)
+
+    def _enforce_block_limits(self, tenant_id: str, sensor_id: str, payload: Mapping[str, Any], now: datetime,
+                              idempotency_key: str) -> None:
+        """Refuse request floods, duplicate in-flight blocks and unbounded open blocks (caller holds the lock)."""
+        if self._db.execute("SELECT 1 FROM response_approvals WHERE idempotency_key=?", (idempotency_key,)).fetchone():
+            return  # the insert reports the idempotency collision; a replay is not a new request
+        recent = self._db.execute(
+            "SELECT COUNT(*) n FROM response_approvals WHERE tenant_id=? AND action='native.block_ip' AND created_at>=?",
+            (tenant_id, (now - timedelta(hours=1)).isoformat()),
+        ).fetchone()["n"]
+        if recent >= MAX_BLOCK_REQUESTS_PER_HOUR:
+            self._db.rollback()
+            raise ResponseExecutionError("Too many IP block requests in the last hour; wait or review recent approvals.")
+        placeholders = ",".join("?" for _ in _OPEN_STATUSES)
+        open_rows = self._db.execute(
+            f"SELECT payload_json, expires_at FROM response_approvals WHERE tenant_id=? AND target=? AND action='native.block_ip' AND status IN ({placeholders})",
+            (tenant_id, sensor_id, *_OPEN_STATUSES),
+        ).fetchall()
+        live = [row for row in open_rows if row["expires_at"] > now.isoformat()]
+        if any(json.loads(row["payload_json"]).get("ip_address") == payload.get("ip_address") for row in live):
+            self._db.rollback()
+            raise ResponseExecutionError("An unfinished block for this address already exists on this sensor.")
+        if len(live) >= MAX_OPEN_BLOCKS_PER_SENSOR:
+            self._db.rollback()
+            raise ResponseExecutionError("This sensor already has the maximum number of unfinished block requests.")
 
     def get_approval(self, approval_id: str, *, tenant_id: str, case_id: str) -> ResponseApproval:
         with self._lock:
@@ -518,6 +548,7 @@ class ResponseLedger:
     def claim_next_native_command(self, sensor_id: str) -> dict[str, Any] | None:
         """Deliver at most once. A lost response is reconciled, never auto-replayed."""
         sensor_id = _text(sensor_id, "sensor_id", 36)
+        self.reconcile_lost_native_acks(sensor_id)
         now = self._now()
         with self._lock:
             try:
@@ -561,6 +592,51 @@ class ResponseLedger:
                 if self._db.in_transaction:
                     self._db.rollback()
                 raise
+
+    LOST_ACK_GRACE = timedelta(minutes=2)
+
+    def reconcile_lost_native_acks(self, sensor_id: str | None = None) -> int:
+        """Mark delivered commands whose result never arrived as unknown.
+
+        A delivered command may or may not have been applied. After its expiry
+        plus a grace period the action is never retried; the approval becomes
+        unknown and an independent verifier must inspect the endpoint.
+        """
+        now = self._now()
+        cutoff = (now - self.LOST_ACK_GRACE).isoformat()
+        count = 0
+        with self._lock:
+            try:
+                self._db.execute("BEGIN IMMEDIATE")
+                query = ("SELECT command_id,approval_id,tenant_id,case_id,sensor_id FROM native_response_commands "
+                         "WHERE status='delivered' AND expires_at<=?")
+                args: list[Any] = [cutoff]
+                if sensor_id is not None:
+                    query += " AND sensor_id=?"
+                    args.append(sensor_id)
+                for row in self._db.execute(query, args).fetchall():
+                    result = _canonical({"status": "unknown", "detail": "No result was received from the endpoint; execution state is unknown."})
+                    self._db.execute(
+                        "UPDATE native_response_commands SET status='unknown',completed_at=?,result_json=? "
+                        "WHERE command_id=? AND status='delivered'",
+                        (now.isoformat(), result, row["command_id"]),
+                    )
+                    self._db.execute(
+                        "UPDATE response_approvals SET status='unknown',result_detail=?,updated_at=? "
+                        "WHERE approval_id=? AND status IN ('submitted','executing')",
+                        ("Native endpoint result was not received; independent verification is required.",
+                         now.isoformat(), row["approval_id"]),
+                    )
+                    self._event(row["approval_id"], row["tenant_id"], row["case_id"], "system:native-command",
+                                "native_command.ack_lost", {"command_id": row["command_id"], "automatic_retry": False},
+                                now.isoformat())
+                    count += 1
+                self._db.commit()
+            except Exception:
+                if self._db.in_transaction:
+                    self._db.rollback()
+                raise
+        return count
 
     def complete_native_command(self, command_id: str, *, sensor_id: str,
                                 status: str, detail: str) -> dict[str, Any]:

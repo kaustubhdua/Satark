@@ -1,0 +1,46 @@
+{
+  "outputs": {
+    "phiusiil_benign_hosts.txt": {
+      "bytes": 2187616,
+      "sha256": "19beb896f0f438a1c8e07c49af5b26346ced707af013c11f13bb84e28a118abd"
+    },
+    "phiusiil_phishing_hosts.txt": {
+      "bytes": 2039553,
+      "sha256": "55e4b88ed0f00e2c277ff0f622819afaf521321059372d500a09a72aab0b0296"
+    },
+    "uci_sms.tsv": {
+      "bytes": 480338,
+      "sha256": "f3e80c3bb73203f31ad5bdf75f214b08c9b07726569e5decbcd63fda0d23b4ed"
+    }
+  },
+  "policy": "Only normalized derived files are written locally; upstream data is fetched through ucimlrepo or verified UCI CSV.",
+  "prepared_at_utc": "2026-12-12T00:25:45.422314+00:00",
+  "sources": {
+    "uci_phiusiil_967": {
+      "ambiguous_hosts_removed": 58,
+      "doi": "10.17632/shwpxscxy2.1",
+      "invalid_urls_removed": 0,
+      "license": "CC BY 4.0",
+      "note": "Multiple URLs on one host collapse to one hostname; path-level signals are discarded.",
+      "original_label_mapping": {
+        "0": "phishing",
+        "1": "legitimate"
+      },
+      "unique_benign_hosts": 134792,
+      "unique_phishing_hosts": 84244,
+      "url": "https://archive.ics.uci.edu/dataset/967/phiusiil+phishing+url+dataset"
+    },
+    "uci_sms_spam_228": {
+      "bundled_copy": "ml/datasets/raw/uci_sms_spam_collection.tsv",
+      "doi": "10.24432/C5CC84",
+      "label_mapping": {
+        "ham": "legitimate",
+        "spam": "spam"
+      },
+      "license": "CC BY 4.0",
+      "note": "Privacy-minimized committed copy; phone-like strings, email addresses and active URLs redacted. Historical English SMS benchmark, not modern smishing.",
+      "rows": 5574,
+      "url": "https://archive.ics.uci.edu/dataset/228/sms+spam+collection"
+    }
+  }
+}

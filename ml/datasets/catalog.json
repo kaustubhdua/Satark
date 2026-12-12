@@ -1,29 +1,21 @@
 {
   "schema_version": 1,
   "generated_for": "SATARK",
-  "policy": "Metadata and preparation code only; raw datasets remain in ignored local cache. Dataset binaries are not mirrored unless redistribution rights and safe handling are verified.",
+  "policy": "Metadata, preparation code and small redistribution-cleared tabular datasets may be committed. Large raw corpora, private data, active indicators and malware binaries remain in ignored local caches or external controlled storage.",
   "sources": [
     {
-      "id": "cccs-cic-andmal2020",
-      "task": "android-malware",
-      "provider": "Canadian Centre for Cyber Security / CIC",
-      "url": "https://www.unb.ca/cic/datasets/andmal2020.html",
-      "license": "Verify dataset terms and sample access conditions",
-      "samples": null,
-      "counts": null,
+      "id": "aigc-detection-benchmark-125k",
+      "task": "image-external-evaluation",
+      "provider": "TheKernel01 / Ekko-zn",
+      "url": "https://huggingface.co/datasets/TheKernel01/AIGC-Detection-Benchmark",
+      "license": "Apache-2.0",
+      "samples": 125026,
+      "labels": {
+        "0": "real",
+        "1": "AI-generated"
+      },
       "recommended": false,
-      "notes": "Android malware dataset candidate. Keep APKs in isolated malware-analysis infrastructure; prefer static feature tables for ordinary model training."
-    },
-    {
-      "id": "cicmalDroid-2020",
-      "task": "android-malware",
-      "provider": "Canadian Institute for Cybersecurity",
-      "url": "https://www.unb.ca/cic/datasets/maldroid-2020.html",
-      "license": "Verify dataset terms and Android sample access conditions",
-      "samples": 17000,
-      "counts": null,
-      "recommended": false,
-      "notes": "Android malware/benign app research dataset; potentially useful for future Android package risk classification. Do not install or execute samples on a normal device."
+      "notes": "Strictly test-only benchmark (single test split). Do not train on it; reserve for independent external evaluation of the image detector."
     },
     {
       "id": "cambridge-419-scam-emails",
@@ -48,39 +40,6 @@
       "notes": "Historical phishing emails collected from 2005 onward; duplicates and changing annual volumes. Strong research source, but access and personal-data handling need review."
     },
     {
-      "id": "hf-phishing-dataset-ealvaradob",
-      "task": "email-phishing",
-      "provider": "Hugging Face dataset ealvaradob",
-      "url": "https://huggingface.co/datasets/ealvaradob/phishing-dataset",
-      "license": "Verify dataset card and upstream component licences before use",
-      "samples": null,
-      "counts": null,
-      "recommended": false,
-      "notes": "Candidate phishing corpus. Inspect each configuration, label semantics, source overlap and licence before training."
-    },
-    {
-      "id": "hf-seven-phishing-email-datasets",
-      "task": "email-phishing",
-      "provider": "Hugging Face dataset puyang2025",
-      "url": "https://huggingface.co/datasets/puyang2025/seven-phishing-email-datasets",
-      "license": "Verify dataset card and component licences",
-      "samples": 203000,
-      "counts": null,
-      "recommended": false,
-      "notes": "Aggregated seven-source phishing-email collection. Deduplicate across component datasets and split by source/campaign; verify licences before redistribution."
-    },
-    {
-      "id": "hf-phishing-texts",
-      "task": "email-sms-phishing",
-      "provider": "Hugging Face dataset David-Egea",
-      "url": "https://huggingface.co/datasets/David-Egea/phishing-texts",
-      "license": "Verify dataset card and upstream terms",
-      "samples": 20300,
-      "counts": null,
-      "recommended": false,
-      "notes": "Text phishing corpus candidate; establish whether records are email, SMS or mixed before mapping to a SATARK model."
-    },
-    {
       "id": "cambridge-spam-email",
       "task": "email-spam",
       "provider": "Cambridge Cybercrime Centre",
@@ -92,87 +51,15 @@
       "notes": "Historical email spam archive; substantial duplicates. Ask the centre for a scoped extract and data handling terms."
     },
     {
-      "id": "hf-turkish-phishing",
-      "task": "email-url-phishing",
-      "provider": "Hugging Face dataset OsmanCan",
-      "url": "https://huggingface.co/datasets/OsmanCan/turkish_phishing_dataset",
-      "license": "Verify dataset card and licence",
+      "id": "cccs-cic-andmal2020",
+      "task": "android-malware",
+      "provider": "Canadian Centre for Cyber Security / CIC",
+      "url": "https://www.unb.ca/cic/datasets/andmal2020.html",
+      "license": "Verify dataset terms and sample access conditions",
       "samples": null,
       "counts": null,
       "recommended": false,
-      "notes": "Potential Turkish phishing examples; inspect modality and labels before integration."
-    },
-    {
-      "id": "rockenzo-fraud-corpus",
-      "task": "fraud-text-multimodal",
-      "provider": "RockENZO",
-      "url": "https://github.com/RockENZO/data",
-      "license": "Mixed upstream licences; redistribution and commercial rights not established",
-      "samples": 194913,
-      "counts": {
-        "fraud": 93196,
-        "legitimate": 101717
-      },
-      "recommended": false,
-      "notes": "Large fraud corpus combining 19 sources, including email, SMS, job adverts, popups and dialogues. The repository explicitly warns that some upstream rights remain unresolved. Metadata/research reference only until source-by-source clearance."
-    },
-    {
-      "id": "luckycow-ai-vs-real-web-images",
-      "task": "image-ai-vs-real",
-      "provider": "Hugging Face",
-      "url": "https://huggingface.co/datasets/LuckyCow/Ai_vs_real_web_images",
-      "license": "CC0-1.0 (dataset card)",
-      "samples": 59872,
-      "labels": null,
-      "recommended": false,
-      "notes": "Secondary candidate; audit provenance and labels."
-    },
-    {
-      "id": "zitacron-real-vs-ai-corpus",
-      "task": "image-ai-vs-real",
-      "provider": "Hugging Face",
-      "url": "https://huggingface.co/datasets/Zitacron/real-vs-ai-corpus",
-      "license": "CC-BY-4.0 (dataset card; verify upstream component terms)",
-      "samples": null,
-      "labels": {
-        "0": "real",
-        "1": "AI-generated"
-      },
-      "recommended": true,
-      "notes": "Stream bounded subset; preserve source_dataset/source_license; source-held-out evaluation required."
-    },
-    {
-      "id": "cyberset",
-      "task": "network-ids-code-security",
-      "provider": "mvd001",
-      "url": "https://huggingface.co/datasets/mvd001/cyberset",
-      "license": "Mixed; NF-UQ-NIDS-v2 non-commercial restriction; GPL-3.0 applies to MegaVul-derived code subset",
-      "samples": null,
-      "counts": null,
-      "recommended": false,
-      "notes": "Defensive dataset hub with network-flow features and vulnerability/code metadata. Only use licence-cleared components. The dataset card explicitly restricts commercial use of NF-UQ-NIDS-v2."
-    },
-    {
-      "id": "cic-ids2017",
-      "task": "network-intrusion",
-      "provider": "Canadian Institute for Cybersecurity",
-      "url": "https://www.unb.ca/cic/datasets/ids-2017.html",
-      "license": "Verify dataset terms; cite official paper and dataset",
-      "samples": 2800000,
-      "counts": null,
-      "recommended": false,
-      "notes": "Network-flow intrusion benchmark. Relevant only if SATARK adds network telemetry/IDS; not a substitute for URL/email detectors."
-    },
-    {
-      "id": "cse-cic-ids2018",
-      "task": "network-intrusion",
-      "provider": "Canadian Institute for Cybersecurity",
-      "url": "https://www.unb.ca/cic/datasets/ids-2018.html",
-      "license": "Verify dataset terms; cite official paper and dataset",
-      "samples": null,
-      "counts": null,
-      "recommended": false,
-      "notes": "Large network intrusion benchmark; use flow-feature exports and avoid retaining packet payloads unless rights/privacy are cleared."
+      "notes": "Android malware dataset candidate. Keep APKs in isolated malware-analysis infrastructure; prefer static feature tables for ordinary model training."
     },
     {
       "id": "cic-evasive-pdfmal-2022",
@@ -189,18 +76,15 @@
       "notes": "10,025 labelled feature rows committed at ml/datasets/raw/PDFMalware2022.csv (5,557 malicious / 4,468 benign). One malformed unlabeled NaN row in the public mirror was excluded; the committed count matches the official 10,025 records. CIC permits mirroring with citation."
     },
     {
-      "id": "rit-pdfmal-2026",
-      "task": "pdf-structure",
-      "provider": "RIT",
-      "url": "https://github.com/Mo-Alani/RIT-PDFMal-2026",
-      "license": "Verify repository LICENSE and dataset conditions before use",
-      "samples": 24337,
-      "labels": {
-        "benign": 13235,
-        "malicious": 11102
-      },
+      "id": "cic-ids2017",
+      "task": "network-intrusion",
+      "provider": "Canadian Institute for Cybersecurity",
+      "url": "https://www.unb.ca/cic/datasets/ids-2017.html",
+      "license": "Verify dataset terms; cite official paper and dataset",
+      "samples": 2800000,
+      "counts": null,
       "recommended": false,
-      "notes": "Promising benchmark; do not assume repository code and dataset share identical terms."
+      "notes": "Network-flow intrusion benchmark. Relevant only if SATARK adds network telemetry/IDS; not a substitute for URL/email detectors."
     },
     {
       "id": "cic-trap4phish-2025",
@@ -218,6 +102,117 @@
       "notes": "High-value multimodal benchmark (80,000 document samples + 1,000,000 QR images + 1,048,576 URL strings = 2,128,576 records): 20k each DOC/DOCX, XLS/XLSX, PDF and HTML; one million QR images and 1,048,576 URL strings. Obtain official files; inspect per-format schema and labels. Do not execute malicious files. QR images are directly relevant to quishing detection."
     },
     {
+      "id": "cicmalDroid-2020",
+      "task": "android-malware",
+      "provider": "Canadian Institute for Cybersecurity",
+      "url": "https://www.unb.ca/cic/datasets/maldroid-2020.html",
+      "license": "Verify dataset terms and Android sample access conditions",
+      "samples": 17000,
+      "counts": null,
+      "recommended": false,
+      "notes": "Android malware/benign app research dataset; potentially useful for future Android package risk classification. Do not install or execute samples on a normal device."
+    },
+    {
+      "id": "community-forensics-aigc",
+      "task": "image-external-research",
+      "provider": "Community Forensics",
+      "url": "https://huggingface.co/datasets/OwensLab/CommunityForensics",
+      "license": "CC-BY-4.0 with research-purpose restriction in dataset card; each generator's licence also applies",
+      "samples": 2700000,
+      "counts": {
+        "generators": 4803
+      },
+      "recommended": false,
+      "notes": "2.7M generated images from 4,803 generator models. Dataset card says research purposes only; each generator licence also applies. Do not use in commercial/distributable weights without explicit rights review."
+    },
+    {
+      "id": "cse-cic-ids2018",
+      "task": "network-intrusion",
+      "provider": "Canadian Institute for Cybersecurity",
+      "url": "https://www.unb.ca/cic/datasets/ids-2018.html",
+      "license": "Verify dataset terms; cite official paper and dataset",
+      "samples": null,
+      "counts": null,
+      "recommended": false,
+      "notes": "Large network intrusion benchmark; use flow-feature exports and avoid retaining packet payloads unless rights/privacy are cleared."
+    },
+    {
+      "id": "cyberset",
+      "task": "network-ids-code-security",
+      "provider": "mvd001",
+      "url": "https://huggingface.co/datasets/mvd001/cyberset",
+      "license": "Mixed; NF-UQ-NIDS-v2 non-commercial restriction; GPL-3.0 applies to MegaVul-derived code subset",
+      "samples": null,
+      "counts": null,
+      "recommended": false,
+      "notes": "Defensive dataset hub with network-flow features and vulnerability/code metadata. Only use licence-cleared components. The dataset card explicitly restricts commercial use of NF-UQ-NIDS-v2."
+    },
+    {
+      "id": "hf-bengali-smishing",
+      "task": "sms-smishing",
+      "provider": "Hugging Face dataset shariul-islam",
+      "url": "https://huggingface.co/datasets/shariul-islam/bengali-sms-smishing-dataset",
+      "license": "Verify dataset card and licence",
+      "samples": 7010,
+      "counts": null,
+      "recommended": false,
+      "notes": "Useful multilingual coverage candidate for Bengali smishing. Preserve language labels and evaluate language-specific false positives."
+    },
+    {
+      "id": "hf-phishing-dataset-ealvaradob",
+      "task": "email-phishing",
+      "provider": "Hugging Face dataset ealvaradob",
+      "url": "https://huggingface.co/datasets/ealvaradob/phishing-dataset",
+      "license": "Verify dataset card and upstream component licences before use",
+      "samples": null,
+      "counts": null,
+      "recommended": false,
+      "notes": "Candidate phishing corpus. Inspect each configuration, label semantics, source overlap and licence before training."
+    },
+    {
+      "id": "hf-phishing-texts",
+      "task": "email-sms-phishing",
+      "provider": "Hugging Face dataset David-Egea",
+      "url": "https://huggingface.co/datasets/David-Egea/phishing-texts",
+      "license": "Verify dataset card and upstream terms",
+      "samples": 20300,
+      "counts": null,
+      "recommended": false,
+      "notes": "Text phishing corpus candidate; establish whether records are email, SMS or mixed before mapping to a SATARK model."
+    },
+    {
+      "id": "hf-seven-phishing-email-datasets",
+      "task": "email-phishing",
+      "provider": "Hugging Face dataset puyang2025",
+      "url": "https://huggingface.co/datasets/puyang2025/seven-phishing-email-datasets",
+      "license": "Verify dataset card and component licences",
+      "samples": 203000,
+      "counts": null,
+      "recommended": false,
+      "notes": "Aggregated seven-source phishing-email collection. Deduplicate across component datasets and split by source/campaign; verify licences before redistribution."
+    },
+    {
+      "id": "hf-turkish-phishing",
+      "task": "email-url-phishing",
+      "provider": "Hugging Face dataset OsmanCan",
+      "url": "https://huggingface.co/datasets/OsmanCan/turkish_phishing_dataset",
+      "license": "Verify dataset card and licence",
+      "samples": null,
+      "counts": null,
+      "recommended": false,
+      "notes": "Potential Turkish phishing examples; inspect modality and labels before integration."
+    },
+    {
+      "id": "huggingface-phishing-email-dataset",
+      "task": "email-phishing",
+      "provider": "Hugging Face / sahith002 (mirror of zefang-liu)",
+      "url": "https://huggingface.co/datasets/sahith002/phishing-email-dataset",
+      "license": "Unverified for this mirror; a related zefang-liu dataset card declares LGPL-3.0, but the exact mirror provenance and original Kaggle source terms are not established",
+      "samples": 18650,
+      "recommended": false,
+      "notes": "The legacy message model used records shorter than 400 characters from the sahith002 mirror alongside UCI SMS. A related zefang-liu Hugging Face dataset page lists LGPL-3.0, but the exact mirror relationship and original Kaggle source rights are not verified. Do not use this source for future training without rights confirmation; prefer UCI-only SMS."
+    },
+    {
       "id": "lnu-phish",
       "task": "phishing-multimodal",
       "provider": "LNU/Northwestern research team",
@@ -229,15 +224,29 @@
       "notes": "Request access from authors; no automatic download."
     },
     {
-      "id": "phish360",
-      "task": "phishing-screenshot",
-      "provider": "Hacettepe University",
-      "url": "https://web.cs.hacettepe.edu.tr/~selman/phish360-dataset/",
-      "license": "Not clearly stated; obtain permission/terms",
-      "samples": 10748,
+      "id": "luckycow-ai-vs-real-web-images",
+      "task": "image-ai-vs-real",
+      "provider": "Hugging Face",
+      "url": "https://huggingface.co/datasets/LuckyCow/Ai_vs_real_web_images",
+      "license": "CC0-1.0 (dataset card)",
+      "samples": 59872,
       "labels": null,
       "recommended": false,
-      "notes": "Do not mirror until licence is confirmed."
+      "notes": "Secondary candidate; audit provenance and labels."
+    },
+    {
+      "id": "mendeley-url-phish-2025",
+      "task": "url-raw-url",
+      "provider": "Mendeley Data / Dam Minh & Tran Cong",
+      "url": "https://data.mendeley.com/datasets/65z9twcx3r",
+      "license": "CC-BY-4.0",
+      "samples": 111660,
+      "counts": {
+        "benign": 100000,
+        "phishing": 11660
+      },
+      "recommended": false,
+      "notes": "111,660 unique URLs; 100,000 benign / 11,660 phishing according to NLM dataset catalogue. Candidate only: verify downloadable schema and terms, then deduplicate by registered domain before combining with PhiUSIIL."
     },
     {
       "id": "open-malsec",
@@ -251,29 +260,53 @@
       "notes": "20 subsets of synthetic/curated security examples spanning phishing, malware, scams, cloud identity, API, mobile and IoT. Useful for scenario tests and evaluation prompts, not a substitute for real-world training data."
     },
     {
-      "id": "uci-sms-spam-228",
-      "task": "sms",
-      "provider": "UCI Machine Learning Repository",
-      "url": "https://archive.ics.uci.edu/dataset/228/sms+spam+collection",
-      "license": "CC-BY-4.0",
-      "samples": 5574,
-      "labels": {
-        "ham": "legitimate",
-        "spam": "spam"
-      },
-      "recommended": true,
-      "notes": "5,574 records; 4,827 ham / 747 spam. Privacy-minimized CC BY 4.0 copy is committed at ml/datasets/raw/uci_sms_spam_collection.tsv."
+      "id": "phish360",
+      "task": "phishing-screenshot",
+      "provider": "Hacettepe University",
+      "url": "https://web.cs.hacettepe.edu.tr/~selman/phish360-dataset/",
+      "license": "Not clearly stated; obtain permission/terms",
+      "samples": 10748,
+      "labels": null,
+      "recommended": false,
+      "notes": "Do not mirror until licence is confirmed."
     },
     {
-      "id": "hf-bengali-smishing",
-      "task": "sms-smishing",
-      "provider": "Hugging Face dataset shariul-islam",
-      "url": "https://huggingface.co/datasets/shariul-islam/bengali-sms-smishing-dataset",
-      "license": "Verify dataset card and licence",
-      "samples": 7010,
-      "counts": null,
+      "id": "phishtank-verified-online-feed",
+      "task": "url-phishing-feed",
+      "provider": "PhishTank / Cisco Talos",
+      "url": "https://phishtank.org/developer_info.php",
+      "license": "Provider terms; verify before redistribution. Automated bulk download requires application key and descriptive User-Agent.",
+      "samples": null,
+      "recommended": true,
+      "notes": "Hourly verified-and-online phishing feed in CSV/JSON/XML. Acquisition script stores hostnames only, never active URL strings; user must supply PHISHTANK_APP_KEY."
+    },
+    {
+      "id": "rit-pdfmal-2026",
+      "task": "pdf-structure",
+      "provider": "RIT",
+      "url": "https://github.com/Mo-Alani/RIT-PDFMal-2026",
+      "license": "Verify repository LICENSE and dataset conditions before use",
+      "samples": 24337,
+      "labels": {
+        "benign": 13235,
+        "malicious": 11102
+      },
       "recommended": false,
-      "notes": "Useful multilingual coverage candidate for Bengali smishing. Preserve language labels and evaluate language-specific false positives."
+      "notes": "Promising benchmark; do not assume repository code and dataset share identical terms."
+    },
+    {
+      "id": "rockenzo-fraud-corpus",
+      "task": "fraud-text-multimodal",
+      "provider": "RockENZO",
+      "url": "https://github.com/RockENZO/data",
+      "license": "Mixed upstream licences; redistribution and commercial rights not established",
+      "samples": 194913,
+      "counts": {
+        "fraud": 93196,
+        "legitimate": 101717
+      },
+      "recommended": false,
+      "notes": "Large fraud corpus combining 19 sources, including email, SMS, job adverts, popups and dialogues. The repository explicitly warns that some upstream rights remain unresolved. Metadata/research reference only until source-by-source clearance."
     },
     {
       "id": "skibidibois-spam-malware-corpus",
@@ -291,6 +324,16 @@
       "notes": "Multi-source corpus with spam, PE, Android and other malware-related tables. Do not bulk-ingest: verify each source licence, labels, feature schema and data provenance independently."
     },
     {
+      "id": "tranco-composite-top-1m",
+      "task": "url-benign-host",
+      "provider": "Tranco composite ranking",
+      "url": "https://tranco-list.eu/",
+      "license": "Composite provider terms include CC BY-NC 4.0 Cloudflare Radar and CC BY-SA 4.0 CrUX inputs; not approved for commercial training or redistribution without separate rights review",
+      "samples": 1000000,
+      "recommended": false,
+      "notes": "The standard list combines multiple providers with different terms. The current Tranco homepage names Cisco Umbrella (free of charge), Majestic (CC BY 3.0), CrUX (CC BY-SA 4.0), Cloudflare Radar (CC BY-NC 4.0) and Farsight. The exact list ID was not recorded in the legacy URL model metadata. Do not use this composite list for a commercial candidate absent rights review."
+    },
+    {
       "id": "uci-phishing-websites-327",
       "task": "url-feature-benchmark",
       "provider": "UCI Machine Learning Repository",
@@ -301,8 +344,8 @@
         "1": "legitimate",
         "-1": "phishing"
       },
-      "recommended": true,
-      "notes": "Feature-only benchmark; not compatible with hostname-token trainer."
+      "recommended": false,
+      "notes": "Committed at ml/datasets/raw/uci_phishing_websites_327.arff. 11,055 rows, 30 page/URL indicators, -1 = phishing and 1 = legitimate; 5,270 duplicate rows and 64 conflicting feature patterns are recorded in the manifest. Historical feature benchmark only; not compatible with SATARK's hostname-only URL model and not evidence of current threat accuracy."
     },
     {
       "id": "uci-phiusiil-967",
@@ -319,6 +362,20 @@
       "notes": "Use raw URL column only; derive hostnames locally; ignore precomputed features for this model."
     },
     {
+      "id": "uci-sms-spam-228",
+      "task": "sms",
+      "provider": "UCI Machine Learning Repository",
+      "url": "https://archive.ics.uci.edu/dataset/228/sms+spam+collection",
+      "license": "CC-BY-4.0",
+      "samples": 5574,
+      "labels": {
+        "ham": "legitimate",
+        "spam": "spam"
+      },
+      "recommended": true,
+      "notes": "5,574 records; 4,827 ham / 747 spam. Privacy-minimized CC BY 4.0 copy is committed at ml/datasets/raw/uci_sms_spam_collection.tsv."
+    },
+    {
       "id": "zenodo-phishing-email-detection-2025",
       "task": "email-phishing-spam",
       "provider": "Zenodo / Alhuzali et al.",
@@ -333,56 +390,19 @@
       "notes": "Merged nine public corpora; CSV schema body,label; label 0 safe and 1 phishing (authors group spam/scam/phishing under phishing). Download to ignored cache; sanitize and deduplicate before training. Zenodo reports 749.8 MB total files and MD5 checksums."
     },
     {
-      "id": "aigc-detection-benchmark-125k",
-      "task": "image-external-evaluation",
-      "provider": "TheKernel01 / Ekko-zn",
-      "url": "https://huggingface.co/datasets/TheKernel01/AIGC-Detection-Benchmark",
-      "license": "Apache-2.0",
-      "samples": 125026,
+      "id": "zitacron-real-vs-ai-corpus",
+      "task": "image-ai-vs-real",
+      "provider": "Hugging Face",
+      "url": "https://huggingface.co/datasets/Zitacron/real-vs-ai-corpus",
+      "license": "CC-BY-4.0 (dataset card; verify upstream component terms)",
+      "samples": null,
       "labels": {
         "0": "real",
         "1": "AI-generated"
       },
-      "recommended": false,
-      "notes": "Strictly test-only benchmark (single test split). Do not train on it; reserve for independent external evaluation of the image detector."
-    },
-    {
-      "id": "mendeley-url-phish-2025",
-      "task": "url-raw-url",
-      "provider": "Mendeley Data / Dam Minh & Tran Cong",
-      "url": "https://data.mendeley.com/datasets/65z9twcx3r",
-      "license": "CC-BY-4.0",
-      "samples": 111660,
-      "counts": {
-        "benign": 100000,
-        "phishing": 11660
-      },
-      "recommended": false,
-      "notes": "111,660 unique URLs; 100,000 benign / 11,660 phishing according to NLM dataset catalogue. Candidate only: verify downloadable schema and terms, then deduplicate by registered domain before combining with PhiUSIIL."
-    },
-    {
-      "id": "phishtank-verified-online-feed",
-      "task": "url-phishing-feed",
-      "provider": "PhishTank / Cisco Talos",
-      "url": "https://phishtank.org/developer_info.php",
-      "license": "Provider terms; verify before redistribution. Automated bulk download requires application key and descriptive User-Agent.",
-      "samples": null,
       "recommended": true,
-      "notes": "Hourly verified-and-online phishing feed in CSV/JSON/XML. Acquisition script stores hostnames only, never active URL strings; user must supply PHISHTANK_APP_KEY."
-    },
-    {
-      "id": "community-forensics-aigc",
-      "task": "image-external-research",
-      "provider": "Community Forensics",
-      "url": "https://huggingface.co/datasets/OwensLab/CommunityForensics",
-      "license": "CC-BY-4.0 with research-purpose restriction in dataset card; each generator's licence also applies",
-      "samples": 2700000,
-      "counts": {
-        "generators": 4803
-      },
-      "recommended": false,
-      "notes": "2.7M generated images from 4,803 generator models. Dataset card says research purposes only; each generator licence also applies. Do not use in commercial/distributable weights without explicit rights review."
+      "notes": "Stream bounded subset; preserve source_dataset/source_license; source-held-out evaluation required."
     }
   ],
-  "last_reviewed": "2026-12-06"
+  "last_reviewed": "2026-12-12"
 }

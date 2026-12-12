@@ -33,6 +33,36 @@ class ResponseLedgerTests(unittest.TestCase):
     def tearDown(self):
         self.ledger.close()
 
+    def test_block_limits_refuse_duplicates_floods_and_unbounded_open_blocks(self):
+        def request(ip, key):
+            return self.ledger.create_approval(
+                tenant_id="tenant-a", case_id="case-a", requested_by="analyst-a", action="native.block_ip",
+                target=self.SENSOR_ID, reason="reason", payload={"sensor_id": self.SENSOR_ID, "ip_address": ip},
+                idempotency_key=key, expires_in_seconds=600)
+        with self.assertRaisesRegex(ResponseExecutionError, "already exists"):
+            request("8.8.8.8", "dup-key-0000000001")
+        for index in range(19):  # setUp holds one open block; the sensor cap is 20
+            request(f"9.9.{index // 200}.{index + 1}", f"flood-key-{index:08d}")
+        with self.assertRaisesRegex(ResponseExecutionError, "maximum number"):
+            request("9.9.9.9", "flood-key-over-cap")
+
+    def test_hourly_request_limit_and_window_reset(self):
+        for index in range(29):
+            self.ledger.create_approval(
+                tenant_id="tenant-a", case_id="case-a", requested_by="analyst-a", action="native.block_ip",
+                target=f"44444444-4444-4444-8444-{index:012d}", reason="reason",
+                payload={"sensor_id": f"44444444-4444-4444-8444-{index:012d}", "ip_address": "8.8.4.4"},
+                idempotency_key=f"hour-key-{index:010d}", expires_in_seconds=600)
+        kwargs = dict(tenant_id="tenant-a", case_id="case-a", requested_by="analyst-a", action="native.block_ip",
+                      reason="reason", expires_in_seconds=600)
+        sensor = "55555555-5555-4555-8555-555555555555"
+        with self.assertRaisesRegex(ResponseExecutionError, "Too many"):
+            self.ledger.create_approval(target=sensor, payload={"sensor_id": sensor, "ip_address": "1.0.0.1"},
+                                        idempotency_key="hour-key-over-limit", **kwargs)
+        self.clock.value += timedelta(hours=1, minutes=1)
+        self.ledger.create_approval(target=sensor, payload={"sensor_id": sensor, "ip_address": "1.0.0.1"},
+                                    idempotency_key="hour-key-after-reset", **kwargs)
+
     def approve(self):
         return self.ledger.decide(self.approval.approval_id, tenant_id="tenant-a", case_id="case-a",
                                   decided_by="approver-b", approve=True, decision_reason="Reviewed evidence")
@@ -43,7 +73,7 @@ class ResponseLedgerTests(unittest.TestCase):
             tenant_id="tenant-a", case_id="case-a", requested_by="requester",
             action="native.block_ip", target=sensor_id,
             reason="Block confirmed malicious external source",
-            payload={"sensor_id": sensor_id, "ip_address": "8.8.8.8"},
+            payload={"sensor_id": sensor_id, "ip_address": "1.1.1.1"},
             idempotency_key="test-idempotency-key-002", expires_in_seconds=600,
         )
         self.ledger.decide(
@@ -65,7 +95,7 @@ class ResponseLedgerTests(unittest.TestCase):
         command = self.ledger.claim_next_native_command(sensor_id)
         self.assertIsNotNone(command)
         self.assertEqual(command["action"], "native.block_ip")
-        self.assertEqual(command["payload"]["ip_address"], "8.8.8.8")
+        self.assertEqual(command["payload"]["ip_address"], "1.1.1.1")
         self.assertIsNone(self.ledger.claim_next_native_command(sensor_id))
 
         result = self.ledger.complete_native_command(

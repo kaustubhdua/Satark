@@ -213,6 +213,29 @@ def fuse_evidence(signals, hash_match=None, yara_matches=None):
         score += 45
     if "BINARY_STRUCTURE_ANOMALY" in codes:
         score += 20
+    archive_high_risk = {
+        "ARCHIVE_PATH_TRAVERSAL",
+        "ARCHIVE_HIGH_COMPRESSION_RATIO",
+    }
+    archive_review = {
+        "ARCHIVE_PARSE_FAILED",
+        "ARCHIVE_ENTRY_COUNT_LIMIT",
+        "ARCHIVE_INSPECTION_SIZE_LIMIT",
+        "ARCHIVE_MEMBER_SIZE_LIMIT",
+        "ARCHIVE_TOTAL_SIZE_LIMIT",
+        "ARCHIVE_INVALID_SIZE",
+        "ARCHIVE_ENCRYPTED_MEMBER",
+        "ARCHIVE_SYMLINK_MEMBER",
+        "ARCHIVE_DUPLICATE_MEMBER",
+        "ARCHIVE_MEMBER_READ_FAILED",
+        "ARCHIVE_MEMBER_SIZE_MISMATCH",
+        "ARCHIVE_EXECUTABLE_MEMBER",
+        "ARCHIVE_NESTED_CONTAINER",
+    }
+    if codes & archive_high_risk:
+        score += 45
+    elif codes & archive_review:
+        score += 20
     score = min(score, 100)
     if hash_match and hash_match.get("label") == "malicious":
         return {"agent": "evidence_fusion", "score": 100, "verdict": "Known threat",
@@ -221,7 +244,12 @@ def fuse_evidence(signals, hash_match=None, yara_matches=None):
         return {"agent": "evidence_fusion", "score": max(score, 80), "verdict": "Signature match",
                 "risk_level": "high", "precedence": "local_yara"}
     if score >= 40:
-        precedence = "metadata_mismatch" if codes & {"EXTENSION_SIGNATURE_MISMATCH", "DOUBLE_EXTENSION"} else "builtin_byte_pattern"
+        if codes & (archive_high_risk | archive_review):
+            precedence = "archive_anomaly"
+        elif codes & {"EXTENSION_SIGNATURE_MISMATCH", "DOUBLE_EXTENSION"}:
+            precedence = "metadata_mismatch"
+        else:
+            precedence = "builtin_byte_pattern"
         return {"agent": "evidence_fusion", "score": score, "verdict": "Suspicious",
                 "risk_level": "high", "precedence": precedence}
     if score >= 20:
