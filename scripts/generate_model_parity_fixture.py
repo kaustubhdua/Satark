@@ -5,7 +5,7 @@ import json, sys
 from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-from ml import train_url_model as U, train_message_model as M, train_pdf_v2 as P2  # noqa: E402
+from ml import train_message_model as M, train_pdf_v2 as P2  # noqa: E402
 
 HOSTS = ["google.com", "paypal.com", "github.com", "paypa1-secure-login.000webhostapp.com", "secure-update-account.xyz",
          "login-microsoftonline.verify-id.top", "192.168.1.10", "203.0.113.7", "a.b.c.d.e.f.g.example.org", "xn--80ak6aa92e.com",
@@ -24,12 +24,8 @@ def band(model, s):
 
 
 def build():
-    um = json.loads((ROOT / "ml/models/url-host-v2.json").read_text())
-    mm = json.loads((ROOT / "ml/models/message-v1.json").read_text())
-    hosts, msgs = [], []
-    for h in HOSTS:
-        s = um["bias"] + sum(um["weights"].get(t, 0.0) for t in U.feature_tokens(U.doc(h)))
-        hosts.append({"host": h, "score": s, "band": band(um, s)})
+    # URL learned scoring is withheld pending rights-cleared UCI-only candidate promotion.
+    hosts = [{"host": h} for h in HOSTS]
     em = json.loads((ROOT / "ml/models/email-v2.json").read_text())
     for m in MESSAGES + LONG:
         t = m.strip()
