@@ -1,22 +1,22 @@
 # Models
 
-Three learned models ship as plain JSON weight tables in `ml/models/` (copied byte-for-byte to
+Two learned models ship as plain JSON weight tables in `ml/models/` (copied byte-for-byte to
 `web/src/lib/models/`). The browser and Python score identically; `tests/` checks parity to 1e-9. Scores are advisory
 triage signals, never calibrated probabilities or safety verdicts.
 
 | Model | Name | Training examples | Test ROC-AUC | Recall (high) | False-positive rate (high) |
 |---|---|---:|---:|---:|---:|
-| Message text | `satark-message-v1` | 9,094 | 0.9942 | 0.8170 | 0.0015 |
 | E-mail | `satark-email-v2` | 6,160 | 0.9715 | 0.8275 | 0.0206 |
 | PDF structure | `satark-pdf-v2` | 7,419 | 0.9965 | 0.8874 | 0.0033 |
 
 Held-out metrics come from each active model file's `metrics` block. Data sources and terms are in `NOTICE.md`.
-The former `satark-image-v1` and `satark-url-host-v1/v2` artifacts were withdrawn from inference and distribution.
-The image source had no documented licence; the URL-v2 training list was a Tranco composite with mixed provider terms
-and no recorded list ID. Deterministic URL checks and local image metadata, ELA and QR signals remain active, but no
-learned URL or image score is emitted. The candidate workflow now trains UCI-only URL and SMS models; neither is
-promoted automatically. A future image model still requires approved redistributable data, at least five distinct
-sources per class, an untouched external benchmark and browser/Python parity.
+The former `satark-url-host-v1/v2`, `satark-image-v1` and `satark-message-v1` artifacts were withdrawn from
+inference and distribution. URL-v2 used a Tranco composite with mixed provider terms and no recorded list ID; the
+image source had no documented licence; and the short-message model used a mirror whose exact upstream rights were
+not established. Deterministic URL checks, local image metadata/ELA/QR signals and email/PDF learned scoring remain
+available, but no learned URL, image or short-message score is emitted. The candidate workflow trains UCI-only URL
+and SMS models; neither is promoted automatically. A future image model still requires approved redistributable data,
+at least five distinct sources per class, an untouched external benchmark and browser/Python parity.
 
 ## Additional committed research data
 
@@ -54,7 +54,7 @@ The dedicated `.github/workflows/ml-licensed-candidates.yml` builds URL and SMS 
 records provenance, applies minimum ROC-AUC/FPR gates and uploads artifacts for review. Candidate status is not
 production promotion.
 
-The three JSON files in `ml/models/` are the currently shipped weight artifacts. Reviewed, redistributable training data now lives under `ml/datasets/raw/`; larger corpora are acquired into the ignored `ml/.datasets/` cache.
+The two JSON files in `ml/models/` are the currently shipped weight artifacts. Reviewed, redistributable training data now lives under `ml/datasets/raw/`; larger corpora are acquired into the ignored `ml/.datasets/` cache.
 
 The new dataset work creates candidate artifacts and deliberately does not overwrite shipped weights. A successful training run is not proof of generalization. Keep candidate weights separate until source/time-held-out evaluation, threshold validation, model-card review and JavaScript/Python inference parity pass.
 
