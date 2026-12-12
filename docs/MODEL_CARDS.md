@@ -1,10 +1,10 @@
 # SATARK model cards
 
-SATARK ships five local learned models next to its deterministic rules. All models are **advisory**: they add a labelled
+SATARK ships four local learned models next to its deterministic rules. All models are **advisory**: they add a labelled
 signal to an analysis, they never produce a verdict, and the rules and the analyst's judgment stay authoritative.
-All five run entirely locally (in the browser or the web server's analysis route; no third-party API) as plain JSON weight tables.
+All four run entirely locally (in the browser or the web server's analysis route; no third-party API) as plain JSON weight tables.
 
-The Python training scripts and shipped JSON weight tables are versioned. This repository now includes a privacy-minimized UCI SMS dataset and a feature-only CIC PDF dataset under `ml/datasets/raw/`; larger email, URL and image corpora are acquired into an ignored local cache. The existing shipped weights have not been replaced by the new candidate pipelines. Source hashes identify bytes used for each candidate, but not every historical input used to build the currently shipped artifacts is retained.
+The Python training scripts and shipped JSON weight tables are versioned. This repository now includes a privacy-minimized UCI SMS dataset and a feature-only CIC PDF dataset under `ml/datasets/raw/`; larger email, URL and image corpora are acquired into an ignored local cache. Candidate pipelines do not automatically replace shipped weights. The former image model was removed from active inference and browser assets because its training source had no documented dataset card or licence. Source hashes identify bytes used for each candidate, but not every historical input used to build all current artifacts is retained.
 The parity fixture checks Python/JavaScript inference parity for saved examples; it does not validate dataset rights,
 preprocessing parity on raw files, or real-world detection performance.
 
@@ -66,20 +66,22 @@ preprocessing parity on raw files, or real-world detection performance.
 | Split | random 80/10/10 after filename deduplication; file variants and source/campaign leakage are not controlled |
 | Held-out result | ROC-AUC **0.995**; at "high": recall **95.7 %**, precision **97.5 %**, false-positive rate **3.33 %** (test: 1,003 PDFs, 582 malicious) |
 
-## satark-image-v1 — experimental image-feature advisory
+## Image model withheld — no production image score
 
-| | |
-|---|---|
-| Task | Do **Error Level Analysis (ELA)**, high-frequency noise, flatness, and dimension tokens distinguish samples labeled Fake from samples labeled Real in this source? |
-| Data | 300-row balanced subset of `Hemg/AI-vs-Real-images` (Hugging Face); its dataset page has no dataset card or declared license, so reuse rights and source-image provenance are unverified. Do not describe this as a verified open-source dataset. |
-| Features | 128×128 JPEG q=90 ELA mean/std/high-ratio, 3×3 Laplacian edge/noise mean/std, adjacent-pixel flatness ratio, HSV saturation mean, power-of-2 / square / resolution tokens |
-| Model | L2 logistic regression, 31 weighted tokens (1.5 KB), class-balanced |
-| Split | random 80/10/10; no image-hash, near-duplicate, generator, or source holdout |
-| Held-out result | ROC-AUC **0.866** on only 30 test images; at "high": recall **45.5 %**, precision **83.3 %**, false-positive rate **5.26 %**. These results do not establish general AI-image, manipulation, or deepfake detection. |
+The former `satark-image-v1` artifact (300 samples from `Hemg/AI-vs-Real-images`) was removed from active inference
+and the browser asset directory. Its source had no dataset card or declared licence, and its random 80/10/10 split
+provided no image-hash, near-duplicate, generator or source holdout. Its small reported test result is not a basis
+for a product claim. SATARK image review continues to calculate local SHA-256, metadata, ELA measurements and QR
+payloads, but it does not emit a learned image-authenticity score.
+
+A replacement may be promoted only from documented redistributable data, with at least five distinct source datasets
+per class held out by source, a separately untouched external benchmark, threshold/false-positive review, model-card
+approval and Python/browser parity. The current Zitacron research result has only four licensed source groups and
+therefore remains a candidate benchmark, not a production model.
 
 ## Dataset expansion / candidate retraining status
 
-A rights-aware 31-source dataset registry (`ml/datasets/catalog.json`), committed SMS and PDF training data, verified Zenodo email acquisition, UCI PhiUSIIL URL preparation (`ml/datasets/prepare_uci.py`, supporting both `ucimlrepo` and `--phiusiil-csv`), and a streaming source-aware image preparation/training pipeline are in place. Candidate model artifacts are written separately and are not production weights. The old `satark-image-v1` remains the shipped experimental model with its original unverified dataset provenance until a candidate passes independent external evaluation and browser parity tests.
+A rights-aware 31-source dataset registry (`ml/datasets/catalog.json`), committed SMS and PDF training data, verified Zenodo email acquisition, UCI PhiUSIIL URL preparation (`ml/datasets/prepare_uci.py`, supporting both `ucimlrepo` and `--phiusiil-csv`), and a streaming source-aware image preparation/training pipeline are in place. Candidate model artifacts are written separately and are not production weights. No image model is currently shipped; the old unlicensed artifact was withdrawn.
 
 ### Independent evaluation (`ml/evaluate_models.py`, 2026-12-06)
 
@@ -99,13 +101,13 @@ Command: `python ml/evaluate_models.py` (evaluated at each model's `high` thresh
 
 > [!NOTE]
 > - **`url-host-v2-candidate.json` rejected for production:** Despite higher PhiUSIIL holdout AUC, it flagged `github.com` (`0.8435`), `google.com` (`0.5569`), and `microsoft.com` (`0.3583`) as `elevated` because its benign set lacked popularity weighting. `satark-url-host-v1` remains in production.
-> - **`Zitacron/real-vs-ai-corpus` source-disjoint image benchmark (240 images, 4 CC BY 4.0 / Apache-2.0 / MIT sources):** Discrete-bucket Logistic Regression achieved ROC-AUC `0.9869`, PR-AUC `0.9821`, F1 `0.9677`, FPR `0.0667` across unseen sources, whereas continuous `RandomForest` (`0.5388`) and `GBT` (`0.4000`) overfit to source resolution/compression distributions. `satark-image-v1` stays `experimental` until >= 5 sources per class are collected.
+> - **`Zitacron/real-vs-ai-corpus` source-disjoint image benchmark (240 images, 4 CC BY 4.0 / Apache-2.0 / MIT sources):** Discrete-bucket Logistic Regression achieved ROC-AUC `0.9869`, PR-AUC `0.9821`, F1 `0.9677`, FPR `0.0667` across unseen sources, whereas continuous `RandomForest` (`0.5388`) and `GBT` (`0.4000`) overfit to source resolution/compression distributions. no image model is promoted until >= 5 sources per class and an untouched external benchmark are available.
 
 ## Notes & remaining rule-based workflows
 
 - **QR review**: decodes QR payloads in-browser via `BarcodeDetector` / `jsQR` and scores extracted URLs using `satark-url-host-v1` + URL rules.
-- **Image review**: runs `satark-image-v1` + 10x ELA residual map + `jsQR` embedded QR scan in-browser.
-- **Video/media review**: samples up to 6 frames in-browser and computes measured browser-side image features; reusing the image model on video frames is experimental, has no video-specific evaluation, and does not analyze audio or issue deepfake verdicts.
+- **Image review**: calculates a local SHA-256, metadata, 10x ELA residual map and `jsQR` embedded QR scan in-browser; no learned image score is shipped.
+- **Video/media review**: samples up to 6 frames in-browser and computes measured browser-side image features; no learned image model is applied to video frames; the workflow does not analyze audio or issue deepfake verdicts.
 - **FIRSTLIGHT investigation**: 10 deterministic, explainable rules so analysts can audit every finding.
 
 Retraining and any claim of improvement must keep the held-out split, record dataset hashes in the model JSON, and update this file.
