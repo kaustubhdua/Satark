@@ -9,7 +9,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 class ModelArtifactTests(unittest.TestCase):
     def test_web_models_are_byte_identical_to_trained_models(self):
-        for name in ("message-v1.json", "email-v2.json", "pdf-v2.json"):
+        for name in ("email-v2.json", "pdf-v2.json"):
             self.assertEqual((ROOT / "ml/models" / name).read_bytes(), (ROOT / "web/src/lib/models" / name).read_bytes(), name)
 
     def test_parity_fixture_is_current(self):
@@ -34,8 +34,8 @@ class ModelArtifactTests(unittest.TestCase):
         self.assertEqual(reg_ml, reg_web)
         registry = json.loads(reg_ml)
         prod_models = [m for m in registry["models"] if m["status"] == "production"]
-        self.assertEqual(len(prod_models), 3)
-        for withdrawn_name in ("satark-url-host-v1", "satark-url-host-v2", "satark-image-v1"):
+        self.assertEqual(len(prod_models), 2)
+        for withdrawn_name in ("satark-url-host-v1", "satark-url-host-v2", "satark-image-v1", "satark-message-v1"):
             withdrawn = next(m for m in registry["models"] if m["name"] == withdrawn_name)
             self.assertEqual(withdrawn["status"], "withdrawn")
             self.assertIsNone(withdrawn["artifact"])
