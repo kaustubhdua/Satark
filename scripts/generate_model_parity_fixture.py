@@ -27,15 +27,15 @@ def build():
     # URL learned scoring is withheld pending rights-cleared UCI-only candidate promotion.
     hosts = [{"host": h} for h in HOSTS]
     em = json.loads((ROOT / "ml/models/email-v2.json").read_text())
+    msgs = []
     for m in MESSAGES + LONG:
         t = m.strip()
-        if len(t) >= 300:  # routing rule mirrored in learned-models.mjs (EMBER_MIN_CHARS -> EMAIL_MIN_CHARS)
-            mod, name = em, "email"
-            text = t[: em["max_chars"]]
-        else:
-            mod, name, text = mm, "message", m
-        s = mod["bias"] + sum(mod["weights"].get(t_, 0.0) for t_ in M.feature_tokens(text))
-        msgs.append({"text": m, "model": name, "score": s, "band": band(mod, s)})
+        if len(t) < 300:
+            msgs.append({"text": m})
+            continue
+        text = t[: em["max_chars"]]
+        s = em["bias"] + sum(em["weights"].get(t_, 0.0) for t_ in M.feature_tokens(text))
+        msgs.append({"text": m, "model": "email", "score": s, "band": band(em, s)})
     pm = json.loads((ROOT / "ml/models/pdf-v2.json").read_text())
     pdf_cases = [
         {"pdfsizeKb": 12.0, "pages": 1, "isEncrypted": 0, "obj": 14, "endobj": 14, "stream": 3, "endstream": 3, "xref": 1, "trailer": 1, "startxref": 1, "objstm": 0, "js": 1, "javascript": 1, "aa": 0, "openaction": 1, "acroform": 0, "jbig2": 0, "richmedia": 0, "launch": 0, "embeddedfile": 0, "xfa": 0},
