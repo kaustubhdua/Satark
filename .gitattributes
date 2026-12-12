@@ -1,0 +1,13 @@
+# Check text out with LF on every platform. Model artifacts, datasets,
+# intelligence packs and evaluation fixtures are pinned by SHA-256, and the
+# Linux sensor, systemd units and shell scripts must keep LF, so a Windows
+# checkout with core.autocrlf=true must not rewrite them.
+* text=auto eol=lf
+
+# Windows-only scripts keep CRLF.
+*.bat text eol=crlf
+*.cmd text eol=crlf
+
+# Raw datasets are stored byte-for-byte as published (some upstream files use
+# CRLF) and recorded in ml/datasets/manifest.json.
+ml/datasets/raw/** -text
