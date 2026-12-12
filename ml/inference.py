@@ -11,7 +11,6 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
-from ml import train_image_model as _image
 from ml import train_message_model as _message
 from ml import train_pdf_v2 as _pdf
 from ml import train_url_model as _url
@@ -19,7 +18,7 @@ from ml import train_url_model as _url
 MODEL_DIR = Path(__file__).resolve().parent / "models"
 EMAIL_MIN_CHARS = 300  # shorter text -> SMS model, longer -> e-mail model (same rule as the browser)
 _FILES = {"url": "url-host-v2.json", "message": "message-v1.json", "email": "email-v2.json",
-          "pdf": "pdf-v2.json", "image": "image-v1.json"}
+          "pdf": "pdf-v2.json"}
 
 
 @lru_cache(maxsize=None)
@@ -75,22 +74,6 @@ def score_pdf(stats: dict[str, Any]) -> dict[str, Any] | None:
     return {"score": score, "band": band, "model": "pdf", "version": model["name"]}
 
 
-_IMAGE_KEYS = ("width", "height", "elaMean", "elaStd", "elaHighRatio", "lapMean", "lapStd", "flatRatio", "satMean")
-
-
-def score_image(stats: dict[str, Any]) -> dict[str, Any] | None:
-    try:
-        w, h, em, es, eh, lm, ls, fr, sm = (stats[k] for k in _IMAGE_KEYS)
-        ok = (not isinstance(w, bool) and isinstance(w, int)
-              and not isinstance(h, bool) and isinstance(h, int)
-              and w >= 1 and h >= 1 and w * h <= 40_000_000
-              and all(not isinstance(v, bool) and isinstance(v, (int, float))
-                      and v == v and lo <= v <= hi for v, lo, hi in (
-                          (em, 0, 255), (es, 0, 255), (eh, 0, 1),
-                          (lm, 0, 1020), (ls, 0, 1020), (fr, 0, 1), (sm, 0, 1))))
-        if not ok:
-            return None
-        tokens = _image.extract_image_tokens(w, h, em, es, eh, lm, ls, fr, sm)
-    except (KeyError, TypeError, ValueError):
-        return None
-    return _decide(load_model("image"), tokens, "image") if tokens else None
+def score_image(_stats: dict[str, Any]) -> None:
+    """No image model is shipped pending licensed provenance and source-held-out validation."""
+    return None
