@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "updated_at": "2026-12-07",
+  "updated_at": "2026-12-12",
   "models": [
     {
       "name": "satark-url-host-v1",
@@ -96,7 +96,7 @@
           "roc_auc": 0.9999,
           "pr_auc": 0.9997,
           "f1_high": 0.9388,
-          "fpr_high": 0.0,
+          "fpr_high": 0,
           "brier": 0.005
         }
       },
@@ -215,8 +215,8 @@
       "name": "satark-image-v1",
       "task": "image-forensic-experimental",
       "version": "1.0.0-experimental",
-      "status": "experimental",
-      "artifact": "ml/models/image-v1.json",
+      "status": "withdrawn",
+      "artifact": null,
       "sha256": "b1fcce0d46ec93504af43f2eec9e2ec1d538add68e4392c5d4f0252719720670",
       "artifact_bytes": 1507,
       "architecture": "L2 binary logistic regression (31 ELA, Laplacian noise, flatness, and resolution tokens)",
@@ -235,7 +235,9 @@
         }
       },
       "previous_version": null,
-      "limitations": "Experimental low-dimensional signal only; not a deepfake or authenticity detector."
+      "limitations": "Experimental low-dimensional signal only; not a deepfake or authenticity detector.",
+      "withdrawn_at": "2026-12-12",
+      "withdrawal_reason": "Removed from active inference and distribution because the upstream dataset had no documented dataset card or licence; replacement awaits licensed source-held-out validation."
     }
   ]
 }
