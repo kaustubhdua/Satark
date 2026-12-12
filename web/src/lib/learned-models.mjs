@@ -1,10 +1,9 @@
 // Inference for SATARK's trained models (see ml/; each model file carries its held-out metrics). Dependency-free and
 // bit-for-bit compatible with the Python reference (ml/train_*.py); parity is enforced by tests.
-import messageModel from './models/message-v1.json' with { type: 'json' };
 import emailModel from './models/email-v2.json' with { type: 'json' };
 import pdfModel from './models/pdf-v2.json' with { type: 'json' };
 
-export const MODELS = { message: messageModel, email: emailModel, pdf: pdfModel };
+export const MODELS = { email: emailModel, pdf: pdfModel };
 
 // Messages shorter than this are scored by the SMS model, longer ones by the email model.
 export const EMAIL_MIN_CHARS = 300;
@@ -69,13 +68,9 @@ export function scoreHost(_rawHost) {
 }
 export function scoreMessage(text) {
   const input = String(text || '');
-  if (!input.trim()) return null;
-  if (codePoints(input.trim()).length >= EMAIL_MIN_CHARS) {
-    // Same tokenizer as the SMS model; the email model was trained on the first 3,000 characters.
-    const clipped = codePoints(input.trim()).slice(0, MODELS.email.max_chars).join('');
-    return { ...decide(MODELS.email, messageTokens(clipped)), model: 'email', version: MODELS.email.name };
-  }
-  return { ...decide(MODELS.message, messageTokens(input)), model: 'message', version: MODELS.message.name };
+  if (codePoints(input.trim()).length < EMAIL_MIN_CHARS) return null;
+  const clipped = codePoints(input.trim()).slice(0, MODELS.email.max_chars).join('');
+  return { ...decide(MODELS.email, messageTokens(clipped)), model: 'email', version: MODELS.email.name };
 }
 
 export function pdfTokens(stats) {
@@ -224,7 +219,7 @@ export function scoreImage(_stats) {
 }
 
 export function modelSummary() {
-  return ['message', 'email', 'pdf'].map((k) => ({
+  return ['email', 'pdf'].map((k) => ({
     name: MODELS[k].name, trained_on: MODELS[k].training.phishing_source || MODELS[k].training.source,
     test_roc_auc: Number(MODELS[k].metrics.test_roc_auc.toFixed(3)),
     recall_at_high: Number(MODELS[k].metrics.at_high_threshold.recall.toFixed(3)),
