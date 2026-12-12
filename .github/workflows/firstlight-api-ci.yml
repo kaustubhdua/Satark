@@ -33,6 +33,7 @@ on:
       - "scripts/postgres_backup_restore_drill.py"
       - "tests/test_satark_backend.py"
       - "tests/test_satark_isolation_and_uploads.py"
+      - "tests/test_satark_isolation_and_uploads.py"
       - "tests/test_satark_migrations.py"
       - "tests/test_satark_postgres.py"
       - "tests/test_satark_backup.py"
@@ -94,6 +95,7 @@ on:
       - "tests/test_detection_evaluation.py"
       - "tests/test_firstlight*.py"
       - "tests/test_satark_backend.py"
+      - "tests/test_satark_isolation_and_uploads.py"
       - "tests/test_satark_migrations.py"
       - "tests/test_satark_postgres.py"
       - "tests/test_satark_backup.py"
@@ -189,6 +191,8 @@ jobs:
             tests/test_detection_evaluation.py \
             tests/test_dataset_manifest.py \
             tests/test_satark_backend.py \
+            tests/test_satark_isolation_and_uploads.py \
+            tests/test_firstlight_e2e_workflows.py \
             tests/test_satark_migrations.py \
             tests/test_satark_backup.py \
             tests/test_satark_postgres.py
