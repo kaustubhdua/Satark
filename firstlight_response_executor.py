@@ -26,6 +26,10 @@ class ResponseExecutionError(RuntimeError):
 
 
 _ALLOWED_ACTIONS = {"native.block_ip"}
+# Blast-radius limits: a mistaken or abused approval flow can block at most this many addresses.
+MAX_BLOCK_REQUESTS_PER_HOUR = 30
+MAX_OPEN_BLOCKS_PER_SENSOR = 20
+_OPEN_STATUSES = ("pending", "approved", "executing", "submitted")
 _HEX_SHA256 = re.compile(r"^[0-9a-f]{64}$")
 
 
@@ -307,6 +311,7 @@ class ResponseLedger:
         with self._lock:
             try:
                 self._db.execute("BEGIN IMMEDIATE")
+                self._enforce_block_limits(tenant_id, target, normalized_payload, now, idempotency_key)
                 self._db.execute(
                     "INSERT INTO response_approvals(approval_id,tenant_id,case_id,action,target,reason,payload_json,requested_by,status,created_at,expires_at,idempotency_key,updated_at) VALUES(?,?,?,?,?,?,?,?,'pending',?,?,?,?)",
                     (approval_id, tenant_id, case_id, action, target, reason, _canonical(normalized_payload), requested_by,
@@ -323,6 +328,31 @@ class ResponseLedger:
                 self._db.rollback()
                 raise
         return self.get_approval(approval_id, tenant_id=tenant_id, case_id=case_id)
+
+    def _enforce_block_limits(self, tenant_id: str, sensor_id: str, payload: Mapping[str, Any], now: datetime,
+                              idempotency_key: str) -> None:
+        """Refuse request floods, duplicate in-flight blocks and unbounded open blocks (caller holds the lock)."""
+        if self._db.execute("SELECT 1 FROM response_approvals WHERE idempotency_key=?", (idempotency_key,)).fetchone():
+            return  # the insert reports the idempotency collision; a replay is not a new request
+        recent = self._db.execute(
+            "SELECT COUNT(*) n FROM response_approvals WHERE tenant_id=? AND action='native.block_ip' AND created_at>=?",
+            (tenant_id, (now - timedelta(hours=1)).isoformat()),
+        ).fetchone()["n"]
+        if recent >= MAX_BLOCK_REQUESTS_PER_HOUR:
+            self._db.rollback()
+            raise ResponseExecutionError("Too many IP block requests in the last hour; wait or review recent approvals.")
+        placeholders = ",".join("?" for _ in _OPEN_STATUSES)
+        open_rows = self._db.execute(
+            f"SELECT payload_json, expires_at FROM response_approvals WHERE tenant_id=? AND target=? AND action='native.block_ip' AND status IN ({placeholders})",
+            (tenant_id, sensor_id, *_OPEN_STATUSES),
+        ).fetchall()
+        live = [row for row in open_rows if row["expires_at"] > now.isoformat()]
+        if any(json.loads(row["payload_json"]).get("ip_address") == payload.get("ip_address") for row in live):
+            self._db.rollback()
+            raise ResponseExecutionError("An unfinished block for this address already exists on this sensor.")
+        if len(live) >= MAX_OPEN_BLOCKS_PER_SENSOR:
+            self._db.rollback()
+            raise ResponseExecutionError("This sensor already has the maximum number of unfinished block requests.")
 
     def get_approval(self, approval_id: str, *, tenant_id: str, case_id: str) -> ResponseApproval:
         with self._lock:
