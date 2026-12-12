@@ -45,70 +45,37 @@
  ],
  "messages": [
   {
-   "text": "Hey, lunch at noon?",
-   "model": "message",
-   "score": -2.394433,
-   "band": "low"
+   "text": "Hey, lunch at noon?"
   },
   {
-   "text": "WINNER! You have won a £1000 prize. Call 09061701461 now to claim",
-   "model": "message",
-   "score": 8.29567,
-   "band": "high"
+   "text": "WINNER! You have won a £1000 prize. Call 09061701461 now to claim"
   },
   {
-   "text": "Your account is suspended. Verify your password now",
-   "model": "message",
-   "score": -0.050394999999999954,
-   "band": "elevated"
+   "text": "Your account is suspended. Verify your password now"
   },
   {
-   "text": "FREE entry in 2 a wkly comp to win FA Cup final tkts 21st May 2005. Text FA to 87121 to receive entry",
-   "model": "message",
-   "score": 6.298404,
-   "band": "high"
+   "text": "FREE entry in 2 a wkly comp to win FA Cup final tkts 21st May 2005. Text FA to 87121 to receive entry"
   },
   {
-   "text": "Ok lar... Joking wif u oni...",
-   "model": "message",
-   "score": -5.324073,
-   "band": "low"
+   "text": "Ok lar... Joking wif u oni..."
   },
   {
-   "text": "URGENT! Your mobile No. was awarded $2000 Bonus Caller Prize",
-   "model": "message",
-   "score": 4.041831,
-   "band": "high"
+   "text": "URGENT! Your mobile No. was awarded $2000 Bonus Caller Prize"
   },
   {
-   "text": "名前 😀 Prize now £50 www.claim.example",
-   "model": "message",
-   "score": 0.887104,
-   "band": "elevated"
+   "text": "名前 😀 Prize now £50 www.claim.example"
   },
   {
-   "text": "İstanbul K‌elvin ŉ test 12345 free",
-   "model": "message",
-   "score": -0.615455,
-   "band": "elevated"
+   "text": "İstanbul K‌elvin ŉ test 12345 free"
   },
   {
-   "text": "SHOUTING TEXT IN CAPITALS ONLY",
-   "model": "message",
-   "score": -1.1972700000000003,
-   "band": "low"
+   "text": "SHOUTING TEXT IN CAPITALS ONLY"
   },
   {
-   "text": "",
-   "model": "message",
-   "score": -1.940967,
-   "band": "low"
+   "text": ""
   },
   {
-   "text": "   ",
-   "model": "message",
-   "score": -1.940967,
-   "band": "low"
+   "text": "   "
   },
   {
    "text": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
@@ -117,10 +84,7 @@
    "band": "elevated"
   },
   {
-   "text": "Call now http://x.example/win 50p per min",
-   "model": "message",
-   "score": 1.598128,
-   "band": "elevated"
+   "text": "Call now http://x.example/win 50p per min"
   },
   {
    "text": "Dear customer, your mailbox quota is almost full. Dear customer, your mailbox quota is almost full. Dear customer, your mailbox quota is almost full. Dear customer, your mailbox quota is almost full. Dear customer, your mailbox quota is almost full. Dear customer, your mailbox quota is almost full. Dear customer, your mailbox quota is almost full. Dear customer, your mailbox quota is almost full. Dear customer, your mailbox quota is almost full. Dear customer, your mailbox quota is almost full. Dear customer, your mailbox quota is almost full. Dear customer, your mailbox quota is almost full. Click the link to verify your password immediately or your account will be closed.",
