@@ -9,7 +9,7 @@ on:
       - ".github/workflows/ml-licensed-candidates.yml"
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: satark-licensed-ml-candidates-${{ github.ref }}
@@ -70,6 +70,18 @@ jobs:
               path.write_text(json.dumps(model, sort_keys=True, separators=(",", ":")) + "\n")
               print(f"{model_name}: AUC={auc:.4f}; high-threshold FPR={fpr:.4f}; candidate only")
           PY
+      - name: Publish review-only candidate branch
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          branch="ml-candidates/${GITHUB_RUN_ID}"
+          git switch -c "$branch"
+          mkdir -p ml/candidates
+          cp artifacts/url-host-v3-candidate.json artifacts/message-v2-candidate.json ml/candidates/
+          cp ml/.datasets/uci/provenance.json ml/candidates/uci-provenance.json
+          git add ml/candidates
+          git commit -m "Add licensed-only ML candidates for review"
+          git push origin "$branch"
       - name: Upload candidate artifacts and provenance
         uses: actions/upload-artifact@v4
         with:
