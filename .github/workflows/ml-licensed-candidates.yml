@@ -49,6 +49,7 @@ jobs:
             --out artifacts/message-v2-candidate.json
       - name: Generate candidate cross-platform parity corpus
         run: |
+          mkdir -p ml/candidates
           cp artifacts/url-host-v3-candidate.json ml/models/url-host-v3.json
           cp artifacts/message-v2-candidate.json ml/models/message-v2.json
           python scripts/generate_model_parity_fixture.py
