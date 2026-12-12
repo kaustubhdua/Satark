@@ -7,6 +7,7 @@ never a safe verdict.
 from __future__ import annotations
 
 import json
+import math
 import re
 from functools import lru_cache
 from pathlib import Path
@@ -14,17 +15,11 @@ from typing import Any
 
 from ml import train_message_model as _message
 from ml import train_url_model as _url
-from ml import train_pdf_model as _pdf
+from ml import train_pdf_v2 as _pdf
 
 MODEL_DIR = Path(__file__).resolve().parent / "models"
 EMAIL_MIN_CHARS = 300
 _FILES = {"url": "url-host-v3.json", "message": "message-v2.json", "email": "email-v2.json", "pdf": "pdf-v2.json"}
-_PDF_KEYS = (
-    "pdfsizeKb", "pages", "isEncrypted", "obj", "endobj", "stream", "endstream", "xref", "trailer",
-    "startxref", "objstm", "js", "javascript", "aa", "openaction", "acroform", "jbig2", "richmedia",
-    "launch", "embeddedfile", "xfa",
-)
-
 
 @lru_cache(maxsize=None)
 def load_model(kind: str) -> dict[str, Any]:
@@ -63,12 +58,17 @@ def score_message(raw_text: str | None) -> dict[str, Any] | None:
 
 
 def score_pdf(stats: dict[str, Any]) -> dict[str, Any] | None:
+    model = load_model("pdf")
     try:
-        tokens = _pdf.pdf_tokens_from_features(*(stats[k] for k in _PDF_KEYS))
-    except (KeyError, TypeError, ValueError):
+        values = [stats[name] for name in model["feature_names"]]
+        if any(isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value)
+               for value in values):
+            return None
+        score = _pdf.score_gbdt_json(model, [float(value) for value in values])
+    except (KeyError, TypeError, ValueError, OverflowError):
         return None
-    return _decide(load_model("pdf"), tokens, "pdf") if tokens else None
-
+    band = "high" if score >= model["thresholds"]["high"] else "elevated" if score >= model["thresholds"]["elevated"] else "low"
+    return {"score": score, "band": band, "model": "pdf", "version": model["name"]}
 
 def score_image(_stats: dict[str, Any]) -> None:
     """No image model is shipped pending licensed provenance and source-held-out validation."""
