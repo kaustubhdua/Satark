@@ -63,7 +63,7 @@ function decide(model, tokens) {
 }
 
 export function scoreHost(rawHost) {
-  const host = String(rawHost || '').toLowerCase().replace(/^www\\./, '').replace(/\\.$/, '');
+  const host = String(rawHost || '').toLowerCase().replace(/^www\./, '').replace(/\.$/, '');
   if (!/^[a-z0-9._-]+$/.test(host) || host.length > 253 || host.split('.').some((label) => !label || label.length > 63 || label.startsWith('-') || label.endsWith('-'))) return null;
   return { ...decide(MODELS.url, hostTokens(hostDoc(host))), model: 'url', version: MODELS.url.name };
 }
