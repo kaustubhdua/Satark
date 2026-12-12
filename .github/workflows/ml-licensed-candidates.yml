@@ -29,7 +29,7 @@ jobs:
       - name: Install training dependencies
         run: |
           python -m pip install --upgrade pip
-          python -m pip install -r requirements.txt ucimlrepo
+          python -m pip install -r requirements.txt ucimlrepo scikit-learn
       - name: Prepare the CC BY 4.0 PhiUSIIL hostname lists
         run: python ml/datasets/prepare_uci.py --out-dir ml/.datasets/uci
       - name: Train URL candidate from PhiUSIIL only
