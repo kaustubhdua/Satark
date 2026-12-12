@@ -13,12 +13,10 @@ from typing import Any
 
 from ml import train_message_model as _message
 from ml import train_pdf_v2 as _pdf
-from ml import train_url_model as _url
 
 MODEL_DIR = Path(__file__).resolve().parent / "models"
 EMAIL_MIN_CHARS = 300  # shorter text -> SMS model, longer -> e-mail model (same rule as the browser)
-_FILES = {"url": "url-host-v2.json", "message": "message-v1.json", "email": "email-v2.json",
-          "pdf": "pdf-v2.json"}
+_FILES = {"message": "message-v1.json", "email": "email-v2.json", "pdf": "pdf-v2.json"}
 
 
 @lru_cache(maxsize=None)
@@ -37,16 +35,9 @@ def _decide(model: dict[str, Any], tokens, kind: str) -> dict[str, Any]:
     return {"score": score, "band": band, "model": kind, "version": model["name"]}
 
 
-def score_host(raw_host: str | None) -> dict[str, Any] | None:
-    host = str(raw_host or "").lower()
-    if host.endswith("."):
-        host = host[:-1]
-    if host.startswith("www."):
-        host = host[4:]
-    if not host or len(host) > 253 or not re.fullmatch(r"[a-z0-9._-]+", host, flags=re.ASCII):
-        return None
-    return _decide(load_model("url"), _url.feature_tokens(_url.doc(host)), "url")
-
+def score_host(_raw_host: str) -> None:
+    """No URL model is shipped pending rights-cleared, UCI-only candidate validation."""
+    return None
 
 def score_message(text: str | None) -> dict[str, Any] | None:
     value = str(text or "")
