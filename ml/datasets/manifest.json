@@ -86,8 +86,8 @@
       "acquisition_date": null,
       "acquisition_date_note": "Not recorded when the file was first committed; do not infer it from Git history.",
       "class_distribution": {
-        "1": 6157,
-        "-1": 4898
+        "-1": 4898,
+        "1": 6157
       },
       "doi": "https://doi.org/10.24432/C51W2X",
       "duplicate_key": "30 feature values excluding the Result label",
@@ -106,19 +106,19 @@
       "split": {
         "counts": {
           "test": {
-            "1": 869,
-            "-1": 686
+            "-1": 686,
+            "1": 869
           },
           "train": {
-            "1": 4325,
-            "-1": 3497
+            "-1": 3497,
+            "1": 4325
           },
           "validation": {
-            "1": 963,
-            "-1": 715
+            "-1": 715,
+            "1": 963
           }
         },
-        "method": "sha256('satark-dataset-split-v1' + NUL + 30-feature duplicate key) mod 100; train < 70, validation < 85, test < 100"
+        "method": "sha256('satark-dataset-split-v1' + NUL + duplicate key) mod 100; train < 70, validation < 85, test < 100"
       },
       "task": "url-page-feature-benchmark",
       "transformations": "Original ARFF feature rows retained; no URL strings, web pages or binaries are included."
