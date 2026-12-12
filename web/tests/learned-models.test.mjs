@@ -6,16 +6,10 @@ import { analyzeLocally } from '../src/lib/local-analysis.mjs';
 
 const fixture = JSON.parse(readFileSync(new URL('./fixtures/model-parity.json', import.meta.url), 'utf8'));
 
-test('JS URL-host scores match the Python reference', () => {
-  for (const item of fixture.hosts) {
-    const got = scoreHost(item.host);
-    if (!/^[a-z0-9._-]+$/.test(item.host.toLowerCase())) { assert.equal(got, null); continue; }
-    assert.ok(got, item.host);
-    assert.ok(Math.abs(got.score - item.score) < 1e-9, `${item.host}: ${got.score} vs ${item.score}`);
-    assert.equal(got.band, item.band, item.host);
-  }
+test('URL learned scoring is withheld pending rights-cleared candidate validation', () => {
+  assert.equal(Object.hasOwn(MODELS, 'url'), false);
+  for (const item of fixture.hosts) assert.equal(scoreHost(item.host), null);
 });
-
 test('JS message scores match the Python reference, including unicode and empty input', () => {
   for (const item of fixture.messages) {
     const got = scoreMessage(item.text);
@@ -79,5 +73,5 @@ test('analysis adds learned-model signals as advisory evidence and still works f
   assert.ok(bad.limitations.some((l) => /learned models/i.test(l)));
   const good = analyzeLocally('Lunch at noon? Menu is at https://github.com/');
   assert.ok(!good.evidence.some((e) => e.category === 'learned-model'));
-  assert.equal(good.learned_models.length, 4);
+  assert.equal(good.learned_models.length, 3);
 });
