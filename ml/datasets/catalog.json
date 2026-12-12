@@ -207,10 +207,10 @@
       "task": "email-phishing",
       "provider": "Hugging Face / sahith002 (mirror of zefang-liu)",
       "url": "https://huggingface.co/datasets/sahith002/phishing-email-dataset",
-      "license": "LGPL-3.0 declared in the Hugging Face dataset card; original Kaggle source terms still require verification",
+      "license": "Unverified for this mirror; a related zefang-liu dataset card declares LGPL-3.0, but the exact mirror provenance and original Kaggle source terms are not established",
       "samples": 18650,
       "recommended": false,
-      "notes": "Dataset card identifies this as a direct copy of zefang-liu/phishing-email-dataset. The legacy SATARK message model used only records shorter than 400 characters alongside UCI SMS. Verify the original Kaggle source rights before future use; prefer UCI-only SMS training for cleanly attributable candidates."
+      "notes": "The legacy message model used records shorter than 400 characters from the sahith002 mirror alongside UCI SMS. A related zefang-liu Hugging Face dataset page lists LGPL-3.0, but the exact mirror relationship and original Kaggle source rights are not verified. Do not use this source for future training without rights confirmation; prefer UCI-only SMS."
     },
     {
       "id": "lnu-phish",
