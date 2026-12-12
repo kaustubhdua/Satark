@@ -222,7 +222,7 @@ export function analyzeLocally(input) {
     limitations: [
       'No external threat-intelligence service was contacted; local cache status: ' + localIoc.status + '.',
       'These heuristics can miss threats and produce false positives.',
-      'Short-message and email models run locally as advisory signals; the separate PDF workflow uses a structural model. No learned URL or image score is shipped pending rights-cleared retraining and validation. Deterministic URL checks remain active.',
+      'Only email-length text and PDF structure have active learned models. Short-message, URL and image learned scoring is withheld pending rights-cleared retraining and validation. Deterministic URL checks and local image forensics remain active.',
       'A score is a triage priority, not a probability of compromise.',
     ],
     deterministic_signals: unique.map(item => item.label),
