@@ -68,6 +68,8 @@ jobs:
               model = json.loads(path.read_text())
               model["name"] = model_name
               model["training"]["candidate_only"] = True
+              if "message-" in name:
+                  model["max_chars"] = 3000
               model["training"]["license_policy"] = "UCI PhiUSIIL CC BY 4.0 only" if "url-" in name else "UCI SMS Spam Collection CC BY 4.0 only"
               auc = model["metrics"]["test_roc_auc"]
               fpr = model["metrics"]["at_high_threshold"]["false_positive_rate"]
