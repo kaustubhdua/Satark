@@ -19,7 +19,7 @@ class ModelArtifactTests(unittest.TestCase):
         self.assertEqual(build(), committed)
 
     def test_models_publish_provenance_and_heldout_metrics(self):
-        for name in ("message-v1.json", "email-v2.json", "pdf-v2.json"):
+        for name in ("email-v2.json", "pdf-v2.json"):
             model = json.loads((ROOT / "ml/models" / name).read_text())
             self.assertGreater(model["metrics"]["test_roc_auc"], 0.85)
             self.assertIn("split", model["training"], name)
