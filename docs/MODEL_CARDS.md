@@ -1,26 +1,11 @@
 # SATARK model cards
 
-SATARK currently ships three local learned models: short-message, email and PDF-structure scoring. They are advisory
-triage signals, not calibrated probabilities, malware verdicts or proof of compromise. URL and image learned scores
+SATARK currently ships two local learned models: email wording and PDF structure. They are advisory triage signals,
+not calibrated probabilities, malware verdicts or proof of compromise. URL, image and short-message learned scores
 are deliberately withheld while their previous training data rights/provenance are resolved.
 
 The browser and Python inference implementations use the same JSON artifacts and are checked for parity. Candidate
 training is separate from production inference; no workflow promotes a candidate automatically.
-
-## satark-message-v1 — short-message advisory
-
-- **Task:** score short English SMS-like text and very short email wording.
-- **Training data:** UCI SMS Spam Collection (CC BY 4.0) plus records shorter than 400 characters from
-  `sahith002/phishing-email-dataset`. The Hugging Face dataset card declares LGPL-3.0, but identifies the data as a
-  direct copy of a Kaggle dataset whose original terms still need verification. See `NOTICE.md`.
-- **Training size:** 9,094 deduplicated records; 910 held-out test records.
-- **Split:** seeded random 80/10/10 after exact-duplicate removal. It is not source/campaign-disjoint.
-- **Test metrics:** ROC-AUC 0.9942; high-threshold recall 0.8170; high-threshold FPR 0.0015.
-- **Thresholds:** elevated -1.023767; high 2.281708.
-- **Limitations:** historical SMS and short-message data; predominantly English; not modern smishing coverage; not a
-  calibrated probability. A UCI-only SMS candidate is built separately to remove dependence on the Kaggle-mirror
-  component. Do not treat the current model as fully rights-cleared for commercial redistribution until the upstream
-  source terms are confirmed or the UCI-only replacement is promoted.
 
 ## satark-email-v2 — email wording advisory
 
@@ -32,7 +17,7 @@ training is separate from production inference; no workflow promotes a candidate
 - **Test metrics:** 1,256 held-out records; ROC-AUC 0.9715; high-threshold recall 0.8275; high-threshold FPR 0.0206.
 - **Thresholds:** elevated -0.136931; high 2.611675.
 - **Limitations:** English wording signal only; does not validate sender identity, MIME structure, SPF, DKIM or DMARC.
-  Pair it with header and URL inspection. It is not a probability or verdict.
+  It is not a probability or verdict. Short text is not scored until a clean SMS-only candidate is approved.
 
 ## satark-pdf-v2 — PDF structural advisory
 
@@ -48,6 +33,16 @@ training is separate from production inference; no workflow promotes a candidate
 - **Thresholds:** elevated -0.009901; high 2.025290.
 - **Limitations:** static structural cues only; does not detonate files, execute JavaScript or inspect embedded payloads.
   It does not replace sandboxed analysis.
+
+## Short-message model withheld — no short-text score
+
+The former `satark-message-v1` combined the UCI SMS Spam Collection (CC BY 4.0) with short records from a
+`sahith002/phishing-email-dataset` mirror. A related `zefang-liu` Hugging Face dataset page declares LGPL-3.0, but
+the exact mirror relationship and original Kaggle source terms were not established. The artifact was removed from
+active inference and browser assets rather than treating a mirror's metadata as proof of upstream rights.
+
+A UCI SMS-only candidate build is available in `.github/workflows/ml-licensed-candidates.yml`. It is not production
+until held-out metrics, false-positive behavior, provenance, threshold and browser/Python parity have been reviewed.
 
 ## URL model withheld — no learned URL score
 
