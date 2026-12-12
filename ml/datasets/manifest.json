@@ -118,7 +118,7 @@
             "1": 963
           }
         },
-        "method": "sha256('satark-dataset-split-v1' + NUL + duplicate key) mod 100; train < 70, validation < 85, test < 100"
+        "method": "sha256('satark-dataset-split-v1' + NUL + 30-feature duplicate key) mod 100; train < 70, validation < 85, test < 100"
       },
       "task": "url-page-feature-benchmark",
       "transformations": "Original ARFF feature rows retained; no URL strings, web pages or binaries are included."
