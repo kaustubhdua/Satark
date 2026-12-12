@@ -18,7 +18,7 @@ UCI SMS Spam Collection (Almeida & Hidalgo, 2011), DOI [10.24432/C5CC84](https:/
 
 Train it directly:
 
-    python ml/train_message_model.py --data ml/datasets/raw/uci_sms_spam_collection.tsv --out ml/models/message-v2-candidate.json
+    python ml/train_message_model.py --data ml/datasets/raw/uci_sms_spam_collection.tsv --out ml/candidates/message-candidate.json
 
 ### PDF provenance
 
@@ -42,7 +42,7 @@ Train it directly:
 Prepare UCI host lists and provenance:
 
     python ml/datasets/prepare_uci.py --out-dir ml/.datasets/uci
-    python ml/train_url_model.py --phish ml/.datasets/uci/phiusiil_phishing_hosts.txt --benign ml/.datasets/uci/phiusiil_benign_hosts.txt --out ml/models/url-host-v2-candidate.json
+    python ml/train_url_model.py --phish ml/.datasets/uci/phiusiil_phishing_hosts.txt --benign ml/.datasets/uci/phiusiil_benign_hosts.txt --out ml/candidates/url-host-candidate.json
 
 The host model drops URL paths, query strings and per-URL context. A hostname-only model cannot learn path-based signals. Keep registered-domain-disjoint evaluation and add a separately collected, time-held-out test set before promotion.
 
@@ -55,7 +55,7 @@ The host model drops URL paths, query strings and per-URL context. A hostname-on
 Download the Zenodo merged corpus, verify MD5, redact URLs/emails/phone-like strings/IP addresses, deduplicate and write a local sanitized CSV:
 
     python ml/datasets/download_zenodo_email.py
-    python ml/train_email_model.py --data ml/.datasets/email/email_zenodo_sanitized.csv --out ml/models/email-v2-candidate.json
+    python ml/train_email_model.py --data ml/.datasets/email/email_zenodo_sanitized.csv --out ml/candidates/email-candidate.json
 
 The raw 391 MB CSV is deleted after successful conversion unless \`--keep-raw\` is supplied. The sanitized output and provenance remain in ignored \`ml/.datasets/\`. The body-only Zenodo source has no sender/source identifiers, so the email trainer records a seeded random split rather than claiming sender/campaign isolation. When a future corpus includes sender or source fields, the trainer uses stratified group folds.
 
@@ -69,7 +69,7 @@ The image preparer streams a bounded subset, allows only CC BY 4.0 / Apache 2.0 
 
     python -m pip install "datasets[vision]" pillow numpy scikit-learn
     python ml/datasets/prepare_image_corpus.py --per-class 5000 --per-source-per-class 1000 --max-scan 500000
-    python ml/train_image_model.py --cache ml/.datasets/image_forensics_zitacron.csv --out ml/models/image-v2-candidate.json
+    python ml/train_image_model.py --cache ml/.datasets/image_forensics_zitacron.csv --out ml/candidates/image-candidate.json
 
 The image trainer uses \`StratifiedGroupKFold\` with upstream source groups kept disjoint across train/validation/test. This is still an experimental low-dimensional ELA/pixel-feature model, not a state-of-the-art forensic detector. The external 125k AIGC benchmark must remain untouched until final evaluation.
 
@@ -95,7 +95,7 @@ Then run:
 
 This prepares UCI URL hosts, trains URL/SMS/PDF candidates, downloads and sanitizes the Zenodo email corpus, and streams a bounded image sample before training image candidates. Use \`--skip-email\` or \`--skip-image\` to omit the large downloads.
 
-All outputs are candidate JSON files under \`ml/models/*-candidate.json\`. The script does not overwrite shipped production model files.
+All outputs are candidate JSON files under \`ml/candidates/*-candidate.json\`. The script does not overwrite shipped production model files.
 
 ## Model promotion gates
 
