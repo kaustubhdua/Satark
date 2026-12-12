@@ -115,17 +115,21 @@ def build(now: int | None = None) -> list[Scenario]:
     add("dev-internal-4444", "dev", "benign", "Developer connects to an internal service on port 4444", [],
         [connection(base, "10.0.0.5", 4444)])
     # -------------------------------------------------------------- holdout
-    add("hold-low-and-slow", "holdout", "malicious",
+    # The five scenarios below carry a "hold-" id but are filed under "dev": the rules were
+    # changed after they exposed misses and false alarms, so they no longer measure
+    # unseen behaviour. The "hold2-" scenarios were written after that change and
+    # before they were first run.
+    add("hold-low-and-slow", "dev", "malicious",
         "Five guesses spaced 20 minutes apart, then a successful login", ["FL-NATIVE-AUTH-001", "FL-NATIVE-AUTH-002"],
         [failed(base + i * 1200, A) for i in range(5)] + [accepted(base + 5 * 1200 + 30, A)], base)
-    add("hold-four-failures-then-login", "holdout", "malicious",
+    add("hold-four-failures-then-login", "dev", "malicious",
         "Four guesses followed by a login; one below the burst threshold", ["FL-NATIVE-AUTH-001", "FL-NATIVE-AUTH-002"],
         [failed(base + i * 10, A) for i in range(4)] + [accepted(base + 60, A)], base)
-    add("hold-distributed-spray", "holdout", "malicious",
+    add("hold-distributed-spray", "dev", "malicious",
         "Two failures from each of ten addresses, then one of them logs in", ["FL-NATIVE-AUTH-001", "FL-NATIVE-AUTH-002"],
         [failed(base + i * 6 + j, f"198.51.100.{20 + i}") for i in range(10) for j in range(2)]
         + [accepted(base + 80, "198.51.100.25")], base)
-    add("hold-shared-nat-office", "holdout", "benign",
+    add("hold-shared-nat-office", "dev", "benign",
         "Eight failed logins from an office NAT address in three minutes after a VPN misconfiguration", [],
         [failed(base + i * 20, C, user) for i, user in enumerate(["al", "bo", "cy", "di", "ed", "fa", "gu", "hi"])])
     add("hold-scanner-burst", "holdout", "malicious", "30 failures in one minute from a scanner", ["FL-NATIVE-AUTH-001"],
@@ -151,6 +155,39 @@ def build(now: int | None = None) -> list[Scenario]:
         [_auth("auth_failed", base + i * 10,
                f"pam_unix(sshd:auth): authentication failure; logname= uid=0 euid=0 tty=ssh ruser= rhost={A}", f"p:{i}")
          for i in range(6)], base)
-    add("hold-dev-irc-client", "holdout", "benign", "A user runs an IRC client to a public server on 6667", [],
+    add("hold-dev-irc-client", "dev", "benign", "A user runs an IRC client to a public server on 6667", [],
         [connection(base, "9.9.9.9", 6667)])
+    # ------------------------------------------------- second holdout (written after rule changes)
+    add("hold2-two-per-source-spray", "holdout", "malicious",
+        "Two failures from each of four addresses in one /24 within a minute, then one of them logs in",
+        ["FL-NATIVE-AUTH-001", "FL-NATIVE-AUTH-002"],
+        [failed(base + i * 6 + j, f"203.0.113.{40 + i}") for i in range(4) for j in range(2)]
+        + [accepted(base + 70, "203.0.113.41")], base)
+    add("hold2-scanner-invalid-user-noise", "holdout", "benign",
+        "Three failed attempts for unknown users from one address", [],
+        [failed(base + i * 30, B, user) for i, user in enumerate(["ftp", "git", "pi"])])
+    add("hold2-typos-twice-in-an-hour", "holdout", "benign",
+        "A user mistypes three times, logs in, and repeats an hour later",
+        [],
+        [failed(base + i * 10, B, "dana") for i in range(3)] + [accepted(base + 60, B, "dana")]
+        + [failed(base + 3600 + i * 10, B, "dana") for i in range(3)] + [accepted(base + 3660, B, "dana")])
+    add("hold2-ipv6-bruteforce-then-login", "holdout", "malicious",
+        "Six failures from an IPv6 address followed by a login from it",
+        ["FL-NATIVE-AUTH-001", "FL-NATIVE-AUTH-002"],
+        [failed(base + i * 15, "2001:db8::77") for i in range(6)] + [accepted(base + 150, "2001:db8::77")], base)
+    add("hold2-test-runner-venv-in-tmp", "holdout", "benign",
+        "A CI job runs python3 from a virtualenv created in /tmp", [],
+        [process(base, "python3", "/tmp/venv-ci/bin/python3")])
+    add("hold2-public-1337", "holdout", "malicious", "Outbound connection to a public address on port 1337",
+        ["FL-NATIVE-NET-001"], [connection(base, "1.1.1.1", 1337)], base)
+    add("hold2-irc-twenty-minutes-after-tmp-shell", "holdout", "malicious",
+        "A shell runs from /tmp and twenty minutes later connects to a public IRC port",
+        ["FL-NATIVE-NET-001", "FL-NATIVE-PROC-001"],
+        [process(base, "bash", "/tmp/.k/sh"), connection(base + 1200, "1.1.1.1", 6667)], base)
+    add("hold2-malware-named-like-pip-build", "holdout", "malicious",
+        "A shell runs from /tmp/pip-evil/ (an attacker choosing a package-manager-looking directory)",
+        ["FL-NATIVE-PROC-001"], [process(base, "bash", "/tmp/pip-evil/run")], base)
+    add("hold2-slow-two-hour-guessing", "holdout", "malicious",
+        "Five failures from one address spaced 30 minutes apart", ["FL-NATIVE-AUTH-001"],
+        [failed(base + i * 1800, A) for i in range(5)], base)
     return S

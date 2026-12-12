@@ -1,50 +1,50 @@
 {
   "dev": {
-    "benign_scenarios_with_any_alert": 0.1429,
+    "benign_scenarios_with_any_alert": 0.1111,
     "false_negative_rate": 0.0,
-    "false_positive_rate": 0.0238,
+    "false_positive_rate": 0.0179,
     "malicious_scenarios_alerted": 1.0,
     "pairs": {
       "fn": 0,
       "fp": 1,
-      "tn": 41,
-      "tp": 6
+      "tn": 55,
+      "tp": 12
     },
-    "precision": 0.8571,
+    "precision": 0.9231,
     "recall": 1.0,
-    "scenarios": 12
+    "scenarios": 17
   },
   "disclaimer": "Authored by the SATARK maintainers; not independently labelled and not real-world data. Describes rule behaviour on these scenarios only.",
   "holdout": {
-    "benign_scenarios_with_any_alert": 0.6667,
-    "false_negative_rate": 0.5,
-    "false_positive_rate": 0.0625,
-    "malicious_scenarios_alerted": 0.625,
+    "benign_scenarios_with_any_alert": 0.5,
+    "false_negative_rate": 0.2667,
+    "false_positive_rate": 0.0667,
+    "malicious_scenarios_alerted": 0.8182,
     "pairs": {
-      "fn": 6,
-      "fp": 2,
-      "tn": 30,
-      "tp": 6
-    },
-    "precision": 0.75,
-    "recall": 0.5,
-    "scenarios": 11
-  },
-  "median_detection_delay_seconds": 40.0,
-  "overall": {
-    "benign_scenarios_with_any_alert": 0.3,
-    "false_negative_rate": 0.3333,
-    "false_positive_rate": 0.0405,
-    "malicious_scenarios_alerted": 0.7692,
-    "pairs": {
-      "fn": 6,
+      "fn": 4,
       "fp": 3,
-      "tn": 71,
-      "tp": 12
+      "tn": 42,
+      "tp": 11
     },
-    "precision": 0.8,
-    "recall": 0.6667,
-    "scenarios": 23
+    "precision": 0.7857,
+    "recall": 0.7333,
+    "scenarios": 15
+  },
+  "median_detection_delay_seconds": 58.0,
+  "overall": {
+    "benign_scenarios_with_any_alert": 0.2308,
+    "false_negative_rate": 0.1481,
+    "false_positive_rate": 0.0396,
+    "malicious_scenarios_alerted": 0.8947,
+    "pairs": {
+      "fn": 4,
+      "fp": 4,
+      "tn": 97,
+      "tp": 23
+    },
+    "precision": 0.8519,
+    "recall": 0.8519,
+    "scenarios": 32
   },
   "rules": [
     "FL-NATIVE-AUTH-001",
@@ -55,7 +55,7 @@
   "scenarios": [
     {
       "delays_seconds": {
-        "FL-NATIVE-AUTH-001": 60.0,
+        "FL-NATIVE-AUTH-001": 165.0,
         "FL-NATIVE-AUTH-002": 200.0
       },
       "description": "12 password failures in three minutes, then a successful login from the same address",
@@ -73,7 +73,7 @@
     },
     {
       "delays_seconds": {
-        "FL-NATIVE-AUTH-001": 48.0
+        "FL-NATIVE-AUTH-001": 228.0
       },
       "description": "20 failures in four minutes, no success",
       "expected": [
@@ -141,9 +141,7 @@
       "delays_seconds": {},
       "description": "pip builds a package from a temporary directory",
       "expected": [],
-      "fired": [
-        "FL-NATIVE-PROC-001"
-      ],
+      "fired": [],
       "id": "dev-installer-from-tmp",
       "label": "benign",
       "split": "dev"
@@ -182,40 +180,58 @@
       "split": "dev"
     },
     {
-      "delays_seconds": {},
+      "delays_seconds": {
+        "FL-NATIVE-AUTH-001": 4800.0,
+        "FL-NATIVE-AUTH-002": 6030.0
+      },
       "description": "Five guesses spaced 20 minutes apart, then a successful login",
       "expected": [
         "FL-NATIVE-AUTH-001",
         "FL-NATIVE-AUTH-002"
       ],
-      "fired": [],
+      "fired": [
+        "FL-NATIVE-AUTH-001",
+        "FL-NATIVE-AUTH-002"
+      ],
       "id": "hold-low-and-slow",
       "label": "malicious",
-      "split": "holdout"
+      "split": "dev"
     },
     {
-      "delays_seconds": {},
+      "delays_seconds": {
+        "FL-NATIVE-AUTH-001": 30.0,
+        "FL-NATIVE-AUTH-002": 60.0
+      },
       "description": "Four guesses followed by a login; one below the burst threshold",
       "expected": [
         "FL-NATIVE-AUTH-001",
         "FL-NATIVE-AUTH-002"
       ],
-      "fired": [],
+      "fired": [
+        "FL-NATIVE-AUTH-001",
+        "FL-NATIVE-AUTH-002"
+      ],
       "id": "hold-four-failures-then-login",
       "label": "malicious",
-      "split": "holdout"
+      "split": "dev"
     },
     {
-      "delays_seconds": {},
+      "delays_seconds": {
+        "FL-NATIVE-AUTH-001": 55.0,
+        "FL-NATIVE-AUTH-002": 80.0
+      },
       "description": "Two failures from each of ten addresses, then one of them logs in",
       "expected": [
         "FL-NATIVE-AUTH-001",
         "FL-NATIVE-AUTH-002"
       ],
-      "fired": [],
+      "fired": [
+        "FL-NATIVE-AUTH-001",
+        "FL-NATIVE-AUTH-002"
+      ],
       "id": "hold-distributed-spray",
       "label": "malicious",
-      "split": "holdout"
+      "split": "dev"
     },
     {
       "delays_seconds": {},
@@ -226,11 +242,11 @@
       ],
       "id": "hold-shared-nat-office",
       "label": "benign",
-      "split": "holdout"
+      "split": "dev"
     },
     {
       "delays_seconds": {
-        "FL-NATIVE-AUTH-001": 8.0
+        "FL-NATIVE-AUTH-001": 58.0
       },
       "description": "30 failures in one minute from a scanner",
       "expected": [
@@ -254,7 +270,7 @@
     },
     {
       "delays_seconds": {
-        "FL-NATIVE-AUTH-001": 40.0
+        "FL-NATIVE-AUTH-001": 70.0
       },
       "description": "A burst from one address; the successful login comes from a different address",
       "expected": [
@@ -269,7 +285,7 @@
     },
     {
       "delays_seconds": {
-        "FL-NATIVE-AUTH-001": 40.0
+        "FL-NATIVE-AUTH-001": 50.0
       },
       "description": "A burst followed by a login 31 minutes later",
       "expected": [
@@ -284,7 +300,7 @@
     },
     {
       "delays_seconds": {
-        "FL-NATIVE-AUTH-001": 40.0
+        "FL-NATIVE-AUTH-001": 50.0
       },
       "description": "Six failures from an IPv6 address",
       "expected": [
@@ -317,7 +333,7 @@
     },
     {
       "delays_seconds": {
-        "FL-NATIVE-AUTH-001": 40.0
+        "FL-NATIVE-AUTH-001": 50.0
       },
       "description": "Six PAM 'authentication failure' lines that carry rhost= but no 'from <ip>'",
       "expected": [
@@ -334,11 +350,128 @@
       "delays_seconds": {},
       "description": "A user runs an IRC client to a public server on 6667",
       "expected": [],
+      "fired": [],
+      "id": "hold-dev-irc-client",
+      "label": "benign",
+      "split": "dev"
+    },
+    {
+      "delays_seconds": {},
+      "description": "Two failures from each of four addresses in one /24 within a minute, then one of them logs in",
+      "expected": [
+        "FL-NATIVE-AUTH-001",
+        "FL-NATIVE-AUTH-002"
+      ],
+      "fired": [],
+      "id": "hold2-two-per-source-spray",
+      "label": "malicious",
+      "split": "holdout"
+    },
+    {
+      "delays_seconds": {},
+      "description": "Three failed attempts for unknown users from one address",
+      "expected": [],
+      "fired": [],
+      "id": "hold2-scanner-invalid-user-noise",
+      "label": "benign",
+      "split": "holdout"
+    },
+    {
+      "delays_seconds": {},
+      "description": "A user mistypes three times, logs in, and repeats an hour later",
+      "expected": [],
+      "fired": [
+        "FL-NATIVE-AUTH-001",
+        "FL-NATIVE-AUTH-002"
+      ],
+      "id": "hold2-typos-twice-in-an-hour",
+      "label": "benign",
+      "split": "holdout"
+    },
+    {
+      "delays_seconds": {
+        "FL-NATIVE-AUTH-001": 75.0,
+        "FL-NATIVE-AUTH-002": 150.0
+      },
+      "description": "Six failures from an IPv6 address followed by a login from it",
+      "expected": [
+        "FL-NATIVE-AUTH-001",
+        "FL-NATIVE-AUTH-002"
+      ],
+      "fired": [
+        "FL-NATIVE-AUTH-001",
+        "FL-NATIVE-AUTH-002"
+      ],
+      "id": "hold2-ipv6-bruteforce-then-login",
+      "label": "malicious",
+      "split": "holdout"
+    },
+    {
+      "delays_seconds": {},
+      "description": "A CI job runs python3 from a virtualenv created in /tmp",
+      "expected": [],
+      "fired": [
+        "FL-NATIVE-PROC-001"
+      ],
+      "id": "hold2-test-runner-venv-in-tmp",
+      "label": "benign",
+      "split": "holdout"
+    },
+    {
+      "delays_seconds": {
+        "FL-NATIVE-NET-001": 0.0
+      },
+      "description": "Outbound connection to a public address on port 1337",
+      "expected": [
+        "FL-NATIVE-NET-001"
+      ],
       "fired": [
         "FL-NATIVE-NET-001"
       ],
-      "id": "hold-dev-irc-client",
-      "label": "benign",
+      "id": "hold2-public-1337",
+      "label": "malicious",
+      "split": "holdout"
+    },
+    {
+      "delays_seconds": {
+        "FL-NATIVE-PROC-001": 0.0
+      },
+      "description": "A shell runs from /tmp and twenty minutes later connects to a public IRC port",
+      "expected": [
+        "FL-NATIVE-NET-001",
+        "FL-NATIVE-PROC-001"
+      ],
+      "fired": [
+        "FL-NATIVE-PROC-001"
+      ],
+      "id": "hold2-irc-twenty-minutes-after-tmp-shell",
+      "label": "malicious",
+      "split": "holdout"
+    },
+    {
+      "delays_seconds": {},
+      "description": "A shell runs from /tmp/pip-evil/ (an attacker choosing a package-manager-looking directory)",
+      "expected": [
+        "FL-NATIVE-PROC-001"
+      ],
+      "fired": [],
+      "id": "hold2-malware-named-like-pip-build",
+      "label": "malicious",
+      "split": "holdout"
+    },
+    {
+      "delays_seconds": {
+        "FL-NATIVE-AUTH-001": 7200.0
+      },
+      "description": "Five failures from one address spaced 30 minutes apart",
+      "expected": [
+        "FL-NATIVE-AUTH-001"
+      ],
+      "fired": [
+        "FL-NATIVE-AUTH-001"
+      ],
+      "id": "hold2-slow-two-hour-guessing",
+      "label": "malicious",
       "split": "holdout"
     }
   ]

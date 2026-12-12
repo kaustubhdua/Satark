@@ -188,7 +188,7 @@ def test_wazuh_source_rule_level_becomes_a_cautious_evidence_linked_finding():
     assert finding["source_severity"] == "critical"
     assert finding["source_rule_level"] == 12
     assert finding["rule_id"] == "FL-WAZUH-001"
-    assert finding["rule_version"] == "1.1.0"
+    assert finding["rule_version"] == "1.2.0"
     assert finding["attack_techniques"] == []
     assert finding["evidence_ids"] == ["wazuh-alert-12"]
     assert "not an independently calibrated probability" in finding["explanation"]

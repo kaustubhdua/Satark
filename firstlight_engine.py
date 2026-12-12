@@ -242,6 +242,10 @@ def append_audit(entries: list[dict[str, Any]], action: str, actor: str, payload
     return entries + [entry]
 
 
+_PACKAGE_BUILD_PREFIXES = ("/tmp/pip-", "/var/tmp/pip-", "/tmp/npm-", "/tmp/yarn--", "/tmp/cargo-install")
+_PACKAGE_MANAGERS = ("pip", "npm", "yarn", "cargo", "python", "node", "apt", "dpkg", "make", "setuptools")
+
+
 def investigate_case(case: dict[str, Any], evidence: list[dict[str, Any]]) -> dict[str, Any]:
     """Deterministic agent workflow; every finding cites evidence IDs."""
     if not isinstance(case, dict):
@@ -290,6 +294,16 @@ def investigate_case(case: dict[str, Any], evidence: list[dict[str, Any]]) -> di
         next_finding += 1
 
     records = [(eid, record) for eid, record in valid_records.items()]
+    # IRC (6667) is common legitimate traffic: it alerts only beside a script-capable process
+    # running from a temporary directory within fifteen minutes.
+    temp_script_times = []
+    for _eid, _record in records:
+        _details = _record.get("details") if isinstance(_record.get("details"), dict) else {}
+        _context = _details.get("details") if _details.get("provider") == "firstlight-native-sensor" and isinstance(_details.get("details"), dict) else _details
+        if (str(_record.get("kind", "")).lower() == "process_start"
+                and any(term in str(_context.get("process", "")).lower() for term in ("powershell", "wscript", "cscript", "cmd.exe", "bash", "python"))
+                and str(_context.get("executable", "")).lower().startswith(("/tmp/", "/var/tmp/", "/dev/shm/"))):
+            temp_script_times.append(_timeline_sort_key(_record.get("timestamp")))
     for evidence_id, record in records:
         kind = str(record.get("kind", "")).lower()
         source = str(record.get("source", "")).lower()
@@ -370,13 +384,22 @@ def investigate_case(case: dict[str, Any], evidence: list[dict[str, Any]]) -> di
             except ValueError:
                 public_destination = False
             remote_port = network_context.get("remote_port")
-            if public_destination and remote_port in {1337, 2323, 4444, 5555, 6667, 31337}:
+            corroborated = remote_port != 6667 or any(
+                abs((_timeline_sort_key(record.get("timestamp")) - moment).total_seconds()) <= 900
+                for moment in temp_script_times
+            )
+            if public_destination and corroborated and remote_port in {1337, 2323, 4444, 5555, 6667, 31337}:
                 add_rule_finding(
                     "Outbound connection to a commonly abused service port",
                     "The native Linux sensor observed an outbound connection to a public address on a port sometimes associated with remote-control or botnet services. Port usage alone is not proof of compromise; validate the destination, process owner and business context.",
                     "medium", [evidence_id], "low",
                 )
-        if kind == "process_start" and script_process and executable.startswith(("/tmp/", "/var/tmp/", "/dev/shm/")):
+        lineage = process_context.get("lineage") if isinstance(process_context.get("lineage"), list) else []
+        ancestry = " ".join([parent] + [str(name).lower() for name in lineage])
+        package_build = executable.startswith(_PACKAGE_BUILD_PREFIXES) and (
+            not ancestry.strip() or any(manager in ancestry for manager in _PACKAGE_MANAGERS)
+        )
+        if kind == "process_start" and script_process and not package_build and executable.startswith(("/tmp/", "/var/tmp/", "/dev/shm/")):
             add_rule_finding(
                 "Script-capable process launched from a temporary directory",
                 "The native Linux sensor observed a script-capable executable running from a temporary or shared-memory directory. This location is unusual but not proof of malicious execution; validate package provenance, owner and process ancestry.",
@@ -461,38 +484,79 @@ def investigate_case(case: dict[str, Any], evidence: list[dict[str, Any]]) -> di
         observed = _timeline_sort_key(record.get("timestamp"))
         if observed == datetime.max.replace(tzinfo=timezone.utc):
             continue
-        native_auth.setdefault(source_ip, []).append((observed, evidence_id, kind))
+        native_auth.setdefault(source_ip, []).append((observed, evidence_id, kind, source_ip))
 
+    def window_hit(items, window, threshold, min_sources=1):
+        """Largest sliding window (earliest on ties) holding `threshold` failures from enough distinct sources."""
+        first = 0
+        best = None
+        for last, current in enumerate(items):
+            while first < last and current[0] - items[first][0] > window:
+                first += 1
+            if last - first + 1 >= threshold:
+                burst = items[first:last + 1]
+                if len({item[3] for item in burst}) >= min_sources and (best is None or len(burst) > len(best[0])):
+                    best = (burst, current[0])
+        return best
+
+    def report_failures(label, burst, burst_end, auth_events, sequence_note):
+        add_rule_finding(
+            "Repeated failed endpoint authentications",
+            f"{sequence_note} on a FIRSTLIGHT native-sensor endpoint. Shared NAT, scanners and mistyped credentials can produce similar patterns; validate the endpoint and source context.",
+            "high", [item[1] for item in burst[-20:]], "medium",
+        )
+        later_success = next((
+            item for item in auth_events
+            if item[2] == "auth_success" and burst_end <= item[0] <= burst_end + timedelta(minutes=30)
+        ), None)
+        if later_success:
+            add_rule_finding(
+                "Successful authentication after a failure burst",
+                f"A successful authentication from {later_success[3]} followed the failure pattern for {label} within 30 minutes. This sequence is a triage signal, not proof that credentials were guessed.",
+                "critical", [item[1] for item in burst[-5:]] + [later_success[1]], "medium",
+            )
+
+    def ipv4_network(address: str):
+        parts = address.split(".")
+        if len(parts) == 4 and all(part.isdigit() and len(part) <= 3 and int(part) <= 255 for part in parts):
+            return ".".join(parts[:3]) + ".0/24"
+        return None
+
+    alerted_sources: set[str] = set()
     for source_ip, auth_events in native_auth.items():
         auth_events.sort(key=lambda item: item[0])
         failures = [item for item in auth_events if item[2] == "auth_failed"]
-        start = 0
-        burst_refs: list[str] = []
-        burst_end: datetime | None = None
-        for end, current in enumerate(failures):
-            while start < end and current[0] - failures[start][0] > timedelta(minutes=5):
-                start += 1
-            if end - start + 1 >= 5:
-                burst = failures[start:end + 1]
-                burst_refs = [item[1] for item in burst[-20:]]
-                burst_end = current[0]
-                break
-        if burst_end is not None:
-            add_rule_finding(
-                "Repeated failed endpoint authentications",
-                f"At least five failed authentication events from source {source_ip} occurred within five minutes on a FIRSTLIGHT native-sensor endpoint. Shared NAT, scanners and mistyped credentials can produce similar patterns; validate the endpoint and source context.",
-                "high", burst_refs, "medium",
+        fast = window_hit(failures, timedelta(minutes=5), 4)
+        slow = None if fast else window_hit(failures, timedelta(hours=2), 5)
+        hit = fast or slow
+        if hit:
+            alerted_sources.add(source_ip)
+            burst, burst_end = hit
+            pattern = (
+                f"At least four failed authentication events from source {source_ip} occurred within five minutes"
+                if fast else
+                f"At least five failed authentication events from source {source_ip} were spread over up to two hours (a slow guessing pattern)"
             )
-            later_success = next((
-                item for item in auth_events
-                if item[2] == "auth_success" and burst_end <= item[0] <= burst_end + timedelta(minutes=30)
-            ), None)
-            if later_success:
-                add_rule_finding(
-                    "Successful authentication after a failure burst",
-                    f"A successful authentication from {source_ip} followed a five-failure burst within 30 minutes. This sequence is a triage signal, not proof that credentials were guessed.",
-                    "critical", burst_refs[-5:] + [later_success[1]], "medium",
-                )
+            report_failures(source_ip, burst, burst_end, auth_events, pattern)
+
+    # Distributed guessing: many sources in one IPv4 /24 each below the per-source threshold.
+    networks: dict[str, list] = {}
+    for source_ip, auth_events in native_auth.items():
+        network = ipv4_network(source_ip)
+        if network:
+            networks.setdefault(network, []).extend(auth_events)
+    for network, auth_events in networks.items():
+        members = {item[3] for item in auth_events}
+        if len(members) < 3 or members & alerted_sources:
+            continue
+        auth_events.sort(key=lambda item: item[0])
+        failures = [item for item in auth_events if item[2] == "auth_failed"]
+        hit = window_hit(failures, timedelta(minutes=5), 10, min_sources=3)
+        if hit:
+            burst, burst_end = hit
+            sources = len({item[3] for item in burst})
+            report_failures(network, burst, burst_end, auth_events,
+                            f"At least ten failed authentication events from {sources} different sources in {network} occurred within five minutes (distributed guessing)")
 
     if not findings:
         # Make the absence of a matching heuristic explicit rather than

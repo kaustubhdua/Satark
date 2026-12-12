@@ -38,11 +38,18 @@ def test_committed_results_match_a_fresh_run():
 
 
 def test_known_misses_stay_documented():
+    """The first-round misses and false alarms were fixed (rule version 1.2.0); these are the remaining ones."""
     report = evaluate()
     by_id = {row["id"]: row for row in report["scenarios"]}
-    for sid in ("hold-low-and-slow", "hold-four-failures-then-login", "hold-distributed-spray"):
-        assert by_id[sid]["fired"] == [], "an improvement changed a documented miss; update the docs and results"
-    for sid in ("hold-shared-nat-office", "dev-installer-from-tmp", "hold-dev-irc-client"):
+    for sid in ("hold-low-and-slow", "hold-four-failures-then-login", "hold-distributed-spray",
+                "dev-installer-from-tmp", "hold-dev-irc-client"):
+        expected = set(by_id[sid]["expected"])
+        assert set(by_id[sid]["fired"]) == expected, f"{sid} regressed after being fixed"
+    for sid, missing in (("hold2-two-per-source-spray", {"FL-NATIVE-AUTH-001", "FL-NATIVE-AUTH-002"}),
+                         ("hold2-irc-twenty-minutes-after-tmp-shell", {"FL-NATIVE-NET-001"}),
+                         ("hold2-malware-named-like-pip-build", {"FL-NATIVE-PROC-001"})):
+        assert missing.isdisjoint(by_id[sid]["fired"]), "a documented miss changed; update the docs and results"
+    for sid in ("hold-shared-nat-office", "hold2-typos-twice-in-an-hour", "hold2-test-runner-venv-in-tmp"):
         assert by_id[sid]["fired"], "a documented false positive disappeared; update the docs and results"
 
 
