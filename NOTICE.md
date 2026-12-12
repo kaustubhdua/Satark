@@ -18,7 +18,6 @@ caches and are not redistributed by this repository.
 
 | Model | Source | Terms |
 |---|---|---|
-| satark-message-v1 | UCI SMS Spam Collection + `sahith002/phishing-email-dataset` (short records only) | UCI derivative: CC BY 4.0; Hugging Face dataset card declares LGPL-3.0, but its original Kaggle source terms still require verification |
 | satark-email-v2 | Apache SpamAssassin + Dizzzy0x00/LLMGen-Phishing-Email-Dataset + darkknight25/phishing_benign_email_dataset | Apache-2.0 + Apache-2.0 + MIT |
 | satark-pdf-v2 | CIC-Evasive-PDFMal2022 (UNB Canadian Institute for Cybersecurity) | CIC permits redistribution with dataset and paper citation; see `ml/datasets/raw/README.md` |
 
@@ -27,10 +26,11 @@ caches and are not redistributed by this repository.
 - `satark-url-host-v1` was removed because its benign source `zer0h/top-1000000-domains` had no documented licence.
 - `satark-url-host-v2` was removed pending rights review because its Tranco composite input includes provider data with CC BY-NC 4.0 and CC BY-SA 4.0 terms; the exact Tranco list ID was not recorded in the model metadata.
 - `satark-image-v1` was removed because the 300-image source had no documented dataset card or verified licence.
+- `satark-message-v1` was removed because the exact provenance/licence of the short-email mirror used alongside UCI SMS was not established; a related dataset card's LGPL-3.0 metadata does not establish the mirror's original Kaggle rights.
 
-No URL or image learned weights are currently shipped. Deterministic URL inspection and local image metadata/ELA/QR analysis remain available.
+No URL, image or short-message learned weights are currently shipped. Deterministic URL inspection, email scoring, PDF structural scoring and local image metadata/ELA/QR analysis remain available.
 
-Where terms are mixed or an upstream mirror does not establish the original rights, do not rely on the affected model commercially without a separate review. The message model's LGPL-3.0 metadata must be reconciled with the original Kaggle source terms before any new training. The expanded candidate registry is not blanket approval for every listed source. See
+Where terms are mixed or an upstream mirror does not establish the original rights, do not rely on the affected model commercially without a separate review. The short-message model remains withheld until a UCI-only candidate passes evaluation. The expanded candidate registry is not blanket approval for every listed source. See
 `docs/MODEL_CARDS.md` and `ml/datasets/catalog.json`.
 
 
