@@ -6,8 +6,8 @@
       "name": "satark-url-host-v1",
       "task": "url-hostname-lexical",
       "version": "1.0.0",
-      "status": "superseded",
-      "artifact": "ml/models/url-host-v1.json",
+      "status": "withdrawn",
+      "artifact": null,
       "sha256": "e02b2fd9a5e07bda5e313c913044a7d9ac6a0c977c7955e6027e471576491263",
       "artifact_bytes": 346026,
       "architecture": "L2 binary logistic regression (20,000 char 3-5-gram + structural host tokens)",
@@ -33,14 +33,16 @@
         }
       },
       "previous_version": null,
-      "limitations": "Scores hostname text only; cannot inspect URL paths, query strings, or page content."
+      "limitations": "Scores hostname text only; cannot inspect URL paths, query strings, or page content.",
+      "withdrawn_at": "2026-12-12",
+      "withdrawal_reason": "Removed because the benign source zer0h/top-1000000-domains had no documented licence."
     },
     {
       "name": "satark-url-host-v2",
       "task": "url-hostname-lexical",
       "version": "2.0.0",
-      "status": "production",
-      "artifact": "ml/models/url-host-v2.json",
+      "status": "withdrawn",
+      "artifact": null,
       "sha256": "58468fb54e122cd88f36c22ab87df1a2ca3f770a47f18988002fa8ca2e60c2ca",
       "artifact_bytes": 346854,
       "architecture": "L2 binary logistic regression (20,000 char 3-5-gram + structural host tokens)",
@@ -68,7 +70,9 @@
         }
       },
       "previous_version": "satark-url-host-v1",
-      "limitations": "Scores hostname text only; cannot inspect URL paths, query strings, or page content."
+      "limitations": "Scores hostname text only; cannot inspect URL paths, query strings, or page content.",
+      "withdrawn_at": "2026-12-12",
+      "withdrawal_reason": "Removed pending rights review because the Tranco composite input includes provider sources with CC BY-NC 4.0 and CC BY-SA 4.0 terms, and the exact list ID was not recorded."
     },
     {
       "name": "satark-message-v1",
