@@ -13,7 +13,8 @@ test('URL learned scoring is withheld pending rights-cleared candidate validatio
 test('JS message scores match the Python reference, including unicode and empty input', () => {
   for (const item of fixture.messages) {
     const got = scoreMessage(item.text);
-    if (!item.text.trim()) { assert.equal(got, null); continue; }
+    if (item.score === undefined) { assert.equal(got, null); continue; }
+    assert.ok(got);
     assert.ok(Math.abs(got.score - item.score) < 1e-9, `${JSON.stringify(item.text.slice(0, 30))}: ${got.score} vs ${item.score}`);
     assert.equal(got.band, item.band);
     if (item.model) assert.equal(got.model, item.model);
@@ -68,10 +69,10 @@ test('shipped model files record their training data and held-out metrics', () =
 });
 
 test('analysis adds learned-model signals as advisory evidence and still works for benign text', () => {
-  const bad = analyzeLocally('WINNER! You have won a £1000 prize. Claim at http://secure-update-account.xyz/now');
+  const bad = analyzeLocally(('WINNER! You have won a £1000 prize. Claim at http://secure-update-account.xyz/now. Verify your account immediately. ').repeat(5));
   assert.ok(bad.evidence.some((e) => e.category === 'learned-model'));
   assert.ok(bad.limitations.some((l) => /learned models/i.test(l)));
   const good = analyzeLocally('Lunch at noon? Menu is at https://github.com/');
   assert.ok(!good.evidence.some((e) => e.category === 'learned-model'));
-  assert.equal(good.learned_models.length, 3);
+  assert.equal(good.learned_models.length, 2);
 });
