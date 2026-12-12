@@ -1,11 +1,36 @@
 # SATARK model cards
 
-SATARK currently ships two local learned models: email wording and PDF structure. They are advisory triage signals,
-not calibrated probabilities, malware verdicts or proof of compromise. URL, image and short-message learned scores
-are deliberately withheld while their previous training data rights/provenance are resolved.
+SATARK currently ships four local learned models: URL hostname, short-message, email wording and PDF structure.
+They are advisory triage signals, not calibrated probabilities, malware verdicts or proof of compromise. Image learned
+scoring is deliberately withheld because the former image dataset's licence and provenance could not be verified.
 
 The browser and Python inference implementations use the same JSON artifacts and are checked for parity. Candidate
 training is separate from production inference; no workflow promotes a candidate automatically.
+
+## satark-url-host-v3 — hostname advisory
+
+- **Task:** score the hostname only; URL path, query string and page content are not inspected by this model.
+- **Training data:** UCI PhiUSIIL Phishing URL (Website), dataset ID 967, CC BY 4.0. Raw URLs are reduced locally to
+  hostnames; ambiguous hosts are removed and 80,000 phishing plus 80,000 legitimate hosts are sampled.
+- **Split:** 80/10/10 by registered domain, so a registered domain cannot cross train/validation/test partitions.
+- **Test metrics:** ROC-AUC 0.9231; high-threshold recall 0.7001; high-threshold FPR 0.0089; elevated-threshold
+  recall 0.7711 and FPR 0.0473.
+- **Thresholds:** elevated 0.543105; high 1.877457.
+- **Limitations:** hostname text only; no path/query, page content, reputation feed or popularity-list benchmark.
+  It is an uncalibrated logit score and must be combined with deterministic URL parsing and other evidence.
+
+## satark-message-v2 — short-message advisory
+
+- **Task:** score short English SMS-like text.
+- **Training data:** UCI SMS Spam Collection, dataset ID 228, CC BY 4.0. The committed derivative redacts phone-like
+  strings, email addresses and active URLs. No third-party Kaggle/Hugging Face phishing-email mirror is used.
+- **Training size:** 5,145 deduplicated examples; 515 held-out test examples (78 spam).
+- **Split:** seeded random 80/10/10 after exact-duplicate removal. It is not source-disjoint.
+- **Test metrics:** ROC-AUC 0.9776; high-threshold recall 0.9359; high-threshold FPR 0.0046; elevated-threshold
+  recall 0.9487 and FPR 0.0481.
+- **Thresholds:** elevated -3.116363; high -0.692535.
+- **Limitations:** historical English SMS benchmark, not modern smishing coverage; no calibration claim and no
+  source-disjoint split. Treat as a triage signal, not a probability or verdict.
 
 ## satark-email-v2 — email wording advisory
 
@@ -17,7 +42,7 @@ training is separate from production inference; no workflow promotes a candidate
 - **Test metrics:** 1,256 held-out records; ROC-AUC 0.9715; high-threshold recall 0.8275; high-threshold FPR 0.0206.
 - **Thresholds:** elevated -0.136931; high 2.611675.
 - **Limitations:** English wording signal only; does not validate sender identity, MIME structure, SPF, DKIM or DMARC.
-  It is not a probability or verdict. Short text is not scored until a clean SMS-only candidate is approved.
+  It is not a probability or verdict. Pair it with header and URL inspection.
 
 ## satark-pdf-v2 — PDF structural advisory
 
@@ -34,31 +59,6 @@ training is separate from production inference; no workflow promotes a candidate
 - **Limitations:** static structural cues only; does not detonate files, execute JavaScript or inspect embedded payloads.
   It does not replace sandboxed analysis.
 
-## Short-message model withheld — no short-text score
-
-The former `satark-message-v1` combined the UCI SMS Spam Collection (CC BY 4.0) with short records from a
-`sahith002/phishing-email-dataset` mirror. A related `zefang-liu` Hugging Face dataset page declares LGPL-3.0, but
-the exact mirror relationship and original Kaggle source terms were not established. The artifact was removed from
-active inference and browser assets rather than treating a mirror's metadata as proof of upstream rights.
-
-A UCI SMS-only candidate build is available in `.github/workflows/ml-licensed-candidates.yml`. It is not production
-until held-out metrics, false-positive behavior, provenance, threshold and browser/Python parity have been reviewed.
-
-## URL model withheld — no learned URL score
-
-The former `satark-url-host-v1` used a benign list with no documented licence. `satark-url-host-v2` used a Tranco
-composite list whose providers have mixed terms, including CC BY-NC 4.0 and CC BY-SA 4.0 inputs; the exact list ID
-was not recorded in the artifact metadata. Both artifacts were removed from Python inference and browser assets.
-The model registry preserves their withdrawal records.
-
-Deterministic URL checks remain available (malformed URL, embedded credentials, IP host, non-default port, risky
-download extension, HTTP, shortener and internationalized-domain cues). No learned hostname score is emitted.
-
-A UCI PhiUSIIL-only candidate build is available in `.github/workflows/ml-licensed-candidates.yml`. It uses the
-CC BY 4.0 dataset, reduces raw URLs to hostnames locally and splits by registered domain. The candidate is not
-production until its held-out metrics, false-positive behavior, provenance, threshold and browser/Python parity have
-been reviewed.
-
 ## Image model withheld — no learned image score
 
 The former `satark-image-v1` artifact (300 samples from `Hemg/AI-vs-Real-images`) was removed from active inference
@@ -70,6 +70,14 @@ Image review continues to calculate local SHA-256, metadata, ELA measurements an
 learned image-authenticity score. A replacement requires documented redistributable data, at least five distinct
 source datasets per class held out by source, an untouched external benchmark, threshold/false-positive review,
 model-card approval and browser/Python parity.
+
+## Withdrawn model history
+
+- `satark-url-host-v1` used a benign list with no documented licence.
+- `satark-url-host-v2` used a Tranco composite with mixed provider terms, including CC BY-NC 4.0 and CC BY-SA 4.0
+  inputs, and no recorded list ID. It was replaced by the UCI-only hostname model.
+- `satark-message-v1` combined UCI SMS with a short-email mirror whose exact upstream rights were not established.
+  It was replaced by the UCI-only SMS model.
 
 ## Promotion and release policy
 
