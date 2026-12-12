@@ -18,18 +18,19 @@ caches and are not redistributed by this repository.
 
 | Model | Source | Terms |
 |---|---|---|
-| satark-url-host-v1 | `mitchellkrogza/Phishing.Database` (phishing URLs) | MIT |
-| satark-url-host-v1 | `zer0h/top-1000000-domains` (popularity-ranked domains) | no licence stated in the repository |
-| satark-message-v1 | Historical SMS Spam Collection v.1 (UCI) plus a third-party phishing-email corpus | UCI derivative: CC BY 4.0; the additional historical corpus has separate provenance and terms to verify |
-| satark-email-v1 | CEAS 2008 Live Spam Challenge corpus via `PHP4Life/Phishing-Email-Dataset` | redistribution terms not stated |
-| satark-pdf-v1 | CIC-Evasive-PDFMal2022 (UNB Canadian Institute for Cybersecurity) | CIC permits redistribution with dataset and paper citation; see `ml/datasets/raw/README.md` |
-| satark-image-v1 | `Hemg/AI-vs-Real-images` (Hugging Face), 300-image subset | see the dataset card |
-| Android File Guard | EMBER2024 (Elastic) subset | see the EMBER2024 repository licence |
+| satark-message-v1 | UCI SMS Spam Collection + `sahith002/phishing-email-dataset` (short records only) | UCI derivative: CC BY 4.0; Hugging Face dataset card declares LGPL-3.0, but its original Kaggle source terms still require verification |
+| satark-email-v2 | Apache SpamAssassin + Dizzzy0x00/LLMGen-Phishing-Email-Dataset + darkknight25/phishing_benign_email_dataset | Apache-2.0 + Apache-2.0 + MIT |
+| satark-pdf-v2 | CIC-Evasive-PDFMal2022 (UNB Canadian Institute for Cybersecurity) | CIC permits redistribution with dataset and paper citation; see `ml/datasets/raw/README.md` |
 
-Where terms are unstated or mixed, treat the affected model as research-grade and do not rely on it commercially
-without checking the original data licence. In particular, the legacy URL model includes a source whose repository
-has no stated licence, the legacy email corpus has unstated redistribution terms, and the image model's 300-image
-source has no verified licence. The expanded candidate registry is not blanket approval for every listed source. See
+## Withdrawn model artifacts
+
+- `satark-url-host-v1` was removed because its benign source `zer0h/top-1000000-domains` had no documented licence.
+- `satark-url-host-v2` was removed pending rights review because its Tranco composite input includes provider data with CC BY-NC 4.0 and CC BY-SA 4.0 terms; the exact Tranco list ID was not recorded in the model metadata.
+- `satark-image-v1` was removed because the 300-image source had no documented dataset card or verified licence.
+
+No URL or image learned weights are currently shipped. Deterministic URL inspection and local image metadata/ELA/QR analysis remain available.
+
+Where terms are mixed or an upstream mirror does not establish the original rights, do not rely on the affected model commercially without a separate review. The message model's LGPL-3.0 metadata must be reconciled with the original Kaggle source terms before any new training. The expanded candidate registry is not blanket approval for every listed source. See
 `docs/MODEL_CARDS.md` and `ml/datasets/catalog.json`.
 
 
