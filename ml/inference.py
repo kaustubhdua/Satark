@@ -1,8 +1,8 @@
 """Python inference for SATARK's currently approved advisory models.
 
-The active set is intentionally small: email wording and PDF structure. URL, image and short-message learned
-scores abstain until their training-data provenance and licence gates are satisfied. Every abstention is no signal,
-never a safe verdict.
+The active set includes URL-hostname, short-message, email and PDF-structure advisory models. Image learned scoring
+abstains until its training-data provenance and licence gates are satisfied. Every abstention is no signal, never a
+safe verdict.
 """
 from __future__ import annotations
 
@@ -20,6 +20,7 @@ from ml import train_pdf_v2 as _pdf
 MODEL_DIR = Path(__file__).resolve().parent / "models"
 EMAIL_MIN_CHARS = 300
 _FILES = {"url": "url-host-v3.json", "message": "message-v2.json", "email": "email-v2.json", "pdf": "pdf-v2.json"}
+
 
 @lru_cache(maxsize=None)
 def load_model(kind: str) -> dict[str, Any]:
@@ -69,6 +70,7 @@ def score_pdf(stats: dict[str, Any]) -> dict[str, Any] | None:
         return None
     band = "high" if score >= model["thresholds"]["high"] else "elevated" if score >= model["thresholds"]["elevated"] else "low"
     return {"score": score, "band": band, "model": "pdf", "version": model["name"]}
+
 
 def score_image(_stats: dict[str, Any]) -> None:
     """No image model is shipped pending licensed provenance and source-held-out validation."""
