@@ -20,8 +20,9 @@ function percentile(values, p) {
 const round = value => Number(value.toFixed(4));
 
 /**
- * Evaluate only the deterministic local heuristic path on an explicitly labeled
- * synthetic corpus. Metrics describe this corpus, not real-world prevalence.
+ * Evaluate the combined local analysis path (deterministic heuristics plus advisory
+ * learned models) on an explicitly labeled synthetic corpus. Metrics describe this
+ * corpus, not real-world prevalence or independent model performance.
  */
 export function evaluateLocalAnalysis(cases, analyzer = analyzeLocally) {
   if (!Array.isArray(cases) || cases.length === 0) {
@@ -95,6 +96,7 @@ export function evaluateLocalAnalysis(cases, analyzer = analyzeLocally) {
     results,
     limitations: [
       'Labels are synthetic and selected for regression coverage, not sampled from real traffic.',
+      'The report evaluates the combined local heuristics and learned-model path; it is not an independent model benchmark.',
       'Metrics are specific to this small corpus and must not be represented as production detection rates.',
       'Risk scores are heuristic triage priorities, not calibrated probabilities.',
       'Evidence grounding checks signal excerpts or URL hostnames against the submitted input; it does not prove a signal is correct or the content is malicious.',
