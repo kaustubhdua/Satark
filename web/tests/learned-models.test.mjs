@@ -6,9 +6,14 @@ import { analyzeLocally } from '../src/lib/local-analysis.mjs';
 
 const fixture = JSON.parse(readFileSync(new URL('./fixtures/model-parity.json', import.meta.url), 'utf8'));
 
-test('URL learned scoring is withheld pending rights-cleared candidate validation', () => {
-  assert.equal(Object.hasOwn(MODELS, 'url'), false);
-  for (const item of fixture.hosts) assert.equal(scoreHost(item.host), null);
+test('JS URL-host scores match the UCI-only parity reference', () => {
+  for (const item of fixture.hosts) {
+    const got = scoreHost(item.host);
+    assert.ok(got);
+    assert.ok(Math.abs(got.score - item.score) < 1e-9, `${item.host}: ${got.score} vs ${item.score}`);
+    assert.equal(got.band, item.band);
+    assert.equal(got.model, 'url');
+  }
 });
 test('JS message scores match the Python reference, including unicode and empty input', () => {
   for (const item of fixture.messages) {
@@ -74,5 +79,5 @@ test('analysis adds learned-model signals as advisory evidence and still works f
   assert.ok(bad.limitations.some((l) => /learned models/i.test(l)));
   const good = analyzeLocally('Lunch at noon? Menu is at https://github.com/');
   assert.ok(!good.evidence.some((e) => e.category === 'learned-model'));
-  assert.equal(good.learned_models.length, 2);
+  assert.equal(good.learned_models.length, 4);
 });
