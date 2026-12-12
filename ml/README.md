@@ -1,6 +1,6 @@
 # Models
 
-Five small linear models ship as plain JSON weight tables in `ml/models/` (copied byte-for-byte to
+Four learned models ship as plain JSON weight tables in `ml/models/` (copied byte-for-byte to
 `web/src/lib/models/`). The browser and Python score identically; `tests/` checks parity to 1e-9. Scores are advisory
 triage signals, never calibrated probabilities or safety verdicts.
 
@@ -10,11 +10,13 @@ triage signals, never calibrated probabilities or safety verdicts.
 | Message text | `satark-message-v1` | 9094 | 0.994 | 0.96 | 0.041 |
 | E-mail | `satark-email-v1` | 17105 | 0.998 | 0.99 | 0.024 |
 | PDF structure | `satark-pdf-v1` | 10024 | 0.995 | 0.98 | 0.045 |
-| Image | `satark-image-v1` | 300 | 0.866 | 0.45 | 0.053 |
 
-Held-out metrics come from each model file's `metrics` block. Data sources and terms are in `NOTICE.md`. The image
-model is experimental: it was trained on only 300 images with no documented provenance, so its test split holds just
-11 positives. The URL model sees only the host name, so it cannot judge a page's content.
+Held-out metrics come from each active model file's `metrics` block. Data sources and terms are in `NOTICE.md`.
+The former `satark-image-v1` artifact was removed from active inference and browser assets because its 300-image
+training source had no documented dataset card or licence. Image review still computes local metadata, ELA and QR
+signals, but it does not emit a learned authenticity score. The URL model sees only the host name, so it cannot judge
+a page's content. A future image model must use approved, redistributable data, source-disjoint evaluation with at
+least five distinct sources per class, an untouched external benchmark and browser/Python parity before promotion.
 
 ## Additional committed research data
 
@@ -48,7 +50,7 @@ lower recall at the high threshold (0.66 against 0.78), so the shipped URL model
 
 ## Candidate training pipeline
 
-The JSON files in `ml/models/` are the currently shipped weight artifacts. Reviewed, redistributable training data now lives under `ml/datasets/raw/`; larger corpora are acquired into the ignored `ml/.datasets/` cache.
+The four JSON files in `ml/models/` are the currently shipped weight artifacts. Reviewed, redistributable training data now lives under `ml/datasets/raw/`; larger corpora are acquired into the ignored `ml/.datasets/` cache.
 
 The new dataset work creates candidate artifacts and deliberately does not overwrite shipped weights. A successful training run is not proof of generalization. Keep candidate weights separate until source/time-held-out evaluation, threshold validation, model-card review and JavaScript/Python inference parity pass.
 
