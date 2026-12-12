@@ -76,7 +76,7 @@ class CrossPlatformInference(unittest.TestCase):
             "pdfs": [py.score_pdf(s) for s in data["pdfs"]],
             "images": [py.score_image(s) for s in data["images"]],
         }
-        compared = 0
+        compared = {group: 0 for group in expect}
         for group, results in expect.items():
             self.assertEqual(len(results), len(js[group]))
             for i, (p, j) in enumerate(zip(results, js[group])):
@@ -90,8 +90,13 @@ class CrossPlatformInference(unittest.TestCase):
                     self.assertEqual(p["model"], j["model"], label)
                 if j["version"] is not None:
                     self.assertEqual(p["version"], j["version"], label)
-                compared += 1
-        self.assertGreater(compared, 800)
+                compared[group] += 1
+        # Image inference is withheld, so both platforms must return None for every image; the active models must
+        # actually be compared on (nearly) the whole corpus rather than skipped.
+        self.assertEqual(compared["images"], 0)
+        self.assertGreater(compared["hosts"], 250)
+        self.assertGreater(compared["messages"], 290)
+        self.assertEqual(compared["pdfs"], len(data["pdfs"]))
 
     def test_image_inference_remains_withheld_while_url_and_sms_models_are_active(self):
         from ml.inference import score_host, score_image, score_message
