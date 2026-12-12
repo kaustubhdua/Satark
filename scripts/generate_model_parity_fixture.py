@@ -43,7 +43,7 @@ def build():
         if model is None:
             msgs.append({"text": m})
             continue
-        clipped = t[: model["max_chars"]]
+        clipped = t[: model.get("max_chars", 3000)]
         s = model["bias"] + sum(model["weights"].get(t_, 0.0) for t_ in M.feature_tokens(clipped))
         msgs.append({"text": m, "model": model_name, "score": s, "band": band(model, s)})
     pm = json.loads((ROOT / "ml/models/pdf-v2.json").read_text())
