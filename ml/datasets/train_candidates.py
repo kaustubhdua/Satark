@@ -60,21 +60,21 @@ def main() -> None:
     run(py, "ml/train_url_model.py",
         "--phish", "ml/.datasets/uci/phiusiil_phishing_hosts.txt",
         "--benign", "ml/.datasets/uci/phiusiil_benign_hosts.txt",
-        "--out", "ml/models/url-host-v2-candidate.json",
+        "--out", "ml/candidates/url-host-candidate.json",
         "--phish-source", phish_source,
         "--benign-source", "UCI PhiUSIIL (ID 967), CC BY 4.0; original label 1 = legitimate")
     run(py, "ml/train_message_model.py",
         "--data", "ml/datasets/raw/uci_sms_spam_collection.tsv",
-        "--out", "ml/models/message-v2-candidate.json")
-    run(py, "ml/train_pdf_model.py",
-        "--data", "ml/datasets/raw/PDFMalware2022.csv",
-        "--out", "ml/models/pdf-v2-candidate.json")
+        "--out", "ml/candidates/message-candidate.json")
+    run(py, "ml/train_pdf_v2.py",
+        "--csv", "ml/datasets/raw/PDFMalware2022.csv",
+        "--out", "ml/candidates/pdf-candidate.json")
 
     if not args.skip_email:
         run(py, "ml/datasets/download_zenodo_email.py")
         run(py, "ml/train_email_model.py",
             "--data", "ml/.datasets/email/email_zenodo_sanitized.csv",
-            "--out", "ml/models/email-v2-candidate.json",
+            "--out", "ml/candidates/email-candidate.json",
             "--source", "Zenodo Phishing-Email-Detection-Dataset 2025, DOI 10.5281/zenodo.17314806, CC BY 4.0; body,label; positive combines spam/scam/phishing")
 
     if not args.skip_image:
@@ -82,7 +82,7 @@ def main() -> None:
             "--per-class", "5000", "--per-source-per-class", "1000", "--max-scan", "500000")
         run(py, "ml/train_image_model.py",
             "--cache", "ml/.datasets/image_forensics_zitacron.csv",
-            "--out", "ml/models/image-v2-candidate.json")
+            "--out", "ml/candidates/image-candidate.json")
 
     print("\nCandidate models created. Do not promote them until source-held-out, external, calibration, false-positive and inference-parity checks pass.")
 

@@ -24,7 +24,7 @@ import tempfile
 import time
 from pathlib import Path
 
-from .intelligence import ThreatIntelligenceStore
+from file_guard.intelligence import ThreatIntelligenceStore
 
 SCHEMA = "satark.intel-pack.v1"
 MAX_FILE_BYTES = 256 * 1024 * 1024

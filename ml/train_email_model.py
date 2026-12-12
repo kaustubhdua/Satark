@@ -48,7 +48,7 @@ def main() -> None:
 
     ap = argparse.ArgumentParser()
     ap.add_argument("--data", required=True)
-    ap.add_argument("--out", default="ml/models/email-v1.json")
+    ap.add_argument("--out", default="ml/candidates/email-candidate.json")
     ap.add_argument("--source", default="user-provided email CSV; see provenance manifest")
     a = ap.parse_args()
     csv.field_size_limit(2**31 - 1)

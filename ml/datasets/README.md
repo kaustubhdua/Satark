@@ -28,7 +28,7 @@ Citation: Maryam Issakhani, Princy Victor, Ali Tekeoglu, and Arash Habibi Lashka
 
 Train it directly:
 
-    python ml/train_pdf_model.py --data ml/datasets/raw/PDFMalware2022.csv --out ml/models/pdf-v2-candidate.json
+    python ml/train_pdf_v2.py --csv ml/datasets/raw/PDFMalware2022.csv --out ml/candidates/pdf-candidate.json
 
 ## Large sources with reproducible acquisition
 

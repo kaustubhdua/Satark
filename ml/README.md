@@ -12,7 +12,7 @@ triage signals, never calibrated probabilities or safety verdicts.
 | PDF structure | `satark-pdf-v2` | 7,419 | 0.9965 | 0.8874 | 0.0033 |
 
 Held-out metrics come from each active model file's `metrics` block. Data sources and terms are in `NOTICE.md`.
-The former `satark-url-host-v1/v2`, `satark-message-v1` and `satark-image-v1` artifacts were withdrawn. The
+The former `satark-url-host-v1/v2`, `satark-message-v1` and `satark-image-v1` artifacts were withdrawn, and the superseded `satark-email-v1` and `satark-pdf-v1` artifacts and the v1 PDF trainer were deleted. The
 active URL v3 and message v2 weights were retrained from UCI-only CC BY 4.0 sources: PhiUSIIL hosts (80,000 per
 class, registered-domain-disjoint split) and the privacy-minimized SMS Spam Collection (exact duplicates removed).
 The old Tranco composite and short-email mirror are not used. Image review still uses local metadata, ELA and QR
@@ -26,14 +26,17 @@ distinct sources per class, an untouched external benchmark and browser/Python p
 
 ## Retraining
 
-Trainers take reviewed local data files and write a new JSON artifact. Copy a new artifact into `web/src/lib/models/`
-only after regenerating the parity fixture (`scripts/generate_model_parity_fixture.py`) and checking held-out metrics.
+Trainers take reviewed local data files and write a candidate artifact to `ml/candidates/`. A candidate never replaces a
+production model by itself: `python ml/promote.py` checks provenance, licence, split and held-out metrics, compares against
+the production model, and only then (with `--apply` and a named reviewer) updates `ml/models/`, `web/src/lib/models/` and the
+registry, archiving the previous artifact for rollback. See [docs/MODEL_PROMOTION.md](../docs/MODEL_PROMOTION.md). Regenerate
+the parity fixture (`scripts/generate_model_parity_fixture.py`) after a promotion.
 
 ```text
 python ml/train_url_model.py --phish <hosts.txt> --benign <hosts.txt> [--per-class N] [--out PATH]
 python ml/train_message_model.py --data <dataset>
 python ml/train_email_model.py --data <dataset>
-python ml/train_pdf_model.py --data <feature-csv>
+python ml/train_pdf_v2.py --csv <feature-csv>
 python ml/train_image_model.py --cache <feature-csv>
 ```
 
@@ -79,14 +82,14 @@ The full workflow downloads a ~391 MB Zenodo email corpus and streams a bounded 
 ## Individual trainers
 
     python ml/datasets/prepare_uci.py --out-dir ml/.datasets/uci
-    python ml/train_url_model.py --phish ml/.datasets/uci/phiusiil_phishing_hosts.txt --benign ml/.datasets/uci/phiusiil_benign_hosts.txt --out ml/models/url-host-v3-candidate.json
+    python ml/train_url_model.py --phish ml/.datasets/uci/phiusiil_phishing_hosts.txt --benign ml/.datasets/uci/phiusiil_benign_hosts.txt --out ml/candidates/url-host-candidate.json
 
-    python ml/train_message_model.py --data ml/datasets/raw/uci_sms_spam_collection.tsv --out ml/models/message-v2-candidate.json
-    python ml/train_email_model.py --data ml/.datasets/email/email_zenodo_sanitized.csv --out ml/models/email-v2-candidate.json
-    python ml/train_pdf_model.py --data ml/datasets/raw/PDFMalware2022.csv --out ml/models/pdf-v2-candidate.json
+    python ml/train_message_model.py --data ml/datasets/raw/uci_sms_spam_collection.tsv --out ml/candidates/message-candidate.json
+    python ml/train_email_model.py --data ml/.datasets/email/email_zenodo_sanitized.csv --out ml/candidates/email-candidate.json
+    python ml/train_pdf_v2.py --csv ml/datasets/raw/PDFMalware2022.csv --out ml/candidates/pdf-candidate.json
 
     python ml/datasets/prepare_image_corpus.py --per-class 5000 --per-source-per-class 1000 --max-scan 500000
-    python ml/train_image_model.py --cache ml/.datasets/image_forensics_zitacron.csv --out ml/models/image-v2-candidate.json
+    python ml/train_image_model.py --cache ml/.datasets/image_forensics_zitacron.csv --out ml/candidates/image-candidate.json
 
 See [datasets/README.md](datasets/README.md) for data provenance, licensing, schemas, caveats and model promotion gates.
 

@@ -13,7 +13,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from file_guard.intel_pack import PackError, PackManager, build_pack, generate_keypair  # noqa: E402
+from satark_intel_pack import PackError, PackManager, build_pack, generate_keypair  # noqa: E402
 
 
 def main(argv=None) -> int:

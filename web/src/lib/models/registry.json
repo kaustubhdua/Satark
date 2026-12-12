@@ -6,8 +6,8 @@
       "name": "satark-email-v1",
       "task": "email-phishing",
       "version": "1.0.0",
-      "status": "superseded",
-      "artifact": "ml/models/email-v1.json",
+      "status": "removed",
+      "artifact": null,
       "sha256": "b8b85f14b3f0093b971eb07f8519ca92deb2bd64abed1a8d49c651d1e496e3ef",
       "artifact_bytes": 167887,
       "architecture": "L2 binary logistic regression (8,000 word 1-2-gram + cue tokens, first 3,000 chars)",
@@ -26,7 +26,8 @@
         }
       },
       "previous_version": null,
-      "limitations": "Does not isolate sender or campaign provenance; advisory signal only."
+      "limitations": "Does not isolate sender or campaign provenance; advisory signal only.",
+      "removal_note": "Superseded and deleted; the artifact is no longer shipped and its trainer was removed or repointed to the promotion gate."
     },
     {
       "name": "satark-email-v2",
@@ -164,8 +165,8 @@
       "name": "satark-pdf-v1",
       "task": "pdf-structural-risk",
       "version": "1.0.0",
-      "status": "superseded",
-      "artifact": "ml/models/pdf-v1.json",
+      "status": "removed",
+      "artifact": null,
       "sha256": "f0453102c8c6c137266add9a659b127f9063d850591a20ba06a4c0674e76f8ae",
       "artifact_bytes": 1716,
       "architecture": "L2 binary logistic regression (41 PDF structural object/action tokens)",
@@ -186,7 +187,8 @@
         }
       },
       "previous_version": null,
-      "limitations": "Structural cues only; does not execute JavaScript or inspect embedded payloads."
+      "limitations": "Structural cues only; does not execute JavaScript or inspect embedded payloads.",
+      "removal_note": "Superseded and deleted; the artifact is no longer shipped and its trainer was removed or repointed to the promotion gate."
     },
     {
       "name": "satark-pdf-v2",

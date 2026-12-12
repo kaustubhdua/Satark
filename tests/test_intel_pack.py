@@ -4,7 +4,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from file_guard.intel_pack import PackError, PackManager, build_pack, generate_keypair
+from satark_intel_pack import PackError, PackManager, build_pack, generate_keypair
 from file_guard.intelligence import ThreatIntelligenceStore
 
 BAD = "a" * 64
