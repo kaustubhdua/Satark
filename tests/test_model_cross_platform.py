@@ -15,7 +15,7 @@ JS = """
 import { scoreHost, scoreMessage, scorePdf, scoreImage } from %r;
 import { readFileSync } from 'node:fs';
 const c = JSON.parse(readFileSync(0, 'utf8'));
-const pick = (r) => (r ? { score: r.score, band: r.band, model: r.model ?? null } : null);
+const pick = (r) => (r ? { score: r.score, band: r.band, model: r.model ?? null, version: r.version ?? null } : null);
 console.log(JSON.stringify({
   hosts: c.hosts.map((h) => pick(scoreHost(h))),
   messages: c.messages.map((m) => pick(scoreMessage(m))),
@@ -58,6 +58,8 @@ def corpus():
                        "lapMean": rnd.uniform(0, 80), "lapStd": rnd.uniform(0, 80), "flatRatio": rnd.random(), "satMean": rnd.random()})
     images.append({"width": 0, "height": 10, "elaMean": 1, "elaStd": 1, "elaHighRatio": 0, "lapMean": 1, "lapStd": 1, "flatRatio": 0, "satMean": 0})
     images.append({"width": 10, "height": 10, "elaMean": 999, "elaStd": 1, "elaHighRatio": 0, "lapMean": 1, "lapStd": 1, "flatRatio": 0, "satMean": 0})
+    images.append({"width": True, "height": 10, "elaMean": 1, "elaStd": 1, "elaHighRatio": 0, "lapMean": 1, "lapStd": 1, "flatRatio": 0, "satMean": 0})
+    images.append({"width": 10, "height": 10, "elaMean": True, "elaStd": 1, "elaHighRatio": 0, "lapMean": 1, "lapStd": 1, "flatRatio": 0, "satMean": 0})
     return {"hosts": hosts, "messages": messages, "pdfs": pdfs, "images": images}
 
 
@@ -74,7 +76,7 @@ class CrossPlatformInference(unittest.TestCase):
             "pdfs": [py.score_pdf(s) for s in data["pdfs"]],
             "images": [py.score_image(s) for s in data["images"]],
         }
-        compared = 0
+        compared = {group: 0 for group in expect}
         for group, results in expect.items():
             self.assertEqual(len(results), len(js[group]))
             for i, (p, j) in enumerate(zip(results, js[group])):
@@ -86,13 +88,31 @@ class CrossPlatformInference(unittest.TestCase):
                 self.assertEqual(p["band"], j["band"], label)
                 if j["model"] is not None:
                     self.assertEqual(p["model"], j["model"], label)
-                compared += 1
-        self.assertGreater(compared, 900)
+                if j["version"] is not None:
+                    self.assertEqual(p["version"], j["version"], label)
+                compared[group] += 1
+        # Image inference is withheld, so both platforms must return None for every image; the active models must
+        # actually be compared on (nearly) the whole corpus rather than skipped.
+        self.assertEqual(compared["images"], 0)
+        self.assertGreater(compared["hosts"], 250)
+        self.assertGreater(compared["messages"], 290)
+        self.assertEqual(compared["pdfs"], len(data["pdfs"]))
+
+    def test_image_inference_remains_withheld_while_url_and_sms_models_are_active(self):
+        from ml.inference import score_host, score_image, score_message
+        valid = {"width": 128, "height": 128, "elaMean": 3, "elaStd": 4, "elaHighRatio": 0.03,
+                 "lapMean": 10, "lapStd": 12, "flatRatio": 0.4, "satMean": 0.5}
+        self.assertIsNone(score_image(valid))
+        self.assertIsNone(score_image({**valid, "width": True}))
+        self.assertIsNotNone(score_host("example.com"))
+        self.assertIsNone(score_host("bad host"))
+        self.assertIsNotNone(score_message("Verify your account password now"))
+        self.assertIsNone(score_message("   "))
 
     def test_versions_and_thresholds_are_published(self):
         from ml import inference as py
         for kind, name in py.model_versions().items():
-            self.assertTrue(name.startswith("satark-") and name.endswith("-v1"), name)
+            self.assertRegex(name, r"^satark-[a-z0-9-]+-v[0-9]+$")
             thresholds = py.load_model(kind)["thresholds"]
             self.assertLessEqual(thresholds["elevated"], thresholds["high"])
 

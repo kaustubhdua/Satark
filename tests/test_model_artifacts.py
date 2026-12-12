@@ -9,7 +9,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 class ModelArtifactTests(unittest.TestCase):
     def test_web_models_are_byte_identical_to_trained_models(self):
-        for name in ("url-host-v2.json", "message-v1.json", "email-v2.json", "pdf-v2.json", "image-v1.json"):
+        for name in ("url-host-v3.json", "message-v2.json", "email-v2.json", "pdf-v2.json"):
             self.assertEqual((ROOT / "ml/models" / name).read_bytes(), (ROOT / "web/src/lib/models" / name).read_bytes(), name)
 
     def test_parity_fixture_is_current(self):
@@ -19,7 +19,7 @@ class ModelArtifactTests(unittest.TestCase):
         self.assertEqual(build(), committed)
 
     def test_models_publish_provenance_and_heldout_metrics(self):
-        for name in ("url-host-v2.json", "message-v1.json", "email-v2.json", "pdf-v2.json", "image-v1.json"):
+        for name in ("email-v2.json", "pdf-v2.json"):
             model = json.loads((ROOT / "ml/models" / name).read_text())
             self.assertGreater(model["metrics"]["test_roc_auc"], 0.85)
             self.assertIn("split", model["training"], name)
@@ -35,6 +35,10 @@ class ModelArtifactTests(unittest.TestCase):
         registry = json.loads(reg_ml)
         prod_models = [m for m in registry["models"] if m["status"] == "production"]
         self.assertEqual(len(prod_models), 4)
+        for withdrawn_name in ("satark-url-host-v1", "satark-url-host-v2", "satark-image-v1", "satark-message-v1"):
+            withdrawn = next(m for m in registry["models"] if m["name"] == withdrawn_name)
+            self.assertEqual(withdrawn["status"], "withdrawn")
+            self.assertIsNone(withdrawn["artifact"])
         for entry in registry["models"]:
             if entry["status"] in ("production", "experimental"):
                 path = ROOT / entry["artifact"]

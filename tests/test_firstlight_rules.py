@@ -8,7 +8,7 @@ from firstlight_rules import RULE_REVIEW_DATE, RULE_VERSION, _RULES, rule_metada
 class FirstlightRuleRegistryTests(unittest.TestCase):
     def test_rule_ids_are_unique_and_metadata_is_complete(self):
         validate_rule_registry()
-        self.assertEqual(RULE_VERSION, "1.1.0")
+        self.assertEqual(RULE_VERSION, "1.2.0")
         self.assertEqual(len({rule["rule_id"] for rule in _RULES.values()}), len(_RULES))
         for title in _RULES:
             metadata = rule_metadata(title)
@@ -23,7 +23,7 @@ class FirstlightRuleRegistryTests(unittest.TestCase):
     def test_known_rule_has_stable_id_version_and_cautious_mapping(self):
         metadata = rule_metadata("Unusual process ancestry")
         self.assertEqual(metadata["rule_id"], "FL-ENDPOINT-002")
-        self.assertEqual(metadata["rule_version"], "1.1.0")
+        self.assertEqual(metadata["rule_version"], "1.2.0")
         self.assertEqual(metadata["attack_techniques"], ["T1059"])
         self.assertEqual(metadata["severity"], "high")
         self.assertIn("corroboration", metadata["description"].lower())

@@ -84,6 +84,25 @@ def tap_visible_text(xml_path: Path, label: str) -> bool:
     return True
 
 
+def tap_after_scrolling(xml_path: Path, label: str, width: int, height: int, sweeps: int = 8) -> bool:
+    """Tap a label wherever it sits on the long screen: look at the current view, then sweep down, then back up.
+
+    The layout order can differ between Android images, so the test must not assume the control is in the first
+    viewport after returning to the top.
+    """
+    x = width // 2
+    if tap_visible_text(xml_path, label):
+        return True
+    for start, end in ((0.80, 0.30), (0.30, 0.80)):
+        for _ in range(sweeps):
+            run("adb", "shell", "input", "swipe", str(x), str(int(height * start)), str(x), str(int(height * end)), "350")
+            time.sleep(0.5)
+            dump_hierarchy(xml_path)
+            if tap_visible_text(xml_path, label):
+                return True
+    return False
+
+
 def wait_for_visible_text(xml_path: Path, label: str, timeout: int = 30) -> str | None:
     """Wait for an exact UI text/content-description label in the current Android window."""
     deadline = time.monotonic() + timeout
@@ -272,7 +291,9 @@ def main() -> int:
     )
     run("adb", "shell", "mkdir", "-p", "/sdcard/Download")
     run("adb", "push", str(smoke_file), f"/sdcard/Download/{smoke_name}", timeout=30)
-    if not tap_visible_text(xml_path, "Choose files to scan"):
+    if not tap_after_scrolling(xml_path, "Choose files to scan", width, height):
+        print("=== window hierarchy at failure ===")
+        print(xml_path.read_text(encoding="utf-8")[-6000:])
         failure_diagnostics(start_output, args.artifact_dir)
         raise SystemExit("SATARK file-scan action was not clickable on the emulator")
 
@@ -305,32 +326,44 @@ def main() -> int:
 
     scan_deadline = time.monotonic() + 180
     scan_xml = ""
+    seen = ""
+    polls = 0
     while time.monotonic() < scan_deadline:
         try:
             scan_xml = dump_hierarchy(xml_path)
         except (subprocess.CalledProcessError, subprocess.TimeoutExpired, OSError):
             time.sleep(1)
             continue
-        if "SCAN FINISHED" in scan_xml and smoke_name in scan_xml and "SHA-256:" in scan_xml and "Evidence report SHA-256:" in scan_xml:
+        # The status line is at the top of the page and the result card at the bottom, so no single viewport holds
+        # both. Accumulate what each scroll position reported across the wait.
+        seen += "\n" + scan_xml
+        if "SCAN FINISHED" in seen and smoke_name in seen and "SHA-256:" in seen and "Evidence report SHA-256:" in seen:
             break
+        # uiautomator only reports what is on screen and the result card sits further down the long page, so
+        # page through the screen (and return to the top) while the scan runs instead of watching one viewport.
+        polls += 1
+        if polls % 6 == 0:
+            for _ in range(8):
+                run("adb", "shell", "input", "swipe", str(x), str(int(height * 0.25)), str(x), str(int(height * 0.85)), "250")
+        else:
+            run("adb", "shell", "input", "swipe", str(x), str(int(height * 0.80)), str(x), str(int(height * 0.35)), "300")
         time.sleep(1)
-    if not ("SCAN FINISHED" in scan_xml and smoke_name in scan_xml and "SHA-256:" in scan_xml and "Evidence report SHA-256:" in scan_xml):
+    if not ("SCAN FINISHED" in seen and smoke_name in seen and "SHA-256:" in seen and "Evidence report SHA-256:" in seen):
+        print("=== visible text and descriptions at scan failure ===")
+        try:
+            for node in ET.fromstring(scan_xml).iter("node"):
+                shown = node.attrib.get("text") or node.attrib.get("content-desc")
+                if shown:
+                    print(f"{node.attrib.get('package', '?')} | {shown[:160]}")
+        except ET.ParseError:
+            print(scan_xml[-4000:])
         failure_diagnostics(start_output, args.artifact_dir)
         raise SystemExit("SATARK did not complete the synthetic file scan and render its SHA-256 evidence output")
     run("adb", "shell", "rm", "-f", f"/sdcard/Download/{smoke_name}", check=False, timeout=20)
 
-    history_opened = False
-    for _ in range(8):
-        if tap_visible_text(xml_path, "Search and filter scan history"):
-            history_opened = True
-            break
-        # Scroll down through the long page (finger moves upward) to reveal
-        # the history section. Repeating the prior top-return gesture here
-        # kept the test pinned to the first viewport on Android 15.
-        run("adb", "shell", "input", "swipe", str(x), str(int(height * 0.88)),
-            str(x), str(int(height * 0.28)), "350")
-        time.sleep(0.5)
-        dump_hierarchy(xml_path)
+    dump_hierarchy(xml_path)
+    # The scan wait leaves the page at an arbitrary scroll position, so search in both directions.
+    history_opened = tap_after_scrolling(xml_path, "Search and filter scan history", width, height, sweeps=10)
     if not history_opened:
         failure_diagnostics(start_output, args.artifact_dir)
         raise SystemExit("SATARK scan-history filter action was not reachable on the emulator")

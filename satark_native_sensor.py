@@ -30,7 +30,7 @@ MAX_STATE_BYTES = 8 * 1024 * 1024
 AUTH_PATTERNS = (
     ("auth_failed", re.compile(r"failed password|authentication failure|invalid user|failed publickey", re.I)),
     ("auth_success", re.compile(r"accepted password|accepted publickey|successful login", re.I)),
-    ("privilege_use", re.compile(r"sudo:|COMMAND=", re.I)),
+    ("privilege_use", re.compile(r"sudo:|COMMAND=|\bsu(?:\[\d+\])?: |session opened for user root", re.I)),
     ("session_change", re.compile(r"session opened|session closed", re.I)),
 )
 
@@ -67,14 +67,72 @@ def stable_event_id(source: str, cursor: str, raw_sha256: str) -> str:
     return sha256(material)
 
 
+_MONTHS = {name: index for index, name in enumerate(
+    ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"), start=1)}
+_SYSLOG_TS = re.compile(r"^(?:<\d+>)?([A-Z][a-z]{2})\s+(\d{1,2})\s+(\d{2}):(\d{2}):(\d{2})(?![\d:])")
+_ISO_TS = re.compile(r"^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2}):(\d{2})(?:\.\d+)?(Z|[+-]\d{2}:?\d{2})?(?![\d:])")
+LOG_TIME_MAX_AGE = 29 * 86400  # inside the server's 30-day ingestion window
+LOG_TIME_MAX_FUTURE = 120
+
+
+def parse_log_timestamp(line: str, now: float | None = None) -> int | None:
+    """Return the Unix time written at the start of a syslog/ISO-8601 log line.
+
+    RFC 3164 timestamps carry neither a year nor a zone, so the sensor's local
+    zone and the nearest year not in the future are assumed. Values outside the
+    server's ingestion window are rejected (None) and the caller falls back to
+    the collector clock rather than producing a batch the API would refuse.
+    """
+    from datetime import datetime, timedelta, timezone
+
+    now = time.time() if now is None else now
+    value: float | None = None
+    try:
+        match = _SYSLOG_TS.match(line)
+        if match and match.group(1) in _MONTHS:
+            month, day = _MONTHS[match.group(1)], int(match.group(2))
+            hour, minute, second = (int(match.group(i)) for i in (3, 4, 5))
+            year = datetime.fromtimestamp(now).year
+            value = datetime(year, month, day, hour, minute, second).timestamp()
+            if value > now + 86400:
+                value = datetime(year - 1, month, day, hour, minute, second).timestamp()
+        else:
+            match = _ISO_TS.match(line)
+            if match:
+                year, month, day, hour, minute, second = (int(match.group(i)) for i in range(1, 7))
+                zone = match.group(7)
+                if zone is None:
+                    value = datetime(year, month, day, hour, minute, second).timestamp()
+                else:
+                    offset = timedelta(0) if zone == "Z" else timedelta(
+                        hours=int(zone[1:3]), minutes=int(zone[-2:])) * (1 if zone[0] == "+" else -1)
+                    value = datetime(year, month, day, hour, minute, second, tzinfo=timezone(offset)).timestamp()
+    except (ValueError, OverflowError, OSError):
+        return None
+    if value is None or value < now - LOG_TIME_MAX_AGE or value > now + LOG_TIME_MAX_FUTURE:
+        return None
+    return int(value)
+
+
+_LOG_TIMED = {"auth_failed", "auth_success", "privilege_use", "session_change"}
+
+
 def event_record(source: str, event_type: str, raw: bytes, observed_at: int | None = None, cursor: str = "") -> dict[str, Any]:
     excerpt = raw[:4096].decode("utf-8", "replace").strip()
     details: dict[str, Any] = {}
-    source_ip = re.search(r"\bfrom\s+((?:[0-9]{1,3}\.){3}[0-9]{1,3}|[0-9a-f:]{3,39})\b", excerpt, re.I)
+    if observed_at is None and event_type in _LOG_TIMED:
+        logged = parse_log_timestamp(excerpt)
+        details["time_source"] = "log_line" if logged is not None else "collector_clock"
+        observed_at = logged
+    source_ip = (
+        re.search(r"\bfrom\s+((?:[0-9]{1,3}\.){3}[0-9]{1,3}|[0-9a-f:]{3,39})\b", excerpt, re.I)
+        or re.search(r"\brhost=((?:[0-9]{1,3}\.){3}[0-9]{1,3}|[0-9a-f:]{3,39})(?=\s|$)", excerpt, re.I)
+    )
     account = (
         re.search(r"(?:Failed password|Accepted [^ ]+) for (?:invalid user )?([^ ]+)", excerpt, re.I)
         or re.search(r"Invalid user ([^ ]+)", excerpt, re.I)
         or re.search(r"sudo:\s*([^ :]+)", excerpt, re.I)
+        or re.search(r"authentication failure;.*?\buser=([^ ]+)", excerpt, re.I)
     )
     if source_ip:
         details["source_ip"] = source_ip.group(1)[:64]
@@ -223,6 +281,64 @@ def _parse_auth_log_incremental(
     }
 
 
+PERSISTENCE_FILES = (
+    "/etc/crontab", "/etc/rc.local", "/etc/ld.so.preload", "/etc/profile", "/etc/environment",
+    "/etc/ssh/sshd_config", "/root/.ssh/authorized_keys", "/root/.bashrc",
+)
+PERSISTENCE_DIRECTORIES = (
+    "/etc/cron.d", "/etc/cron.daily", "/etc/cron.hourly", "/etc/cron.weekly", "/etc/cron.monthly",
+    "/etc/systemd/system", "/etc/sudoers.d", "/etc/profile.d", "/etc/ssh/sshd_config.d",
+    "/var/spool/cron/crontabs", "/etc/init.d",
+)
+
+
+def persistence_kind(path: str) -> str | None:
+    """Classify a path that grants code execution or access on later boots or logins."""
+    if path.endswith("/authorized_keys") or path.endswith("/authorized_keys2"):
+        return "ssh_authorized_keys"
+    if path == "/etc/ld.so.preload":
+        return "dynamic_loader_preload"
+    if path.startswith("/etc/sudoers"):
+        return "privilege_policy"
+    if "/cron" in path or path == "/etc/crontab":
+        return "scheduled_task"
+    if path.startswith(("/etc/systemd/", "/etc/init.d/")) or path == "/etc/rc.local":
+        return "service_definition"
+    if path.startswith(("/etc/profile", "/etc/environment")) or path.endswith(("/.bashrc", "/.profile", "/.bash_profile")):
+        return "shell_startup"
+    return None
+
+
+def default_watch_paths(root: Path = Path("/"), home_root: Path | None = None) -> list[Path]:
+    """Existing persistence and access-control locations to watch by default.
+
+    Missing locations are skipped (a scan of a missing root would mark every cycle
+    incomplete and permanently suppress deletion events).
+    """
+    candidates = [root / "etc/ssh", *(root / item.lstrip("/") for item in PERSISTENCE_FILES + PERSISTENCE_DIRECTORIES)]
+    homes = home_root if home_root is not None else root / "home"
+    try:
+        for home in sorted(homes.iterdir())[:256]:
+            for name in (".ssh/authorized_keys", ".bashrc", ".profile"):
+                candidates.append(home / name)
+    except OSError:
+        pass
+    seen: set[str] = set()
+    result: list[Path] = []
+    for path in candidates:
+        key = str(path)
+        if key in seen:
+            continue
+        seen.add(key)
+        try:
+            info = path.lstat()
+        except OSError:
+            continue
+        if stat.S_ISREG(info.st_mode) or (stat.S_ISDIR(info.st_mode) and not stat.S_ISLNK(info.st_mode)):
+            result.append(path)
+    return result
+
+
 def scan_files(paths: list[Path], max_files: int = MAX_FILES) -> dict[str, dict[str, Any]]:
     """Build a bounded manifest of regular files, without following symlinks.
 
@@ -329,6 +445,10 @@ def integrity_events(previous: dict[str, Any], current: dict[str, Any], observed
         raw = json.dumps({"path": path, "old": old, "new": new}, sort_keys=True, separators=(",", ":")).encode()
         record = event_record("file_integrity:" + path, event_type, raw, observed_at, cursor=observation_cursor)
         record["severity"] = "medium" if event_type == "file_modified" else "low"
+        kind = persistence_kind(path)
+        if kind:
+            record["persistence_kind"] = kind
+            record["severity"] = "high"
         record["path"] = path
         record["previous_sha256"] = old.get("sha256") if old else None
         record["current_sha256"] = new["sha256"]
@@ -338,6 +458,10 @@ def integrity_events(previous: dict[str, Any], current: dict[str, Any], observed
             raw = json.dumps({"path": path, "old": previous_records[path], "new": None}, sort_keys=True).encode()
             record = event_record("file_integrity:" + path, "file_missing", raw, observed_at, cursor=observation_cursor)
             record["severity"] = "medium"
+            kind = persistence_kind(path)
+            if kind:
+                record["persistence_kind"] = kind
+                record["severity"] = "high"
             record["path"] = path
             record["previous_sha256"] = previous_records[path].get("sha256")
             record["current_sha256"] = None
@@ -442,8 +566,70 @@ def _read_proc_text(path: Path, limit: int = 8192) -> str:
         return handle.read(limit).decode("utf-8", "replace")
 
 
+MAX_CMDLINE_CHARS = 512
+MAX_LINEAGE_DEPTH = 6
+_SECRET_FLAG = re.compile(r"^-{1,2}(?:pass(?:word|wd)?|secret|token|api[-_]?key|auth|credential|key)s?$", re.I)
+_SECRET_ASSIGN = re.compile(r"^(-{0,2}[A-Za-z0-9_.-]*(?:pass(?:word|wd)?|secret|token|api[-_]?key|credential)[A-Za-z0-9_.-]*)=.*$", re.I)
+_URL_CREDENTIALS = re.compile(r"(\w+://[^/\s:@]+):[^@\s/]+@")
+
+
+def redact_cmdline(raw: bytes) -> str:
+    """Return a bounded command line with credential-looking arguments removed.
+
+    Command lines routinely carry passwords and tokens, so values following secret
+    flags, ``name=value`` assignments with secret-like names and URL credentials are
+    replaced before the text leaves the host. The result is length-bounded.
+    """
+    parts = [part.decode("utf-8", "replace") for part in raw.split(b"\0") if part]
+    cleaned: list[str] = []
+    hide_next = False
+    for part in parts:
+        if hide_next:
+            cleaned.append("[REDACTED]")
+            hide_next = False
+            continue
+        if _SECRET_FLAG.match(part):
+            cleaned.append(part)
+            hide_next = True
+            continue
+        match = _SECRET_ASSIGN.match(part)
+        if match:
+            cleaned.append(match.group(1) + "=[REDACTED]")
+            continue
+        cleaned.append(_URL_CREDENTIALS.sub(r"\1:[REDACTED]@", part))
+    text = " ".join(cleaned)
+    return text[:MAX_CMDLINE_CHARS]
+
+
+def _read_cmdline(path: Path) -> str:
+    try:
+        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_CLOEXEC)
+    except OSError:
+        return ""
+    try:
+        with os.fdopen(fd, "rb") as handle:
+            return redact_cmdline(handle.read(4096))
+    except OSError:
+        return ""
+
+
+def process_lineage(snapshot: dict[str, dict[str, Any]], record: dict[str, Any]) -> list[str]:
+    """Ancestor process names, nearest parent first, bounded and cycle-safe."""
+    by_pid = {item["pid"]: item for key, item in snapshot.items() if key != "_scan_complete"}
+    chain: list[str] = []
+    seen = {record["pid"]}
+    current = by_pid.get(record["ppid"])
+    while current is not None and current["pid"] not in seen and len(chain) < MAX_LINEAGE_DEPTH:
+        seen.add(current["pid"])
+        chain.append(str(current.get("process_name", ""))[:64])
+        current = by_pid.get(current["ppid"])
+    return chain
+
+
 def scan_processes(proc_root: Path = Path("/proc"), max_processes: int = 32768) -> dict[str, dict[str, Any]]:
-    """Read a bounded snapshot of Linux processes without command lines or environments.
+    """Read a bounded snapshot of Linux processes: lineage, redacted command line, real and effective UID.
+
+    Environments are never read and command lines are redacted and truncated.
 
     The identity is ``pid:start_ticks`` so a reused PID is a different process. The
     snapshot is marked incomplete when /proc entries could not be read for a reason other
@@ -475,12 +661,15 @@ def scan_processes(proc_root: Path = Path("/proc"), max_processes: int = 32768) 
             start_ticks = int(fields[19])
             name = head.partition("(")[2][:256]
             uid = -1
+            euid = -1
             try:
                 for line in _read_proc_text(base / "status").splitlines():
                     if line.startswith("Name:"):
                         name = line.partition(":")[2].strip()[:256] or name
                     elif line.startswith("Uid:"):
-                        uid = int(line.partition(":")[2].split()[0])
+                        uid_fields = line.partition(":")[2].split()
+                        uid = int(uid_fields[0])
+                        euid = int(uid_fields[1]) if len(uid_fields) > 1 else uid
             except (OSError, ValueError, IndexError):
                 complete = False
             try:
@@ -491,7 +680,8 @@ def scan_processes(proc_root: Path = Path("/proc"), max_processes: int = 32768) 
                 executable = ""  # kernel threads and other users' processes are unreadable without privilege
             snapshot[f"{pid}:{start_ticks}"] = {
                 "pid": pid, "ppid": ppid, "process_name": name, "parent_name": "",
-                "executable": executable, "uid": uid, "start_ticks": start_ticks,
+                "executable": executable, "uid": uid, "euid": euid, "start_ticks": start_ticks,
+                "cmdline": _read_cmdline(base / "cmdline"), "lineage": [],
             }
         except FileNotFoundError:
             continue  # the process exited between listing and reading; not a collection failure
@@ -500,8 +690,20 @@ def scan_processes(proc_root: Path = Path("/proc"), max_processes: int = 32768) 
     names_by_pid = {record["pid"]: record["process_name"] for record in snapshot.values()}
     for record in snapshot.values():
         record["parent_name"] = names_by_pid.get(record["ppid"], "")
+    for record in snapshot.values():
+        record["lineage"] = process_lineage(snapshot, record)
     snapshot["_scan_complete"] = {"complete": complete}
     return snapshot
+
+
+def privilege_escalation_indicator(item: dict[str, Any]) -> bool:
+    """True when a process runs with effective root although a non-root user owns it.
+
+    That is the normal shape of sudo/su/setuid helpers and also of a setuid-root abuse,
+    so it raises review priority and is never treated as proof of compromise.
+    """
+    uid, euid = item.get("uid", -1), item.get("euid", -1)
+    return isinstance(uid, int) and isinstance(euid, int) and euid == 0 and uid > 0
 
 
 def process_events(previous: dict[str, Any], current: dict[str, Any],
@@ -526,9 +728,14 @@ def process_events(previous: dict[str, Any], current: dict[str, Any],
         event["details"] = {
             "pid": item["pid"], "ppid": item["ppid"], "process": item["process_name"],
             "parent": item["parent_name"], "executable": item["executable"], "uid": item["uid"],
+            "euid": item.get("euid", item["uid"]), "cmdline": item.get("cmdline", ""),
+            "lineage": item.get("lineage", []),
         }
         executable = item["executable"].lower()
         event["severity"] = "medium" if executable.startswith(("/tmp/", "/var/tmp/", "/dev/shm/")) else "low"
+        if privilege_escalation_indicator(item):
+            event["details"]["privilege_indicator"] = "effective_root_without_root_owner"
+            event["severity"] = "high" if event["severity"] == "medium" else "medium"
         events.append(event)
     if previous_complete and current_complete:
         for identity in sorted(set(previous_records) - set(current_records)):
@@ -754,7 +961,8 @@ def main(argv: list[str] | None = None) -> int:
     collect = sub.add_parser("collect", help="run one bounded Linux telemetry collection cycle")
     collect.add_argument("--auth-log", type=Path, default=Path("/var/log/auth.log"))
     collect.add_argument("--auth-state", type=Path, required=True)
-    collect.add_argument("--paths", nargs="+", type=Path, default=[Path("/etc/ssh"), Path("/etc/sudoers.d")])
+    collect.add_argument("--paths", nargs="+", type=Path, default=None,
+                         help="paths to watch; defaults to existing SSH, sudo, cron, systemd and shell-startup locations")
     collect.add_argument("--file-state", type=Path, required=True)
     collect.add_argument("--process-state", type=Path, required=True)
     collect.add_argument("--network-state", type=Path, required=True)
@@ -787,7 +995,7 @@ def main(argv: list[str] | None = None) -> int:
         elif args.command == "collect":
             auth_events, auth_cursor = parse_auth_log_incremental(args.auth_log, args.auth_state)
             previous_files = load_json(args.file_state)
-            current_files = scan_files(args.paths)
+            current_files = scan_files(args.paths or default_watch_paths())
             advance_file_observation(previous_files, current_files)
             file_changes = integrity_events(previous_files, current_files)
             previous_processes = load_json(args.process_state)

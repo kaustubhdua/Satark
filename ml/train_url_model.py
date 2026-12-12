@@ -8,10 +8,10 @@ benign list is popularity-ranked.
 Model: binary character n-grams + structural tokens of the URL *host only* -> L2 logistic regression.
 Exported as plain JSON (token -> weight) so the browser and Python score identically.
 Split by registered domain so no domain appears in both train and test.
-Run:  python ml/train_url_model.py --phish PATH --benign PATH [--out ml/models/url-host-v1.json]
+Run:  python ml/train_url_model.py --phish PATH --benign PATH [--out ml/candidates/url-host-candidate.json]
 """
 from __future__ import annotations
-import argparse, hashlib, json, random, re
+import argparse, hashlib, json, os, random, re
 from urllib.parse import urlsplit
 if __package__:
     from .training_validation import validate_binary_splits
@@ -104,7 +104,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--phish", required=True)
     ap.add_argument("--benign", required=True)
-    ap.add_argument("--out", default="ml/models/url-host-v1.json")
+    ap.add_argument("--out", default="ml/candidates/url-host-candidate.json")
     ap.add_argument("--per-class", type=int, default=120000)
     ap.add_argument("--phish-source", default="user-provided phishing host list; see provenance manifest")
     ap.add_argument("--benign-source", default="user-provided benign host list; see provenance manifest")
@@ -197,6 +197,7 @@ def main():
                      "benign_file_sha256": hashlib.sha256(open(a.benign, "rb").read()).hexdigest()},
         "metrics": metrics,
     }
+    os.makedirs(os.path.dirname(a.out) or ".", exist_ok=True)
     with open(a.out, "w") as f:
         json.dump(model, f, separators=(",", ":"), sort_keys=True)
     print(json.dumps(metrics, indent=1)); print("features:", len(weights))

@@ -4,6 +4,7 @@ import hashlib
 import sqlite3
 import tempfile
 import unittest
+import zipfile
 from pathlib import Path
 
 from file_guard.agents import fuse_evidence, route_file
@@ -241,6 +242,23 @@ class FileGuardTests(unittest.TestCase):
             self.assertEqual(result["files_scanned"], 1)
             self.assertEqual(result["results"][0]["filename"], "one.pdf")
 
+    def test_directory_depth_limit_is_reported_as_incomplete(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            nested = root / "level-one" / "level-two"
+            nested.mkdir(parents=True)
+            (nested / "hidden.pdf").write_bytes(b"%PDF-1.7 fixture")
+
+            result = scan_directory(root, max_depth=1)
+
+            self.assertEqual(result["files_scanned"], 0)
+            self.assertTrue(result["limit_reached"])
+            self.assertIn(
+                {"path": str(root / "level-one" / "level-two"), "error": "DIRECTORY_DEPTH_LIMIT"},
+                result["errors"],
+            )
+            self.assertFalse(result["results"])
+
     def test_scan_path_refuses_symlink(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -286,6 +304,97 @@ class FileGuardTests(unittest.TestCase):
             self.assertEqual(history.list_recent(search="a" * 300), [])
             with self.assertRaises(ValueError):
                 history.list_recent(verdict="Known safe")
+
+
+    def test_zip_archive_members_are_inspected_without_extracting_or_executing(self):
+        payload = BytesIO()
+        with zipfile.ZipFile(payload, "w", compression=zipfile.ZIP_DEFLATED) as archive:
+            archive.writestr("docs/readme.txt", "ordinary documentation")
+            archive.writestr("bin/installer.exe", b"MZ" + bytes(128))
+            archive.writestr("../escape.ps1", "Write-Output 'not executed'")
+        result = scan_bytes(payload.getvalue(), "bundle.zip")
+        self.assertEqual(result.archive_report["status"], "partial")
+        self.assertEqual(result.archive_report["entries_seen"], 3)
+        codes = {signal["code"] for signal in result.signals}
+        self.assertIn("ARCHIVE_EXECUTABLE_MEMBER", codes)
+        self.assertIn("ARCHIVE_PATH_TRAVERSAL", codes)
+        self.assertFalse(result.executed)
+        self.assertFalse(result.content_extracted)
+        self.assertEqual(result.archive_report["entries_inspected"], 3)
+        self.assertEqual(result.verdict, "Suspicious")
+
+    def test_zip_archive_stream_and_direct_scan_have_matching_findings(self):
+        payload = BytesIO()
+        with zipfile.ZipFile(payload, "w", compression=zipfile.ZIP_DEFLATED) as archive:
+            archive.writestr("readme.txt", "safe sample")
+            archive.writestr("tools/run.sh", "#!/bin/sh\necho sample")
+        raw = payload.getvalue()
+
+        class TinyReader:
+            def __init__(self, content):
+                self.stream = BytesIO(content)
+
+            def read(self, requested=-1):
+                return self.stream.read(min(requested, 11) if requested >= 0 else 11)
+
+        direct = scan_bytes(raw, "sample.zip")
+        streamed = scan_stream(TinyReader(raw), "sample.zip")
+        self.assertEqual(direct.archive_report, streamed.archive_report)
+        self.assertEqual(direct.sha256, streamed.sha256)
+        self.assertIn("ARCHIVE_EXECUTABLE_MEMBER", {x["code"] for x in streamed.signals})
+
+    def test_zip_archive_detects_case_and_unicode_equivalent_member_names(self):
+        payload = BytesIO()
+        with zipfile.ZipFile(payload, "w", compression=zipfile.ZIP_DEFLATED) as archive:
+            archive.writestr("Reports/Quarterly.txt", "first")
+            archive.writestr("reports/quarterly.TXT", "second")
+            archive.writestr("cafe\u0301.txt", "third")
+            archive.writestr("caf\u00e9.txt", "fourth")
+
+        result = scan_bytes(payload.getvalue(), "collisions.zip")
+        duplicate_findings = [
+            item for item in result.archive_report["findings"]
+            if item["rule_id"] == "ARCHIVE_DUPLICATE_MEMBER"
+        ]
+        self.assertEqual(len(duplicate_findings), 2)
+        self.assertEqual(result.archive_report["status"], "partial")
+        self.assertEqual(result.verdict, "Needs review")
+
+    def test_invalid_zip_is_reported_as_incomplete_not_safe(self):
+        result = scan_bytes(b"PK\x03\x04truncated", "broken.zip")
+        self.assertEqual(result.archive_report["status"], "invalid")
+        self.assertIn("ARCHIVE_PARSE_FAILED", {x["code"] for x in result.signals})
+        self.assertEqual(result.verdict, "Needs review")
+
+
+    def test_archive_anomalies_influence_the_final_verdict(self):
+        path_traversal = fuse_evidence(
+            [{"code": "ARCHIVE_PATH_TRAVERSAL", "severity": "high"}]
+        )
+        self.assertEqual(path_traversal["verdict"], "Suspicious")
+        self.assertEqual(path_traversal["precedence"], "archive_anomaly")
+
+        incomplete = fuse_evidence(
+            [{"code": "ARCHIVE_INSPECTION_SIZE_LIMIT", "severity": "medium"}]
+        )
+        self.assertEqual(incomplete["verdict"], "Needs review")
+
+
+    def test_archive_members_run_builtin_static_content_checks(self):
+        payload = BytesIO()
+        pdf = b"%PDF-1.7\n" + (b"ABCDEFGH" * 64) + b"/OpenAction /JavaScript"
+        script = (b"downloadstring" + (b"ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789" * 8)
+                  + b"Invoke-Expression")
+        with zipfile.ZipFile(payload, "w", compression=zipfile.ZIP_DEFLATED) as archive:
+            archive.writestr("docs/attachment.pdf", pdf)
+            archive.writestr("scripts/installer.ps1", script)
+
+        result = scan_bytes(payload.getvalue(), "attachments.zip")
+        matches = {signal.get("rule_id") for signal in result.signals
+                   if signal["code"] == "BUILTIN_PATTERN_MATCH"}
+        self.assertIn("PDF_OPENACTION_JAVASCRIPT", matches)
+        self.assertIn("SCRIPT_DOWNLOAD_EXECUTE", matches)
+        self.assertEqual(result.verdict, "Suspicious")
 
 if __name__ == "__main__":
     unittest.main()

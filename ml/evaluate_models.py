@@ -27,7 +27,6 @@ from sklearn.metrics import (
 )
 
 from train_message_model import SEED as MSG_SEED, feature_tokens as msg_tokens
-from train_pdf_model import SEED as PDF_SEED, _num as pdf_num, pdf_tokens_from_features
 from train_url_model import SEED as URL_SEED, doc as url_doc, feature_tokens as url_tokens, load as load_hosts, registered_domain as reg_domain
 
 
@@ -119,37 +118,6 @@ def eval_sms(model_path: Path, data_path: Path) -> dict:
     return compute_metrics(y_true, out, model_path, model)
 
 
-def eval_pdf(model_path: Path, data_path: Path) -> dict:
-    rows, seen = [], set()
-    with data_path.open(encoding="utf-8", errors="ignore", newline="") as f:
-        for r in csv.DictReader(f):
-            cls = (r.get("Class") or "").strip().lower()
-            if cls not in ("malicious", "benign"):
-                continue
-            fname = (r.get("Fine name") or r.get("file_name") or "").strip()
-            if fname and fname in seen:
-                continue
-            if fname:
-                seen.add(fname)
-            toks = pdf_tokens_from_features(
-                pdf_num(r.get("pdfsize")), pdf_num(r.get("pages")), pdf_num(r.get("isEncrypted")),
-                pdf_num(r.get("obj")), pdf_num(r.get("endobj")), pdf_num(r.get("stream")),
-                pdf_num(r.get("endstream")), pdf_num(r.get("xref")), pdf_num(r.get("trailer")),
-                pdf_num(r.get("startxref")), pdf_num(r.get("ObjStm")), pdf_num(r.get("JS")),
-                pdf_num(r.get("Javascript")), pdf_num(r.get("AA")), pdf_num(r.get("OpenAction")),
-                pdf_num(r.get("Acroform")), pdf_num(r.get("JBIG2Decode")), pdf_num(r.get("RichMedia")),
-                pdf_num(r.get("launch")), pdf_num(r.get("EmbeddedFile")), pdf_num(r.get("XFA")),
-            )
-            rows.append((toks, 1 if cls == "malicious" else 0))
-    rng = random.Random(PDF_SEED)
-    rng.shuffle(rows)
-    test = rows[int(0.9 * len(rows)):]
-    y_true = np.array([l for _, l in test], dtype=int)
-    model = json.loads(model_path.read_text(encoding="utf-8"))
-    out = score_samples(model, [t for t, _ in test], lambda t: t, threshold_key="high")
-    return compute_metrics(y_true, out, model_path, model)
-
-
 def eval_url(model_path: Path, phish_path: Path, benign_path: Path) -> dict:
     phish = load_hosts(phish_path)
     benign = load_hosts(benign_path)
@@ -177,20 +145,15 @@ def main() -> None:
 
     results = []
     sms_data = Path("ml/datasets/raw/uci_sms_spam_collection.tsv")
-    pdf_data = Path("ml/datasets/raw/PDFMalware2022.csv")
     uci_phish = Path("ml/.datasets/uci/phiusiil_phishing_hosts.txt")
     uci_benign = Path("ml/.datasets/uci/phiusiil_benign_hosts.txt")
 
-    for mp in (Path("ml/models/message-v1.json"), Path("ml/.datasets/candidates/message-v2-candidate.json")):
+    for mp in (Path("ml/models/message-v2.json"), Path("ml/candidates/message-candidate.json")):
         if mp.is_file() and sms_data.is_file():
             results.append({"task": "sms", **eval_sms(mp, sms_data)})
 
-    for mp in (Path("ml/models/pdf-v1.json"), Path("ml/.datasets/candidates/pdf-v2-candidate.json")):
-        if mp.is_file() and pdf_data.is_file():
-            results.append({"task": "pdf", **eval_pdf(mp, pdf_data)})
-
     if uci_phish.is_file() and uci_benign.is_file():
-        for mp in (Path("ml/models/url-host-v1.json"), Path("ml/.datasets/candidates/url-host-v2-candidate.json")):
+        for mp in (Path("ml/models/url-host-v3.json"), Path("ml/candidates/url-host-candidate.json")):
             if mp.is_file():
                 results.append({"task": "url_uci_phiusiil", **eval_url(mp, uci_phish, uci_benign)})
 

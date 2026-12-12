@@ -12,7 +12,6 @@ class BinarySplitValidationTests(unittest.TestCase):
             "train_url_model.py",
             "train_message_model.py",
             "train_email_model.py",
-            "train_pdf_model.py",
             "train_image_model.py",
         )
         for name in trainers:

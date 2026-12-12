@@ -1,0 +1,152 @@
+name: Licensed ML candidate build
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - integ/on-mainline
+    paths:
+      - ".github/workflows/ml-licensed-candidates.yml"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: satark-licensed-ml-candidates-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  train-licensed-candidates:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements.txt
+      - name: Install training dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.txt ucimlrepo scikit-learn
+      - name: Prepare the CC BY 4.0 PhiUSIIL hostname lists
+        run: python ml/datasets/prepare_uci.py --out-dir ml/.datasets/uci
+      - name: Train URL candidate from PhiUSIIL only
+        run: |
+          mkdir -p artifacts
+          python ml/train_url_model.py \
+            --phish ml/.datasets/uci/phiusiil_phishing_hosts.txt \
+            --benign ml/.datasets/uci/phiusiil_benign_hosts.txt \
+            --per-class 80000 \
+            --out artifacts/url-host-v3-raw.json \
+            --phish-source "UCI PhiUSIIL ID 967, CC BY 4.0; raw URL reduced locally to hostname; label 0 = phishing" \
+            --benign-source "UCI PhiUSIIL ID 967, CC BY 4.0; raw URL reduced locally to hostname; label 1 = legitimate"
+      - name: Train SMS candidate from the CC BY 4.0 UCI derivative only
+        run: |
+          python ml/train_message_model.py \
+            --data ml/datasets/raw/uci_sms_spam_collection.tsv \
+            --out artifacts/message-v2-raw.json
+      - name: Apply candidate identities and enforce evaluation gates
+        run: |
+          python - <<'PY'
+          import hashlib
+          import json
+          from pathlib import Path
+
+          specs = [
+              {
+                  "source": "artifacts/url-host-v3-raw.json",
+                  "destination": "artifacts/url-host-v3.json",
+                  "name": "satark-url-host-v3",
+                  "min_auc": 0.80,
+                  "max_fpr": 0.06,
+                  "task": "url-hostname-lexical",
+                  "version": "3.0.0",
+                  "architecture": "L2 binary logistic regression (20,000 char 3-5-gram + structural host tokens)",
+                  "previous_version": "satark-url-host-v2",
+                  "training_dataset": "UCI PhiUSIIL ID 967 (CC BY 4.0; hostname-only; 80,000 per class; registered-domain-disjoint 80/10/10)",
+                  "limitations": "Scores hostname text only; cannot inspect URL paths, query strings or page content. No popularity-list benchmark is claimed.",
+              },
+              {
+                  "source": "artifacts/message-v2-raw.json",
+                  "destination": "artifacts/message-v2.json",
+                  "name": "satark-message-v2",
+                  "min_auc": 0.95,
+                  "max_fpr": 0.06,
+                  "task": "short-message-phishing",
+                  "version": "2.0.0",
+                  "architecture": "L2 binary logistic regression (6,000 word 1-2-gram + cue tokens; maximum 3,000 characters)",
+                  "previous_version": "satark-message-v1",
+                  "training_dataset": "UCI SMS Spam Collection (CC BY 4.0; privacy-minimized derivative; random 80/10/10 after exact-duplicate removal)",
+                  "limitations": "Historical English SMS benchmark; not modern smishing coverage; random split is not source-disjoint; advisory signal, not a probability or verdict.",
+              },
+          ]
+          registry = {"schema_version": 1, "models": []}
+          for spec in specs:
+              model = json.loads(Path(spec["source"]).read_text())
+              model["name"] = spec["name"]
+              model["training"].pop("candidate_only", None)
+              model["training"]["license_policy"] = (
+                  "UCI PhiUSIIL CC BY 4.0 only" if spec["task"].startswith("url-")
+                  else "UCI SMS Spam Collection CC BY 4.0 only"
+              )
+              if spec["task"] == "short-message-phishing":
+                  model["max_chars"] = 3000
+              metrics = model["metrics"]
+              auc = metrics["test_roc_auc"]
+              fpr = metrics["at_high_threshold"]["false_positive_rate"]
+              if auc < spec["min_auc"] or fpr > spec["max_fpr"]:
+                  raise SystemExit(f"{spec['name']} failed candidate gate: AUC={auc:.4f}, FPR={fpr:.4f}")
+              payload = (json.dumps(model, sort_keys=True, separators=(",", ":")) + "\n").encode()
+              Path(spec["destination"]).write_bytes(payload)
+              registry["models"].append({
+                  "name": spec["name"],
+                  "task": spec["task"],
+                  "version": spec["version"],
+                  "status": "candidate",
+                  "artifact": "ml/models/" + Path(spec["destination"]).name,
+                  "sha256": hashlib.sha256(payload).hexdigest(),
+                  "artifact_bytes": len(payload),
+                  "architecture": spec["architecture"],
+                  "training_dataset": spec["training_dataset"],
+                  "thresholds": model["thresholds"],
+                  "calibration": "uncalibrated_logit_thresholded_on_val_fpr",
+                  "evaluation": metrics,
+                  "previous_version": spec["previous_version"],
+                  "limitations": spec["limitations"],
+              })
+              print(f"{spec['name']}: AUC={auc:.4f}; high-threshold FPR={fpr:.4f}; candidate only")
+          Path("artifacts/model-registry-preview.json").write_text(json.dumps(registry, indent=2, sort_keys=True) + "\n")
+          PY
+      - name: Generate candidate cross-platform parity corpus
+        run: |
+          mkdir -p ml/candidates
+          cp artifacts/url-host-v3.json ml/models/url-host-v3.json
+          cp artifacts/message-v2.json ml/models/message-v2.json
+          python scripts/generate_model_parity_fixture.py
+          cp web/tests/fixtures/model-parity.json ml/candidates/model-parity.json
+      - name: Publish review-only candidate branch
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          branch="ml-candidates/${GITHUB_RUN_ID}"
+          git switch -c "$branch"
+          mkdir -p ml/candidates
+          cp artifacts/url-host-v3.json artifacts/message-v2.json ml/candidates/
+          cp artifacts/model-registry-preview.json ml/candidates/
+          cp ml/.datasets/uci/provenance.json ml/candidates/uci-provenance.json
+          git add ml/candidates web/tests/fixtures/model-parity.json
+          git commit -m "Add rights-cleared ML candidates for review"
+          git push origin "$branch"
+      - name: Upload candidate artifacts and provenance
+        uses: actions/upload-artifact@v4
+        with:
+          name: satark-licensed-ml-candidates
+          path: |
+            artifacts/url-host-v3.json
+            artifacts/message-v2.json
+            artifacts/model-registry-preview.json
+            ml/.datasets/uci/provenance.json
+          if-no-files-found: error
+          retention-days: 14

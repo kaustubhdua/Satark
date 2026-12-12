@@ -27,7 +27,7 @@ test('native authentication burst and following success have distinct versioned 
   assert.ok(findings.has('FL-NATIVE-AUTH-002'));
   assert.equal(findings.get('FL-NATIVE-AUTH-001').evidence_ids.length, 5);
   assert.equal(findings.get('FL-NATIVE-AUTH-002').evidence_ids.length, 6);
-  assert.equal(findings.get('FL-NATIVE-AUTH-001').rule_version, '1.1.0');
+  assert.equal(findings.get('FL-NATIVE-AUTH-001').rule_version, '1.2.0');
 });
 
 test('native process and network heuristics preserve their limitations and rule provenance', async () => {
@@ -63,9 +63,9 @@ test('native port heuristic rejects private and reserved destinations', async ()
   assert.equal(result.findings.some(item => item.rule_id === 'FL-NATIVE-NET-001'), false);
 });
 
-test('native authentication heuristic does not fire below its five-event threshold', async () => {
+test('native authentication heuristic does not fire below its four-event threshold', async () => {
   const evidence = [];
-  for (let i = 0; i < 4; i++) {
+  for (let i = 0; i < 3; i++) {
     evidence.push(await nativeEvent(`auth-failed-benign-${i}`, 'auth_failed', { source_ip: '8.8.4.4' }, i));
   }
   const result = await investigateCase(caseRecord, evidence);

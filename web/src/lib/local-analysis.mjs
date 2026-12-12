@@ -70,7 +70,7 @@ function addMatches(input, regex, category, label, severity, signals) {
   }
 }
 
-export function analyzeLocally(input) {
+export function analyzeLocally(input, { includeLearnedModels = true } = {}) {
   const signals = [];
   const localIoc = lookupLocalIocs(input);
   const seenUrls = new Set();
@@ -86,7 +86,7 @@ export function analyzeLocally(input) {
       signals.push({ category: 'url', label: 'Malformed or unsupported URL', severity: 'low', evidence: '[URL redacted]', explanation: 'The URL could not be parsed safely.' });
       continue;
     }
-    const learnedHost = !parsed.isIpHost ? scoreHost(parsed.hostname) : null;
+    const learnedHost = includeLearnedModels && !parsed.isIpHost ? scoreHost(parsed.hostname) : null;
     if (learnedHost && learnedHost.band !== 'low') signals.push({
       category: 'learned-model', label: learnedHost.band === 'high' ? 'Learned URL model: host strongly resembles known phishing hosts' : 'Learned URL model: host partly resembles known phishing hosts',
       severity: learnedHost.band === 'high' ? 'medium' : 'low', evidence: parsed.evidence,
@@ -122,7 +122,7 @@ export function analyzeLocally(input) {
     });
   }
 
-  const learnedMessage = scoreMessage(input.replace(URL_PATTERN, ' '));
+  const learnedMessage = includeLearnedModels ? scoreMessage(input.replace(URL_PATTERN, ' ')) : null;
   if (learnedMessage && learnedMessage.band !== 'low') signals.push({
     category: 'learned-model', label: (learnedMessage.model === 'email' ? 'Learned email model' : 'Learned message model') + (learnedMessage.band === 'high' ? ': wording strongly resembles phishing or scam messages' : ': wording partly resembles phishing or scam messages'),
     severity: learnedMessage.band === 'high' ? 'medium' : 'low', evidence: excerpt(input, 120),
@@ -222,11 +222,11 @@ export function analyzeLocally(input) {
     limitations: [
       'No external threat-intelligence service was contacted; local cache status: ' + localIoc.status + '.',
       'These heuristics can miss threats and produce false positives.',
-      'Three small learned models run locally as advisory signals (URL host text; SMS-length wording; email-length wording). Their held-out accuracy is stored inside each model file in ml/models; they do not replace the rules or a verdict.',
+      'The four learned models (URL hostname, short-message, email and PDF structure) run locally as advisory signals. The URL model sees only the hostname, and the SMS model reflects a historical English benchmark; neither is a calibrated probability. No learned image score is shipped; local image metadata, ELA and QR inspection remain active.',
       'A score is a triage priority, not a probability of compromise.',
     ],
     deterministic_signals: unique.map(item => item.label),
-    learned_models: modelSummary(),
+    learned_models: includeLearnedModels ? modelSummary() : [],
     evidence: unique,
     model: 'deterministic-local-rules',
     ai_status: 'deterministic_only',

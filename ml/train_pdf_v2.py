@@ -15,10 +15,19 @@ from collections import defaultdict
 from pathlib import Path
 from typing import Any
 
-if __package__:
-    from .train_pdf_model import _num
-else:
-    from train_pdf_model import _num
+
+
+def _num(val) -> float:
+    """Parse a CIC-Evasive-PDFMal2022 cell; blanks and unparsable values become -1."""
+    try:
+        text = str(val).strip()
+        if not text or text.lower() in ("nan", "none", "-1"):
+            return -1.0
+        if "(" in text:  # values such as "1(1)"
+            text = text.split("(", 1)[0].strip()
+        return float(text)
+    except Exception:
+        return -1.0
 
 SEED = 20261206
 
@@ -109,8 +118,7 @@ def main() -> None:
     from sklearn.preprocessing import StandardScaler
     ap = argparse.ArgumentParser()
     ap.add_argument("--csv", default="ml/datasets/raw/PDFMalware2022.csv")
-    ap.add_argument("--out", default="ml/models/pdf-v2.json")
-    ap.add_argument("--web-out", default="web/src/lib/models/pdf-v2.json")
+    ap.add_argument("--out", default="ml/candidates/pdf-candidate.json")
     args = ap.parse_args()
 
     csv_path = Path(args.csv)
@@ -226,9 +234,8 @@ def main() -> None:
 
     encoded_bytes = (json.dumps(artifact, separators=(",", ":")) + "\n").encode("utf-8")
     out_path = Path(args.out)
-    out_path.write_bytes(encoded_bytes)
-    if args.web_out:
-        Path(args.web_out).write_bytes(encoded_bytes)
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    out_path.write_bytes(encoded_bytes)  # candidate only; ml/promote.py is the only path to production
 
     print(f"Exported {out_path} ({len(encoded_bytes)} bytes, {len(trees)} trees)")
     print("Benchmark:", json.dumps(benchmark, indent=2))

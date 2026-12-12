@@ -13,7 +13,7 @@ from typing import Any
 
 from firstlight_attack_catalog import get_technique_context, validate_attack_catalog
 
-RULE_VERSION = "1.1.0"
+RULE_VERSION = "1.2.0"
 RULE_REVIEW_DATE = "2026-12-03"
 RULE_AUTHOR = "SATARK maintainers"
 
@@ -121,7 +121,7 @@ _RULES: dict[str, dict[str, Any]] = {
     },
     "Repeated failed endpoint authentications": {
         "rule_id": "FL-NATIVE-AUTH-001",
-        "description": "Flags at least five failed authentication events from one source IP within five minutes on a native sensor.",
+        "description": "Flags at least four failed authentication events from one source IP within five minutes, at least five spread over two hours, or at least ten from three or more sources in one IPv4 /24 within five minutes, on a native sensor.",
         "severity": "high",
         "attack_techniques": ["T1110"],
         "logic_type": "time_window_threshold",
@@ -132,7 +132,7 @@ _RULES: dict[str, dict[str, Any]] = {
     },
     "Successful authentication after a failure burst": {
         "rule_id": "FL-NATIVE-AUTH-002",
-        "description": "Flags a successful authentication from the same source IP within thirty minutes after a five-failure burst.",
+        "description": "Flags a successful authentication from the same source (or any source in the same distributed-guessing /24) within thirty minutes after a failure pattern.",
         "severity": "critical",
         "attack_techniques": ["T1110", "T1078"],
         "logic_type": "sequence_correlation",
@@ -143,7 +143,7 @@ _RULES: dict[str, dict[str, Any]] = {
     },
     "Outbound connection to a commonly abused service port": {
         "rule_id": "FL-NATIVE-NET-001",
-        "description": "Flags native sensor observations of outbound connections to public IPs on a small set of commonly abused service ports.",
+        "description": "Flags native sensor observations of outbound connections to public IPs on a small set of commonly abused service ports; IRC (6667) alerts only beside a script-capable temporary-directory process within fifteen minutes.",
         "severity": "medium",
         "attack_techniques": [],
         "logic_type": "network_port_heuristic",
@@ -154,12 +154,12 @@ _RULES: dict[str, dict[str, Any]] = {
     },
     "Script-capable process launched from a temporary directory": {
         "rule_id": "FL-NATIVE-PROC-001",
-        "description": "Flags script-capable processes whose executable path is under a temporary or shared-memory directory.",
+        "description": "Flags script-capable processes whose executable path is under a temporary or shared-memory directory, except package-manager build directories (pip, npm, yarn, cargo) whose ancestry is unknown or names a package manager.",
         "severity": "high",
         "attack_techniques": ["T1059"],
         "logic_type": "process_path_heuristic",
         "limitations": ["The rule does not inspect script contents, parent process, command line, or execution intent."],
-        "false_positive_notes": ["Installers, package managers, test runners, and legitimate temporary scripts can match."],
+        "false_positive_notes": ["Test runners, virtualenvs in /tmp and legitimate temporary scripts can match. An attacker can imitate a package-manager directory name when no process ancestry is available."],
         "test_fixture_refs": ["tests/test_firstlight_engine.py::test_native_temp_directory_script_process"],
         "review_date": "2026-12-08",
     },

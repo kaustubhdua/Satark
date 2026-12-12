@@ -1,12 +1,11 @@
 // Inference for SATARK's trained models (see ml/; each model file carries its held-out metrics). Dependency-free and
 // bit-for-bit compatible with the Python reference (ml/train_*.py); parity is enforced by tests.
-import urlModel from './models/url-host-v2.json' with { type: 'json' };
-import messageModel from './models/message-v1.json' with { type: 'json' };
+import urlModel from './models/url-host-v3.json' with { type: 'json' };
+import messageModel from './models/message-v2.json' with { type: 'json' };
 import emailModel from './models/email-v2.json' with { type: 'json' };
 import pdfModel from './models/pdf-v2.json' with { type: 'json' };
-import imageModel from './models/image-v1.json' with { type: 'json' };
 
-export const MODELS = { url: urlModel, message: messageModel, email: emailModel, pdf: pdfModel, image: imageModel };
+export const MODELS = { url: urlModel, message: messageModel, email: emailModel, pdf: pdfModel };
 
 // Messages shorter than this are scored by the SMS model, longer ones by the email model.
 export const EMAIL_MIN_CHARS = 300;
@@ -64,21 +63,18 @@ function decide(model, tokens) {
 }
 
 export function scoreHost(rawHost) {
-  let host = String(rawHost || '').toLowerCase().replace(/\.$/, '');
-  if (host.startsWith('www.')) host = host.slice(4);
-  if (!host || host.length > 253 || !/^[a-z0-9._-]+$/.test(host)) return null;
-  return decide(MODELS.url, hostTokens(hostDoc(host)));
+  const host = String(rawHost || '').toLowerCase().replace(/^www\./, '').replace(/\.$/, '');
+  if (!/^[a-z0-9._-]+$/.test(host) || host.length > 253 || host.split('.').some((label) => !label || label.length > 63 || label.startsWith('-') || label.endsWith('-'))) return null;
+  return { ...decide(MODELS.url, hostTokens(hostDoc(host))), model: 'url', version: MODELS.url.name };
 }
-
 export function scoreMessage(text) {
-  const input = String(text || '');
-  if (!input.trim()) return null;
-  if (codePoints(input.trim()).length >= EMAIL_MIN_CHARS) {
-    // Same tokenizer as the SMS model; the email model was trained on the first 3,000 characters.
-    const clipped = codePoints(input.trim()).slice(0, MODELS.email.max_chars).join('');
-    return { ...decide(MODELS.email, messageTokens(clipped)), model: 'email' };
-  }
-  return { ...decide(MODELS.message, messageTokens(input)), model: 'message' };
+  const trimmed = String(text || '').trim();
+  const length = codePoints(trimmed).length;
+  if (!length) return null;
+  const kind = length >= EMAIL_MIN_CHARS ? 'email' : 'message';
+  const model = MODELS[kind];
+  const clipped = codePoints(trimmed).slice(0, model.max_chars ?? 3000).join('');
+  return { ...decide(model, messageTokens(clipped)), model: kind, version: model.name };
 }
 
 export function pdfTokens(stats) {
@@ -194,7 +190,7 @@ function scorePdfGbdt(model, features) {
 export function scorePdf(stats) {
   const features = pdfFeatures(stats);
   if (!features) return null;
-  return { ...scorePdfGbdt(MODELS.pdf, features), model: 'pdf' };
+  return { ...scorePdfGbdt(MODELS.pdf, features), model: 'pdf', version: MODELS.pdf.name };
 }
 
 export function imageTokens(stats) {
@@ -219,15 +215,15 @@ export function imageTokens(stats) {
   return out;
 }
 
-export function scoreImage(stats) {
-  if (!stats || typeof stats !== 'object') return null;
-  const tokens = imageTokens(stats);
-  if (!tokens.size) return null;
-  return { ...decide(MODELS.image, tokens), model: 'image' };
+export function scoreImage(_stats) {
+  // No image model is shipped: the previous artifact's dataset provenance and licence
+  // were not documented. Keep the image workflow limited to deterministic measurements
+  // until a licensed, source-held-out candidate passes the promotion gate.
+  return null;
 }
 
 export function modelSummary() {
-  return ['url', 'message', 'email', 'pdf', 'image'].map((k) => ({
+  return ['url', 'message', 'email', 'pdf'].map((k) => ({
     name: MODELS[k].name, trained_on: MODELS[k].training.phishing_source || MODELS[k].training.source,
     test_roc_auc: Number(MODELS[k].metrics.test_roc_auc.toFixed(3)),
     recall_at_high: Number(MODELS[k].metrics.at_high_threshold.recall.toFixed(3)),

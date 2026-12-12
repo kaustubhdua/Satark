@@ -20,8 +20,9 @@ function percentile(values, p) {
 const round = value => Number(value.toFixed(4));
 
 /**
- * Evaluate only the deterministic local heuristic path on an explicitly labeled
- * synthetic corpus. Metrics describe this corpus, not real-world prevalence.
+ * Evaluate the deterministic local heuristic path on an explicitly labeled
+ * synthetic corpus. Learned-model quality is tested separately on held-out datasets
+ * and cross-platform parity fixtures. Metrics do not represent real-world prevalence.
  */
 export function evaluateLocalAnalysis(cases, analyzer = analyzeLocally) {
   if (!Array.isArray(cases) || cases.length === 0) {
@@ -46,7 +47,7 @@ export function evaluateLocalAnalysis(cases, analyzer = analyzeLocally) {
     seen.add(item.id);
 
     const start = performance.now();
-    const result = analyzer(item.input);
+    const result = analyzer(item.input, { includeLearnedModels: false });
     const duration = performance.now() - start;
     durations.push(duration);
     const predicted = Number(result?.risk_score) > 0 || result?.threat_category !== 'Needs review';
@@ -95,6 +96,7 @@ export function evaluateLocalAnalysis(cases, analyzer = analyzeLocally) {
     results,
     limitations: [
       'Labels are synthetic and selected for regression coverage, not sampled from real traffic.',
+      'Learned-model quality is evaluated separately using held-out dataset metrics and browser/Python parity.',
       'Metrics are specific to this small corpus and must not be represented as production detection rates.',
       'Risk scores are heuristic triage priorities, not calibrated probabilities.',
       'Evidence grounding checks signal excerpts or URL hostnames against the submitted input; it does not prove a signal is correct or the content is malicious.',

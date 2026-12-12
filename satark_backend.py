@@ -1092,16 +1092,17 @@ def _assert_postgres_runtime_role_is_safe(connection) -> None:
 @router.get("/health/storage")
 def storage_health():
     try:
-        # A database can be healthy while required authentication controls are
-        # unusable. Fail readiness rather than advertising a secure deployment
-        # when mandatory MFA or email verification cannot actually operate.
+        # MFA encryption is required for a secure deployment when MFA is mandatory.
+        # SMTP is optional: without it, email-dependent operations fail closed, but
+        # existing verified accounts and investigations remain available.
         if mfa_required():
             mfa_fernet()
-        if email_verification_required() and not email_verification_public_base():
-            raise HTTPException(503, "Mandatory email verification requires valid public URL and SMTP configuration.")
         security_controls = {
             "mandatory_mfa": mfa_required(),
             "mandatory_email_verification": email_verification_required(),
+        }
+        optional_integrations = {
+            "email_delivery": "configured" if email_verification_public_base() else "unavailable",
         }
         with engine.connect() as connection:
             connection.exec_driver_sql("SELECT 1")
@@ -1159,7 +1160,7 @@ def storage_health():
                         or policies != len(POSTGRES_RLS_TABLES) or not function_ready):
                     raise HTTPException(503, "PostgreSQL migrations or tenant row-level security are incomplete.")
                 return {"status": "ok", "database": "connected", "provider": "self-hosted",
-                    "schema_ready": True, "schema_revision": revision, "tenant_rls": True, "security_controls": security_controls}
+                    "schema_ready": True, "schema_revision": revision, "tenant_rls": True, "security_controls": security_controls, "optional_integrations": optional_integrations}
             tables = set(connection.exec_driver_sql(
                 "SELECT name FROM sqlite_master WHERE type='table'"
             ).scalars().all())
@@ -1173,7 +1174,7 @@ def storage_health():
                 ).scalar_one_or_none()
             return {"status": "ok", "database": "connected", "provider": "self-hosted",
                 "schema_ready": True, "schema_revision": revision or "local-bootstrap",
-                "tenant_rls": False, "security_controls": security_controls}
+                "tenant_rls": False, "security_controls": security_controls, "optional_integrations": optional_integrations}
     except HTTPException:
         raise
     except Exception:

@@ -1,0 +1,129 @@
+{
+  "datasets": [
+    {
+      "acquisition_date": null,
+      "acquisition_date_note": "Not recorded when the file was first committed; do not infer it from Git history.",
+      "class_distribution": {
+        "ham": 4827,
+        "spam": 747
+      },
+      "doi": "https://doi.org/10.24432/C5CC84",
+      "duplicate_key": "lower-cased message text",
+      "duplicate_rows": 429,
+      "file": "raw/uci_sms_spam_collection.tsv",
+      "id": "uci-sms-spam-collection",
+      "label_conflicts": 0,
+      "label_provenance": "Upstream annotation by the dataset authors (Almeida & Hidalgo, 2011); not re-labelled here.",
+      "licence": "CC BY 4.0",
+      "negative_label": "ham",
+      "positive_label": "spam",
+      "rows": 5574,
+      "sha256": "f3e80c3bb73203f31ad5bdf75f214b08c9b07726569e5decbcd63fda0d23b4ed",
+      "size_bytes": 480338,
+      "source_url": "https://archive.ics.uci.edu/dataset/228/sms+spam+collection",
+      "split": {
+        "counts": {
+          "test": {
+            "ham": 688,
+            "spam": 118
+          },
+          "train": {
+            "ham": 3407,
+            "spam": 525
+          },
+          "validation": {
+            "ham": 732,
+            "spam": 104
+          }
+        },
+        "method": "sha256('satark-dataset-split-v1' + NUL + duplicate key) mod 100; train < 70, validation < 85, test < 100"
+      },
+      "task": "sms-spam",
+      "transformations": "Phone-like strings, e-mail addresses and URLs replaced with fixed placeholders (see raw/README.md)."
+    },
+    {
+      "acquisition_date": null,
+      "acquisition_date_note": "Not recorded when the file was first committed; do not infer it from Git history.",
+      "class_distribution": {
+        "Benign": 4468,
+        "Malicious": 5557
+      },
+      "doi": null,
+      "duplicate_key": "all feature columns except 'File name' and 'Class'",
+      "duplicate_rows": 44,
+      "file": "raw/PDFMalware2022.csv",
+      "id": "cic-evasive-pdfmal2022",
+      "label_conflicts": 0,
+      "label_provenance": "Upstream labels from the CIC authors (Issakhani et al., ICISSP 2022); not re-labelled here.",
+      "licence": "CIC terms permit redistribution and mirroring with citation of the dataset and paper (see raw/README.md)",
+      "negative_label": "Benign",
+      "positive_label": "Malicious",
+      "rows": 10025,
+      "sha256": "9302af21ab97d98552fc7b8c1cc7fa00d489b07fab673612944d614bb088ddab",
+      "size_bytes": 2351338,
+      "source_url": "https://www.unb.ca/cic/datasets/pdfmal-2022.html",
+      "split": {
+        "counts": {
+          "test": {
+            "Benign": 687,
+            "Malicious": 832
+          },
+          "train": {
+            "Benign": 3131,
+            "Malicious": 3901
+          },
+          "validation": {
+            "Benign": 650,
+            "Malicious": 824
+          }
+        },
+        "method": "sha256('satark-dataset-split-v1' + NUL + duplicate key) mod 100; train < 70, validation < 85, test < 100"
+      },
+      "task": "pdf-malware-features",
+      "transformations": "Feature table only; one row with Class=NaN removed. No PDF binaries are committed."
+    },
+    {
+      "acquisition_date": null,
+      "acquisition_date_note": "Not recorded when the file was first committed; do not infer it from Git history.",
+      "class_distribution": {
+        "-1": 4898,
+        "1": 6157
+      },
+      "doi": "https://doi.org/10.24432/C51W2X",
+      "duplicate_key": "30 feature values excluding the Result label",
+      "duplicate_rows": 5270,
+      "file": "raw/uci_phishing_websites_327.arff",
+      "id": "uci-phishing-websites-327",
+      "label_conflicts": 64,
+      "label_provenance": "Upstream labels supplied by Rami Mohammad and Lee McCluskey; label -1 = phishing, 1 = legitimate. No relabelling performed.",
+      "licence": "CC BY 4.0",
+      "negative_label": "1 (legitimate)",
+      "positive_label": "-1 (phishing)",
+      "rows": 11055,
+      "sha256": "3bcf93b1612306537ee2737751f1bac185b2a77886ab376644c3bf0c7f7cb3e6",
+      "size_bytes": 800920,
+      "source_url": "https://archive.ics.uci.edu/dataset/327/phishing+websites",
+      "split": {
+        "counts": {
+          "test": {
+            "-1": 686,
+            "1": 869
+          },
+          "train": {
+            "-1": 3497,
+            "1": 4325
+          },
+          "validation": {
+            "-1": 715,
+            "1": 963
+          }
+        },
+        "method": "sha256('satark-dataset-split-v1' + NUL + 30-feature duplicate key) mod 100; train < 70, validation < 85, test < 100"
+      },
+      "task": "url-page-feature-benchmark",
+      "transformations": "Original ARFF feature rows retained; no URL strings, web pages or binaries are included."
+    }
+  ],
+  "note": "Describes only datasets committed under ml/datasets/raw. Larger corpora are acquired by the scripts in ml/datasets and are not listed here.",
+  "schema_version": 1
+}

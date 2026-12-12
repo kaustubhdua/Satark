@@ -1,25 +1,25 @@
-"""Python inference for SATARK's trained advisory models.
+"""Python inference for SATARK's currently approved advisory models.
 
-Same weights and thresholds as the browser (web/src/lib/learned-models.mjs). Every function returns None when the
-input cannot be scored; callers must treat None as "no signal", never as "safe". Scores are advisory only.
+The active set includes URL-hostname, short-message, email and PDF-structure advisory models. Image learned scoring
+abstains until its training-data provenance and licence gates are satisfied. Every abstention is no signal, never a
+safe verdict.
 """
 from __future__ import annotations
 
 import json
+import math
 import re
 from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
-from ml import train_image_model as _image
 from ml import train_message_model as _message
-from ml import train_pdf_model as _pdf
 from ml import train_url_model as _url
+from ml import train_pdf_v2 as _pdf
 
 MODEL_DIR = Path(__file__).resolve().parent / "models"
-EMAIL_MIN_CHARS = 300  # shorter text -> SMS model, longer -> e-mail model (same rule as the browser)
-_FILES = {"url": "url-host-v1.json", "message": "message-v1.json", "email": "email-v1.json",
-          "pdf": "pdf-v1.json", "image": "image-v1.json"}
+EMAIL_MIN_CHARS = 300
+_FILES = {"url": "url-host-v3.json", "message": "message-v2.json", "email": "email-v2.json", "pdf": "pdf-v2.json"}
 
 
 @lru_cache(maxsize=None)
@@ -28,7 +28,7 @@ def load_model(kind: str) -> dict[str, Any]:
 
 
 def model_versions() -> dict[str, str]:
-    """Identifier of each shipped model, e.g. {"url": "satark-url-host-v1", ...}."""
+    """Return identifiers for the four active learned models."""
     return {kind: load_model(kind)["name"] for kind in _FILES}
 
 
@@ -39,49 +39,39 @@ def _decide(model: dict[str, Any], tokens, kind: str) -> dict[str, Any]:
 
 
 def score_host(raw_host: str | None) -> dict[str, Any] | None:
-    host = str(raw_host or "").lower()
-    if host.endswith("."):
-        host = host[:-1]
-    if host.startswith("www."):
-        host = host[4:]
-    if not host or len(host) > 253 or not re.fullmatch(r"[a-z0-9._-]+", host, flags=re.ASCII):
+    host = str(raw_host or "").lower().removeprefix("www.").rstrip(".")
+    if not re.fullmatch(r"[a-z0-9._-]+", host) or len(host) > 253:
+        return None
+    labels = host.split(".")
+    if any(not label or len(label) > 63 or label.startswith("-") or label.endswith("-") for label in labels):
         return None
     return _decide(load_model("url"), _url.feature_tokens(_url.doc(host)), "url")
 
 
-def score_message(text: str | None) -> dict[str, Any] | None:
-    value = str(text or "")
-    if not value.strip():
+def score_message(raw_text: str | None) -> dict[str, Any] | None:
+    """Score short SMS-like text with UCI-only weights and longer text with the email model."""
+    stripped = str(raw_text or "").strip()
+    if not stripped:
         return None
-    if len(value.strip()) >= EMAIL_MIN_CHARS:
-        model = load_model("email")
-        return _decide(model, _message.feature_tokens(value.strip()[: model["max_chars"]]), "email")
-    return _decide(load_model("message"), _message.feature_tokens(value), "message")
-
-
-_PDF_KEYS = ("pdfsizeKb", "pages", "isEncrypted", "obj", "endobj", "stream", "endstream", "xref", "trailer",
-             "startxref", "objstm", "js", "javascript", "aa", "openaction", "acroform", "jbig2", "richmedia",
-             "launch", "embeddedfile", "xfa")
-_IMAGE_KEYS = ("width", "height", "elaMean", "elaStd", "elaHighRatio", "lapMean", "lapStd", "flatRatio", "satMean")
+    kind = "email" if len(stripped) >= EMAIL_MIN_CHARS else "message"
+    model = load_model(kind)
+    return _decide(model, _message.feature_tokens(stripped[: model.get("max_chars", 3000)]), kind)
 
 
 def score_pdf(stats: dict[str, Any]) -> dict[str, Any] | None:
+    model = load_model("pdf")
     try:
-        tokens = _pdf.pdf_tokens_from_features(*(stats[k] for k in _PDF_KEYS))
-    except (KeyError, TypeError, ValueError):
-        return None
-    return _decide(load_model("pdf"), tokens, "pdf") if tokens else None
-
-
-def score_image(stats: dict[str, Any]) -> dict[str, Any] | None:
-    try:
-        w, h, em, es, eh, lm, ls, fr, sm = (stats[k] for k in _IMAGE_KEYS)
-        ok = (isinstance(w, int) and isinstance(h, int) and w >= 1 and h >= 1 and w * h <= 40_000_000
-              and all(isinstance(v, (int, float)) and v == v and lo <= v <= hi for v, lo, hi in (
-                  (em, 0, 255), (es, 0, 255), (eh, 0, 1), (lm, 0, 1020), (ls, 0, 1020), (fr, 0, 1), (sm, 0, 1))))
-        if not ok:
+        values = [stats[name] for name in model["feature_names"]]
+        if any(isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value)
+               for value in values):
             return None
-        tokens = _image.extract_image_tokens(w, h, em, es, eh, lm, ls, fr, sm)
-    except (KeyError, TypeError, ValueError):
+        score = _pdf.score_gbdt_json(model, [float(value) for value in values])
+    except (KeyError, TypeError, ValueError, OverflowError):
         return None
-    return _decide(load_model("image"), tokens, "image") if tokens else None
+    band = "high" if score >= model["thresholds"]["high"] else "elevated" if score >= model["thresholds"]["elevated"] else "low"
+    return {"score": score, "band": band, "model": "pdf", "version": model["name"]}
+
+
+def score_image(_stats: dict[str, Any]) -> None:
+    """No image model is shipped pending licensed provenance and source-held-out validation."""
+    return None

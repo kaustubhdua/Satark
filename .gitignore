@@ -50,3 +50,4 @@ secrets/
 
 # Runtime evidence objects (written by the app and by some tests); never commit
 data/evidence/
+ml/candidates/*-candidate.json

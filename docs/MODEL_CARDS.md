@@ -1,109 +1,101 @@
 # SATARK model cards
 
-SATARK ships five local learned models next to its deterministic rules. All models are **advisory**: they add a labelled
-signal to an analysis, they never produce a verdict, and the rules and the analyst's judgment stay authoritative.
-All five run entirely locally (in the browser or the web server's analysis route; no third-party API) as plain JSON weight tables.
+SATARK currently ships four local learned models: URL hostname, short-message, email wording and PDF structure.
+They are advisory triage signals, not calibrated probabilities, malware verdicts or proof of compromise. Image learned
+scoring is deliberately withheld because the former image dataset's licence and provenance could not be verified.
 
-The Python training scripts and shipped JSON weight tables are versioned. This repository now includes a privacy-minimized UCI SMS dataset and a feature-only CIC PDF dataset under `ml/datasets/raw/`; larger email, URL and image corpora are acquired into an ignored local cache. The existing shipped weights have not been replaced by the new candidate pipelines. Source hashes identify bytes used for each candidate, but not every historical input used to build the currently shipped artifacts is retained.
-The parity fixture checks Python/JavaScript inference parity for saved examples; it does not validate dataset rights,
-preprocessing parity on raw files, or real-world detection performance.
+The browser and Python inference implementations use the same JSON artifacts and are checked for parity. Candidate
+training is separate from production inference; no workflow promotes a candidate automatically.
 
-## satark-url-host-v1 — hostname lexical risk
+## satark-url-host-v3 — hostname advisory
 
-| | |
-|---|---|
-| Task | Does the **hostname text** of a URL resemble hosts seen in phishing lists? |
-| Positives | 430,045 unique hosts from `mitchellkrogza/Phishing.Database` `phishing-links-ACTIVE.txt` (120,000 sampled) |
-| Negatives | popularity-ranked domains from `zer0h/top-1000000-domains` (120,000 sampled) |
-| Features | binary char 3–5-grams of the host plus structural tokens (length, label count, digit share, hyphens, TLD, IP) |
-| Model | L2 logistic regression, 20,000 weighted tokens (346 KB) |
-| Split | by registered domain, 80/10/10 (train / threshold / test) — no domain appears on both sides |
-| Held-out result | ROC-AUC **0.949**; at the "high" threshold: recall **78.4 %**, false-positive rate **0.86 %** |
-| Popular sites | 26 of 7,443 unseen top-10k domains (0.35 %) scored "high" |
+- **Task:** score the hostname only; URL path, query string and page content are not inspected by this model.
+- **Training data:** UCI PhiUSIIL Phishing URL (Website), dataset ID 967, CC BY 4.0. Raw URLs are reduced locally to
+  hostnames; ambiguous hosts are removed and 80,000 phishing plus 80,000 legitimate hosts are sampled.
+- **Split:** 80/10/10 by registered domain, so a registered domain cannot cross train/validation/test partitions.
+- **Test metrics:** ROC-AUC 0.9231; high-threshold recall 0.7001; high-threshold FPR 0.0089; elevated-threshold
+  recall 0.7711 and FPR 0.0473.
+- **Thresholds:** elevated 0.543105; high 1.877457.
+- **Limitations:** hostname text only; no path/query, page content, reputation feed or popularity-list benchmark.
+  It is an uncalibrated logit score and must be combined with deterministic URL parsing and other evidence.
 
-## satark-message-v1 — short message & smishing wording
+## satark-message-v2 — short-message advisory
 
-| | |
-|---|---|
-| Task | Does the **wording** of a short message (<300 chars) resemble spam, smishing, or phishing? |
-| Data | SMS Spam Collection v.1 (UCI) + short messages (<400 chars) from `sahith002/phishing-email-dataset` `Phishing_Email.csv` |
-| Features | binary word uni/bi-grams plus tokens for URL, long number, money, shouting, length |
-| Model | L2 logistic regression, 6,000 weighted tokens (124 KB), class-balanced |
-| Split | random 80/10/10 after exact-duplicate removal |
-| Held-out result | ROC-AUC **0.994**; at "high": recall **81.7 %**, precision **99.5 %**, false-positive rate **0.15 %** (test set: 910 messages, 224 positive) |
+- **Task:** score short English SMS-like text.
+- **Training data:** UCI SMS Spam Collection, dataset ID 228, CC BY 4.0. The committed derivative redacts phone-like
+  strings, email addresses and active URLs. No third-party Kaggle/Hugging Face phishing-email mirror is used.
+- **Training size:** 5,145 deduplicated examples; 515 held-out test examples (78 spam).
+- **Split:** seeded random 80/10/10 after exact-duplicate removal. It is not source-disjoint.
+- **Test metrics:** ROC-AUC 0.9776; high-threshold recall 0.9359; high-threshold FPR 0.0046; elevated-threshold
+  recall 0.9487 and FPR 0.0481.
+- **Thresholds:** elevated -3.116363; high -0.692535.
+- **Limitations:** historical English SMS benchmark, not modern smishing coverage; no calibration claim and no
+  source-disjoint split. Treat as a triage signal, not a probability or verdict.
 
-## satark-email-v1 — email-length wording
+## satark-email-v2 — email wording advisory
 
-| | |
-|---|---|
-| Task | Does the **wording** of a longer message (300+ characters; first 3,000 characters) resemble phishing or spam email? |
-| Data | `sahith002/phishing-email-dataset` `Phishing_Email.csv` (17,105 unique multi-corpus emails) |
-| Features / model | same binary word uni/bi-gram tokens as the message model; L2 logistic regression, 8,000 weighted tokens (168 KB), class-balanced |
-| Split | For the shipped modern source: 80/10/10 by adjacent five-row blocks after prefix deduplication. This does not isolate source, sender, campaign or image-level provenance. |
-| Held-out result | ROC-AUC **0.998**; at "high": recall **97.1 %**, precision **98.4 %**, false-positive rate **0.94 %** (test: 1,694 emails, 628 phishing) |
+- **Task:** score the first 3,000 characters of English email body text.
+- **Training data:** Apache SpamAssassin (Apache-2.0), Dizzzy0x00/LLMGen-Phishing-Email-Dataset (Apache-2.0) and
+  darkknight25/phishing_benign_email_dataset (MIT).
+- **Training size:** 6,160 deduplicated records.
+- **Split:** five-fold stratified group evaluation with disjoint sender-domain/source groups.
+- **Test metrics:** 1,256 held-out records; ROC-AUC 0.9715; high-threshold recall 0.8275; high-threshold FPR 0.0206.
+- **Thresholds:** elevated -0.136931; high 2.611675.
+- **Limitations:** English wording signal only; does not validate sender identity, MIME structure, SPF, DKIM or DMARC.
+  It is not a probability or verdict. Pair it with header and URL inspection.
 
-## satark-pdf-v2 — PDF structural risk (production)
+## satark-pdf-v2 — PDF structural advisory
 
-| | |
-|---|---|
-| Task | Does the **internal object/action structure** of a PDF resemble evasive or malicious PDFs? |
-| Data | CIC-Evasive-PDFMal2022 (`PDFMalware2022.csv`): `10,025` raw rows audited down to **`7,419` unique 21-feature vectors** after removing `2,602` duplicate vectors and `4` conflicting-label vectors. |
-| Features | 21 static structural counts/flags (`/JS`, `/JavaScript`, `/OpenAction`, `/AA`, `/Launch`, `/EmbeddedFile`, `/AcroForm`, `/XFA`, `/RichMedia`, `/JBIG2Decode`, `/ObjStm`, `/Encrypt`, size, pages, `obj`/`endobj`, `stream`/`endstream`, `xref`, `trailer`, `startxref`) |
-| Model | Gradient Boosted Decision Trees (`80` trees, `max_depth=4`, `learning_rate=0.08`, 54 KB pure JSON) |
-| Split | Deduplicated stratified 70/15/15 (`train=5,195`, `val=1,114`, `test=1,114`) |
-| Held-out result | ROC-AUC **0.9965**, PR-AUC **0.9960**, Brier **0.019**; at "high" (`2.02529`): precision **99.56 %**, recall **88.74 %**, F1 **93.84 %**, false-positive rate **0.33 %** (`2 / 598` benign). Outperformed Logistic Regression (ROC-AUC `0.9336`, FPR `7.36 %`) on the same deduplicated split. |
+- **Task:** score 21 static PDF structural/action features extracted without executing JavaScript or unpacking embedded
+  payloads.
+- **Training data:** CIC-Evasive-PDFMal2022 feature-only dataset. CIC permits redistribution with dataset and paper
+  citation; attribution is recorded in `NOTICE.md`.
+- **Training size:** 10,025 labelled raw rows; 2,602 duplicate feature rows and four conflicting-label vectors
+  removed, leaving 7,419 unique vectors.
+- **Split:** deduplicated stratified 70/15/15 (train=5,193, validation=1,113, test=1,113).
+- **Test metrics:** ROC-AUC 0.9965; PR-AUC 0.9960; Brier 0.0222; high-threshold recall 0.8874; high-threshold FPR
+  0.0033.
+- **Thresholds:** elevated -0.009901; high 2.025290.
+- **Limitations:** static structural cues only; does not detonate files, execute JavaScript or inspect embedded payloads.
+  It does not replace sandboxed analysis.
 
-## satark-pdf-v1 — PDF structural risk (superseded by satark-pdf-v2)
+## Image model withheld — no learned image score
 
-| | |
-|---|---|
-| Task | Does the **internal object/action structure** of a PDF resemble malicious PDFs? |
-| Data | CIC-Evasive-PDFMal2022 (`arcofiero/PDF_Malware_Detection` `PDFMalware2022.csv`) — 10,025 PDFs (5,557 malicious, 4,468 benign) |
-| Features | binary structural tokens (`/JS`, `/JavaScript`, `/OpenAction`, `/AA`, `/Launch`, `/EmbeddedFile`, `/AcroForm`, `/XFA`, `/RichMedia`, `/JBIG2Decode`, `/ObjStm`, `/Encrypt`, bucketed size, pages, obj/stream counts and mismatches) |
-| Model | L2 logistic regression, 41 weighted tokens (1.7 KB), class-balanced |
-| Split | random 80/10/10 after filename deduplication; file variants and source/campaign leakage are not controlled |
-| Held-out result | ROC-AUC **0.995**; at "high": recall **95.7 %**, precision **97.5 %**, false-positive rate **3.33 %** (test: 1,003 PDFs, 582 malicious) |
+The former `satark-image-v1` artifact (300 samples from `Hemg/AI-vs-Real-images`) was removed from active inference
+and browser assets. Its source had no documented dataset card or verified licence, and its random split provided no
+image-hash, near-duplicate, generator or source holdout. Its reported small-test result is not a basis for a product
+claim.
 
-## satark-image-v1 — experimental image-feature advisory
+Image review continues to calculate local SHA-256, metadata, ELA measurements and QR payloads, but it does not emit a
+learned image-authenticity score. A replacement requires documented redistributable data, at least five distinct
+source datasets per class held out by source, an untouched external benchmark, threshold/false-positive review,
+model-card approval and browser/Python parity.
 
-| | |
-|---|---|
-| Task | Do **Error Level Analysis (ELA)**, high-frequency noise, flatness, and dimension tokens distinguish samples labeled Fake from samples labeled Real in this source? |
-| Data | 300-row balanced subset of `Hemg/AI-vs-Real-images` (Hugging Face); its dataset page has no dataset card or declared license, so reuse rights and source-image provenance are unverified. Do not describe this as a verified open-source dataset. |
-| Features | 128×128 JPEG q=90 ELA mean/std/high-ratio, 3×3 Laplacian edge/noise mean/std, adjacent-pixel flatness ratio, HSV saturation mean, power-of-2 / square / resolution tokens |
-| Model | L2 logistic regression, 31 weighted tokens (1.5 KB), class-balanced |
-| Split | random 80/10/10; no image-hash, near-duplicate, generator, or source holdout |
-| Held-out result | ROC-AUC **0.866** on only 30 test images; at "high": recall **45.5 %**, precision **83.3 %**, false-positive rate **5.26 %**. These results do not establish general AI-image, manipulation, or deepfake detection. |
+## Withdrawn model history
 
-## Dataset expansion / candidate retraining status
+- `satark-url-host-v1` used a benign list with no documented licence.
+- `satark-url-host-v2` used a Tranco composite with mixed provider terms, including CC BY-NC 4.0 and CC BY-SA 4.0
+  inputs, and no recorded list ID. It was replaced by the UCI-only hostname model.
+- `satark-message-v1` combined UCI SMS with a short-email mirror whose exact upstream rights were not established.
+  It was replaced by the UCI-only SMS model.
 
-A rights-aware 31-source dataset registry (`ml/datasets/catalog.json`), committed SMS and PDF training data, verified Zenodo email acquisition, UCI PhiUSIIL URL preparation (`ml/datasets/prepare_uci.py`, supporting both `ucimlrepo` and `--phiusiil-csv`), and a streaming source-aware image preparation/training pipeline are in place. Candidate model artifacts are written separately and are not production weights. The old `satark-image-v1` remains the shipped experimental model with its original unverified dataset provenance until a candidate passes independent external evaluation and browser parity tests.
+## Promotion and release policy
 
-### Independent evaluation (`ml/evaluate_models.py`, 2026-12-06)
+1. Dataset source, exact version/snapshot, licence, label semantics, acquisition method and checksum must be recorded.
+2. Duplicate and near-duplicate grouping must happen before train/validation/test splitting; use source, campaign,
+   sender-domain or registered-domain groups where those identifiers exist.
+3. Candidate evaluation must include a held-out test set untouched by threshold selection, plus an independent
+   external benchmark where available.
+4. Report ROC-AUC/PR-AUC, precision, recall, false-positive rate and calibration limitations at each operating
+   threshold. Never describe a logit score as a probability.
+5. Python and browser outputs must agree on the same seeded corpus and invalid-input cases.
+6. Promotion is a reviewed code change with a matching registry entry, model card, licence notice and exact-SHA CI
+   evidence. Candidate workflows only upload artifacts; they do not update production weights.
 
-Command: `python ml/evaluate_models.py` (evaluated at each model's `high` threshold on deterministic held-out splits):
 
-| Model / Artifact | Dataset & Split | Samples (Pos / Neg) | Accuracy | Precision | Recall | F1 | ROC-AUC | PR-AUC | FPR | Brier | Median Latency |
-|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| `ml/models/message-v1.json` | UCI SMS (`uci_sms_spam_collection.tsv`, 10% holdout) | 515 (78 / 437) | 0.9825 | 1.0000 | 0.8846 | 0.9388 | 0.9999 | 0.9997 | 0.0000 | 0.0050 | 0.064 ms |
-| `message-v2-candidate.json` (SMS-only) | UCI SMS (10% holdout) | 515 (78 / 437) | 0.9864 | 0.9733 | 0.9359 | 0.9542 | 0.9776 | 0.9645 | 0.0046 | 0.0131 | 0.064 ms |
-| `ml/models/pdf-v1.json` (superseded) | CIC-Evasive-PDFMal2022 (10% holdout) | 1,003 (582 / 421) | 0.9511 | 0.9854 | 0.9296 | 0.9567 | 0.9941 | 0.9961 | 0.0190 | 0.0284 | 0.004 ms |
-| `ml/models/pdf-v2.json` (**production GBDT**) | CIC-Evasive-PDFMal2022 deduplicated (70/15/15) | 1,113 (515 / 598) | 0.9461 | 0.9956 | 0.8874 | 0.9384 | 0.9965 | 0.9960 | 0.0033 | 0.0190 | <0.05 ms |
-| `ml/models/email-v2.json` (**production**) | Apache SpamAssassin + LLMGen (Apache-2.0) + darkknight25 (MIT), sender-disjoint | 1,256 (626 / 630) | — | 0.9755 | 0.8275 | 0.8954 | 0.9715 | — | 0.0206 | — | <0.1 ms |
-| `ml/models/email-v1.json` (superseded) | Apache SpamAssassin Public Corpus (`easy_ham`, `hard_ham`, `spam_2`) | 4,046 (1,326 / 2,720) | — | 0.9815 | 0.9578 | 0.9695 | 0.9979 | 0.9956 | 0.0088 | — | <0.1 ms |
-| `ml/models/url-host-v2.json` (**production**) | UCI PhiUSIIL (CC BY 4.0) + Tranco top-1M (ranked benign) | 18,817 (5,381 / 13,436) | 0.8366 | 0.9480 | 0.4536 | 0.6136 | 0.8880 | 0.8208 | 0.0100 | 0.1093 | 0.026 ms |
-| `ml/models/url-host-v1.json` (superseded) | UCI PhiUSIIL (CC BY 4.0, reg-domain-disjoint 10%) | 18,817 (5,381 / 13,436) | 0.8180 | 0.8724 | 0.4258 | 0.5722 | 0.7758 | 0.6942 | 0.0249 | 0.1620 | 0.070 ms |
-| `url-host-v2-candidate.json` (**rejected**) | UCI PhiUSIIL (CC BY 4.0, reg-domain-disjoint 10%) | 18,817 (5,381 / 13,436) | 0.8512 | 0.9785 | 0.4904 | 0.6534 | 0.9181 | 0.8698 | 0.0043 | 0.0912 | 0.055 ms |
+## Synthetic stress sets (not accuracy evidence)
 
-> [!NOTE]
-> - **`url-host-v2-candidate.json` rejected for production:** Despite higher PhiUSIIL holdout AUC, it flagged `github.com` (`0.8435`), `google.com` (`0.5569`), and `microsoft.com` (`0.3583`) as `elevated` because its benign set lacked popularity weighting. `satark-url-host-v1` remains in production.
-> - **`Zitacron/real-vs-ai-corpus` source-disjoint image benchmark (240 images, 4 CC BY 4.0 / Apache-2.0 / MIT sources):** Discrete-bucket Logistic Regression achieved ROC-AUC `0.9869`, PR-AUC `0.9821`, F1 `0.9677`, FPR `0.0667` across unseen sources, whereas continuous `RandomForest` (`0.5388`) and `GBT` (`0.4000`) overfit to source resolution/compression distributions. `satark-image-v1` stays `experimental` until >= 5 sources per class are collected.
+`evaluation/synthetic/` holds maintainer-written, deterministic URL-host and SMS-style strings (see `generate.py`; results in `results.json`, reproduced by `python -m evaluation.synthetic.run`). They are templates, not real traffic, are never used for training, thresholds or any metric above, and must not be quoted as field accuracy. They are useful for naming behaviour. Current observations on the shipped models:
 
-## Notes & remaining rule-based workflows
-
-- **QR review**: decodes QR payloads in-browser via `BarcodeDetector` / `jsQR` and scores extracted URLs using `satark-url-host-v1` + URL rules.
-- **Image review**: runs `satark-image-v1` + 10x ELA residual map + `jsQR` embedded QR scan in-browser.
-- **Video/media review**: samples up to 6 frames in-browser and computes measured browser-side image features; reusing the image model on video frames is experimental, has no video-specific evaluation, and does not analyze audio or issue deepfake verdicts.
-- **FIRSTLIGHT investigation**: 10 deterministic, explainable rules so analysts can audit every finding.
-
-Retraining and any claim of improvement must keep the held-out split, record dataset hashes in the model JSON, and update this file.
+- `satark-message-v2` flagged every synthetic parcel-fee, KYC and prize scam text at the elevated band or above (high band for 30%-100% of the categories) and flagged none of the ordinary chat texts.
+- `satark-url-host-v3` flagged all synthetic typosquat, subdomain-chain and hyphen-stuffing hosts, **and also 75% of benign-style `docs.<word>.<tld>` and 53% of `shop.<word>-<word>.<tld>` hosts** at the elevated band or above (53% and 20% at the high band), while flagging none of the plain `www.<word>.<tld>` hosts. The model appears to score common subdomain prefixes as risky because of its training mix. Treat a URL-model flag on a prefixed hostname as weak evidence and rely on the other URL checks; a better-balanced benign corpus is needed before this can be fixed, and it should be added through the promotion gate (`docs/MODEL_PROMOTION.md`).

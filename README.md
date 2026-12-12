@@ -2,6 +2,10 @@
 
 Privacy-first scam and incident analysis with an arcade-style interface. SATARK checks messages, links, QR codes, PDFs, images, video frames and files **in your browser**, and ships **FIRSTLIGHT**, an evidence-first incident workspace that can optionally run against your own server with SATARK's first-party Linux sensor.
 
+## Project ownership
+
+SATARK is owned and maintained by Kaustubh Dua (`@kaustubhdua`). Historical commit authorship and third-party attribution remain unchanged.
+
 <p>
   <img src="assets/screens/home.png" alt="SATARK home" width="49%">
   <img src="assets/screens/file-guard.png" alt="File Guard" width="49%">
@@ -115,6 +119,7 @@ Additional check: 6,000 Enron-Spam messages that were not used in training score
 - Browser-only mode keeps files, cases and reports in the browser; the Content-Security-Policy, origin checks and rate limits are covered by tests.
 - Hosted mode: Argon2 password hashing, optional TOTP MFA, per-tenant row scoping, role checks on every route (see `tests/test_authorization_matrix.py`), request size limits, and tests for upload and cross-tenant access.
 - Evidence is stored with a SHA-256 digest and re-checked on read. Audit events are hash-chained. This detects accidental or casual modification; it is **not** tamper-proof, because anyone who controls the database and the evidence store can rewrite both.
+- SATARK is a triage aid, not antivirus. File Guard's verdicts are advisory and rest on structural and lexical signals; the evaluation evidence does not support a claim of malware protection. Detection rule metrics (`docs/DETECTION_EVALUATION.md`) come from author-labelled scenarios, not independent or real-world data.
 - FIRSTLIGHT uses first-party Linux telemetry and a signed ingestion protocol. Its current scope is limited; it is not kernel-level EDR, does not capture packet payloads or full filesystem activity, and does not support Windows/macOS sensors. Native response is disabled by default and limited to a fixed five-minute nftables IP block; an endpoint acknowledgement is not independent proof of containment.
 - Report vulnerabilities as described in [`SECURITY.md`](SECURITY.md).
 
@@ -133,7 +138,7 @@ Additional check: 6,000 Enron-Spam messages that were not used in training score
 
 ## Known limitations
 
-- The models are weak signals trained on public corpora, mostly English. The image model is experimental and misses more than half of the AI images in its test set.
+- The four shipped learned models are weak, advisory signals for hostname text, short messages, email wording and PDF structure. URL and SMS models were retrained from UCI-only CC BY 4.0 sources; no learned image-authenticity model is shipped because its former source provenance and licence could not be verified. Local image metadata, ELA measurements, QR decoding and SHA-256 remain available.
 - File Guard is static inspection: no sandbox execution and no cloud reputation lookups. On Android, periodic rescans use WorkManager (15-minute minimum, not an exact timer), so there is no second-by-second, always-on monitoring.
 - Browser-only data is lost if site data is cleared; use the backup export.
 - Reputation feeds (VirusTotal and similar) are deliberately not included.
@@ -155,5 +160,6 @@ AGPL-3.0, see [`LICENSE`](LICENSE). Third-party notices and dataset licences are
 - [FIRSTLIGHT and File Guard release acceptance matrix](docs/RELEASE_ACCEPTANCE_MATRIX.md)
 - [SATARK File Guard Android acceptance runbook](docs/FILE_GUARD_ACCEPTANCE.md)
 - [Final repository completion audit](docs/FINAL_COMPLETION_AUDIT.md)
+- [Authoritative engineering backlog](docs/ENGINEERING_BACKLOG.md)
 
 File Guard and FIRSTLIGHT have separate release decisions. CI results do not replace physical Android-device, disposable Linux endpoint, hosted identity, real object-store or off-host recovery acceptance.

@@ -6,7 +6,7 @@ It is English SMS from ~2012: it teaches prize/premium-rate/urgent-call-to-actio
 bank-impersonation or QR phishing. The model is therefore advisory and labelled as such in the product.
 """
 from __future__ import annotations
-import argparse, hashlib, json, random, re
+import argparse, hashlib, json, os, random, re
 if __package__:
     from .training_validation import validate_binary_splits
 else:
@@ -41,7 +41,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--data", required=True)
     ap.add_argument("--email-csv", default=None, help="Optional Phishing_Email.csv to include short modern phishing/safe messages (<400 chars)")
-    ap.add_argument("--out", default="ml/models/message-v1.json")
+    ap.add_argument("--out", default="ml/candidates/message-candidate.json")
     a = ap.parse_args()
     rows, seen = [], set()
     for line in open(a.data, encoding="utf-8", errors="ignore"):
@@ -91,6 +91,7 @@ def main():
              "training": {"source": " + ".join(sources), "examples": n, "seed": SEED,
                           "split": "random 80/10/10 after exact-duplicate removal", "file_sha256": hashes},
              "metrics": metrics}
+    os.makedirs(os.path.dirname(a.out) or ".", exist_ok=True)
     json.dump(model, open(a.out, "w"), separators=(",", ":"), sort_keys=True)
     print(json.dumps(metrics, indent=1)); print("features", len(weights))
 

@@ -1,6 +1,6 @@
 # Exact-SHA release gate
 
-- Candidate branch: `codex/satark-mainline-integration`
+- Candidate branch: the PR #283 mainline integration branch
 - Review PR: [#283](https://github.com/kaustubhdua/Satark/pull/283)
 - Base: `main` at `c667c73bd280d9f4b8605824cc7957ef81c04164`
 - Candidate SHA: the current PR #283 head; the final handover records the exact SHA after all documentation changes.
