@@ -1,22 +1,22 @@
 # Models
 
-Four learned models ship as plain JSON weight tables in `ml/models/` (copied byte-for-byte to
+Three learned models ship as plain JSON weight tables in `ml/models/` (copied byte-for-byte to
 `web/src/lib/models/`). The browser and Python score identically; `tests/` checks parity to 1e-9. Scores are advisory
 triage signals, never calibrated probabilities or safety verdicts.
 
-| Model | Name | Training examples | Test ROC-AUC | Recall (elevated) | False-positive rate (elevated) |
-|---|---|---|---|---|---|
-| URL host | `satark-url-host-v1` | 120000 per class | 0.949 | 0.84 | 0.049 |
-| Message text | `satark-message-v1` | 9094 | 0.994 | 0.96 | 0.041 |
-| E-mail | `satark-email-v1` | 17105 | 0.998 | 0.99 | 0.024 |
-| PDF structure | `satark-pdf-v1` | 10024 | 0.995 | 0.98 | 0.045 |
+| Model | Name | Training examples | Test ROC-AUC | Recall (high) | False-positive rate (high) |
+|---|---|---:|---:|---:|---:|
+| Message text | `satark-message-v1` | 9,094 | 0.9942 | 0.8170 | 0.0015 |
+| E-mail | `satark-email-v2` | 6,160 | 0.9715 | 0.8275 | 0.0206 |
+| PDF structure | `satark-pdf-v2` | 7,419 | 0.9965 | 0.8874 | 0.0033 |
 
 Held-out metrics come from each active model file's `metrics` block. Data sources and terms are in `NOTICE.md`.
-The former `satark-image-v1` artifact was removed from active inference and browser assets because its 300-image
-training source had no documented dataset card or licence. Image review still computes local metadata, ELA and QR
-signals, but it does not emit a learned authenticity score. The URL model sees only the host name, so it cannot judge
-a page's content. A future image model must use approved, redistributable data, source-disjoint evaluation with at
-least five distinct sources per class, an untouched external benchmark and browser/Python parity before promotion.
+The former `satark-image-v1` and `satark-url-host-v1/v2` artifacts were withdrawn from inference and distribution.
+The image source had no documented licence; the URL-v2 training list was a Tranco composite with mixed provider terms
+and no recorded list ID. Deterministic URL checks and local image metadata, ELA and QR signals remain active, but no
+learned URL or image score is emitted. The candidate workflow now trains UCI-only URL and SMS models; neither is
+promoted automatically. A future image model still requires approved redistributable data, at least five distinct
+sources per class, an untouched external benchmark and browser/Python parity.
 
 ## Additional committed research data
 
@@ -35,8 +35,8 @@ python ml/train_pdf_model.py --data <feature-csv>
 python ml/train_image_model.py --cache <feature-csv>
 ```
 
-A retrain on the current Phishing.Database (300,000 hosts per class) gave ROC-AUC 0.956 against the shipped 0.949 but
-lower recall at the high threshold (0.66 against 0.78), so the shipped URL model was kept.
+The prior URL models were withdrawn rather than carried forward because their benign-list rights were not established.
+The new candidate workflow uses only UCI PhiUSIIL (CC BY 4.0) and applies registered-domain-disjoint splits.
 
 ## Checks run on 2026-12-05
 
@@ -50,7 +50,11 @@ lower recall at the high threshold (0.66 against 0.78), so the shipped URL model
 
 ## Candidate training pipeline
 
-The four JSON files in `ml/models/` are the currently shipped weight artifacts. Reviewed, redistributable training data now lives under `ml/datasets/raw/`; larger corpora are acquired into the ignored `ml/.datasets/` cache.
+The dedicated `.github/workflows/ml-licensed-candidates.yml` builds URL and SMS candidates from UCI-only inputs,
+records provenance, applies minimum ROC-AUC/FPR gates and uploads artifacts for review. Candidate status is not
+production promotion.
+
+The three JSON files in `ml/models/` are the currently shipped weight artifacts. Reviewed, redistributable training data now lives under `ml/datasets/raw/`; larger corpora are acquired into the ignored `ml/.datasets/` cache.
 
 The new dataset work creates candidate artifacts and deliberately does not overwrite shipped weights. A successful training run is not proof of generalization. Keep candidate weights separate until source/time-held-out evaluation, threshold validation, model-card review and JavaScript/Python inference parity pass.
 
@@ -73,7 +77,7 @@ The full workflow downloads a ~391 MB Zenodo email corpus and streams a bounded 
 ## Individual trainers
 
     python ml/datasets/prepare_uci.py --out-dir ml/.datasets/uci
-    python ml/train_url_model.py --phish ml/.datasets/uci/phiusiil_phishing_hosts.txt --benign ml/.datasets/uci/phiusiil_benign_hosts.txt --out ml/models/url-host-v2-candidate.json
+    python ml/train_url_model.py --phish ml/.datasets/uci/phiusiil_phishing_hosts.txt --benign ml/.datasets/uci/phiusiil_benign_hosts.txt --out ml/models/url-host-v3-candidate.json
 
     python ml/train_message_model.py --data ml/datasets/raw/uci_sms_spam_collection.tsv --out ml/models/message-v2-candidate.json
     python ml/train_email_model.py --data ml/.datasets/email/email_zenodo_sanitized.csv --out ml/models/email-v2-candidate.json
