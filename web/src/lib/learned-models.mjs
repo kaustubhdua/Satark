@@ -4,9 +4,8 @@ import urlModel from './models/url-host-v2.json' with { type: 'json' };
 import messageModel from './models/message-v1.json' with { type: 'json' };
 import emailModel from './models/email-v2.json' with { type: 'json' };
 import pdfModel from './models/pdf-v2.json' with { type: 'json' };
-import imageModel from './models/image-v1.json' with { type: 'json' };
 
-export const MODELS = { url: urlModel, message: messageModel, email: emailModel, pdf: pdfModel, image: imageModel };
+export const MODELS = { url: urlModel, message: messageModel, email: emailModel, pdf: pdfModel };
 
 // Messages shorter than this are scored by the SMS model, longer ones by the email model.
 export const EMAIL_MIN_CHARS = 300;
@@ -219,15 +218,15 @@ export function imageTokens(stats) {
   return out;
 }
 
-export function scoreImage(stats) {
-  if (!stats || typeof stats !== 'object') return null;
-  const tokens = imageTokens(stats);
-  if (!tokens.size) return null;
-  return { ...decide(MODELS.image, tokens), model: 'image', version: MODELS.image.name };
+export function scoreImage(_stats) {
+  // No image model is shipped: the previous artifact's dataset provenance and licence
+  // were not documented. Keep the image workflow limited to deterministic measurements
+  // until a licensed, source-held-out candidate passes the promotion gate.
+  return null;
 }
 
 export function modelSummary() {
-  return ['url', 'message', 'email', 'pdf', 'image'].map((k) => ({
+  return ['url', 'message', 'email', 'pdf'].map((k) => ({
     name: MODELS[k].name, trained_on: MODELS[k].training.phishing_source || MODELS[k].training.source,
     test_roc_auc: Number(MODELS[k].metrics.test_roc_auc.toFixed(3)),
     recall_at_high: Number(MODELS[k].metrics.at_high_threshold.recall.toFixed(3)),
