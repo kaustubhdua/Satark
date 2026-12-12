@@ -427,7 +427,7 @@ export default function ImageReviewPage() {
           <h3>Forensic &amp; synthetic-artifact advisory</h3>
           <div className="workspace-grid">
             <div className="info-panel">
-              <p><strong>Image feature advisory:</strong> {inspection.modelResult ? inspection.modelResult.band.toUpperCase() : 'Unavailable'}</p>
+              <p><strong>Learned image score:</strong> {inspection.modelResult ? inspection.modelResult.band.toUpperCase() : 'Not shipped — awaiting licensed, source-held-out model validation.'}</p>
               <p><strong>Error Level Analysis (ELA mean / std):</strong> {inspection.elaMean === null || inspection.elaStd === null ? 'Unavailable' : `${inspection.elaMean.toFixed(2)} / ${inspection.elaStd.toFixed(2)}`}</p>
               <p><strong>High-frequency edge residual:</strong> {inspection.lapMean === null ? 'Unavailable' : inspection.lapMean.toFixed(2)}</p>
               <p><strong>Flat-region ratio:</strong> {inspection.flatRatio === null ? 'Unavailable' : `${(inspection.flatRatio * 100).toFixed(1)}%`}</p>
