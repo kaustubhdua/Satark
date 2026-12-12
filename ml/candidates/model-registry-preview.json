@@ -1,0 +1,94 @@
+{
+  "models": [
+    {
+      "architecture": "L2 binary logistic regression (20,000 char 3-5-gram + structural host tokens)",
+      "artifact": "ml/models/url-host-v3.json",
+      "artifact_bytes": 346352,
+      "calibration": "uncalibrated_logit_thresholded_on_val_fpr",
+      "evaluation": {
+        "at_elevated_threshold": {
+          "false_positive_rate": 0.04729478766868887,
+          "fn": 2032,
+          "fp": 382,
+          "precision_at_balanced_prior": 0.9471426594714266,
+          "recall": 0.7710938380083362,
+          "threshold": 0.543105143135179,
+          "tn": 7695,
+          "tp": 6845
+        },
+        "at_high_threshold": {
+          "false_positive_rate": 0.008914200817135075,
+          "fn": 2662,
+          "fp": 72,
+          "precision_at_balanced_prior": 0.9885477970415142,
+          "recall": 0.7001239157372986,
+          "threshold": 1.8774571163663742,
+          "tn": 8005,
+          "tp": 6215
+        },
+        "test_roc_auc": 0.9231418382120752,
+        "top10k_popular_domains_flagged_high": {
+          "evaluated": 0,
+          "flagged": 0,
+          "note": "not evaluated: benign input was not declared popularity-ranked"
+        }
+      },
+      "limitations": "Scores hostname text only; cannot inspect URL paths, query strings or page content. No popularity-list benchmark is claimed.",
+      "name": "satark-url-host-v3",
+      "previous_version": "satark-url-host-v2",
+      "sha256": "4c20b121197d106887c8ecc93b0c023ba2ade2918426f686439d2e3ac29b215e",
+      "status": "candidate",
+      "task": "url-hostname-lexical",
+      "thresholds": {
+        "elevated": 0.543105,
+        "high": 1.877457
+      },
+      "training_dataset": "UCI PhiUSIIL ID 967 (CC BY 4.0; hostname-only; 80,000 per class; registered-domain-disjoint 80/10/10)",
+      "version": "3.0.0"
+    },
+    {
+      "architecture": "L2 binary logistic regression (6,000 word 1-2-gram + cue tokens; maximum 3,000 characters)",
+      "artifact": "ml/models/message-v2.json",
+      "artifact_bytes": 124056,
+      "calibration": "uncalibrated_logit_thresholded_on_val_fpr",
+      "evaluation": {
+        "at_elevated_threshold": {
+          "false_positive_rate": 0.04805491990846682,
+          "fn": 4,
+          "fp": 21,
+          "precision": 0.7789473684210526,
+          "recall": 0.9487179487179487,
+          "threshold": -3.116362514934096,
+          "tn": 416,
+          "tp": 74
+        },
+        "at_high_threshold": {
+          "false_positive_rate": 0.004576659038901602,
+          "fn": 5,
+          "fp": 2,
+          "precision": 0.9733333333333334,
+          "recall": 0.9358974358974359,
+          "threshold": -0.6925348809334348,
+          "tn": 435,
+          "tp": 73
+        },
+        "test_examples": 515,
+        "test_roc_auc": 0.9776447808484422,
+        "test_spam": 78
+      },
+      "limitations": "Historical English SMS benchmark; not modern smishing coverage; random split is not source-disjoint; advisory signal, not a probability or verdict.",
+      "name": "satark-message-v2",
+      "previous_version": "satark-message-v1",
+      "sha256": "4af69d42050c1e73f3c13378ba28a5e9ea18d19ea316707afc74777f1da2d14b",
+      "status": "candidate",
+      "task": "short-message-phishing",
+      "thresholds": {
+        "elevated": -3.116363,
+        "high": -0.692535
+      },
+      "training_dataset": "UCI SMS Spam Collection (CC BY 4.0; privacy-minimized derivative; random 80/10/10 after exact-duplicate removal)",
+      "version": "2.0.0"
+    }
+  ],
+  "schema_version": 1
+}
