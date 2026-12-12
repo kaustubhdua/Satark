@@ -61,13 +61,12 @@ function decide(model, tokens) {
   return { score, band };
 }
 
-export function scoreHost(rawHost) {
-  let host = String(rawHost || '').toLowerCase().replace(/\.$/, '');
-  if (host.startsWith('www.')) host = host.slice(4);
-  if (!host || host.length > 253 || !/^[a-z0-9._-]+$/.test(host)) return null;
-  return { ...decide(MODELS.url, hostTokens(hostDoc(host))), model: 'url', version: MODELS.url.name };
+export function scoreHost(_rawHost) {
+  // The previous URL weights used a composite Tranco input with mixed provider terms.
+  // Keep deterministic URL parsing available, but do not ship a learned score until
+  // the UCI-only candidate passes evaluation and rights/provenance review.
+  return null;
 }
-
 export function scoreMessage(text) {
   const input = String(text || '');
   if (!input.trim()) return null;
