@@ -63,7 +63,8 @@ test('analyzeLocally combines email ML model with MIME auth, Reply-To, and risky
   ].join('\r\n');
   const analysis = analyzeLocally(rawEml);
   assert.ok(analysis.evidence.some((e) => e.category === 'learned-model' && /Learned email model/i.test(e.label)));
-  assert.ok(analysis.evidence.some((e) => e.category === 'learned-model' && /Learned URL model/i.test(e.label)));
+  assert.equal(analysis.evidence.some((e) => e.category === 'learned-model' && /Learned URL model/i.test(e.label)), false);
+  assert.ok(analysis.evidence.some((e) => e.category === 'url' && /does not use HTTPS/i.test(e.label)));
   assert.ok(analysis.evidence.some((e) => e.category === 'email-mime' && /Reply-To/i.test(e.label)));
   assert.ok(analysis.evidence.some((e) => e.category === 'email-mime' && /SPF, DKIM, DMARC/i.test(e.label)));
   assert.ok(analysis.evidence.some((e) => e.category === 'email-mime' && /risky attachment/i.test(e.label)));
