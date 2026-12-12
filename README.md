@@ -138,7 +138,7 @@ Additional check: 6,000 Enron-Spam messages that were not used in training score
 
 ## Known limitations
 
-- The models are weak signals trained on public corpora, mostly English. The image model is experimental and misses more than half of the AI images in its test set.
+- The four shipped learned models are weak, advisory signals trained on public corpora, mostly English. No learned image-authenticity model is shipped because the previous artifact's dataset provenance and licence could not be verified; image review remains limited to local metadata, ELA measurements, QR decoding and SHA-256.
 - File Guard is static inspection: no sandbox execution and no cloud reputation lookups. On Android, periodic rescans use WorkManager (15-minute minimum, not an exact timer), so there is no second-by-second, always-on monitoring.
 - Browser-only data is lost if site data is cleared; use the backup export.
 - Reputation feeds (VirusTotal and similar) are deliberately not included.
