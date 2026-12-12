@@ -47,6 +47,12 @@ jobs:
           python ml/train_message_model.py \
             --data ml/datasets/raw/uci_sms_spam_collection.tsv \
             --out artifacts/message-v2-candidate.json
+      - name: Generate candidate cross-platform parity corpus
+        run: |
+          cp artifacts/url-host-v3-candidate.json ml/models/url-host-v3.json
+          cp artifacts/message-v2-candidate.json ml/models/message-v2.json
+          python scripts/generate_model_parity_fixture.py
+          cp web/tests/fixtures/model-parity.json ml/candidates/model-parity.json
       - name: Mark candidate identities and enforce minimum evaluation gates
         run: |
           python - <<'PY'
@@ -79,7 +85,7 @@ jobs:
           mkdir -p ml/candidates
           cp artifacts/url-host-v3-candidate.json artifacts/message-v2-candidate.json ml/candidates/
           cp ml/.datasets/uci/provenance.json ml/candidates/uci-provenance.json
-          git add ml/candidates
+          git add ml/candidates web/tests/fixtures/model-parity.json
           git commit -m "Add licensed-only ML candidates for review"
           git push origin "$branch"
       - name: Upload candidate artifacts and provenance
