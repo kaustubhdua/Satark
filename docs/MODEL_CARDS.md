@@ -91,3 +91,11 @@ model-card approval and browser/Python parity.
 5. Python and browser outputs must agree on the same seeded corpus and invalid-input cases.
 6. Promotion is a reviewed code change with a matching registry entry, model card, licence notice and exact-SHA CI
    evidence. Candidate workflows only upload artifacts; they do not update production weights.
+
+
+## Synthetic stress sets (not accuracy evidence)
+
+`evaluation/synthetic/` holds maintainer-written, deterministic URL-host and SMS-style strings (see `generate.py`; results in `results.json`, reproduced by `python -m evaluation.synthetic.run`). They are templates, not real traffic, are never used for training, thresholds or any metric above, and must not be quoted as field accuracy. They are useful for naming behaviour. Current observations on the shipped models:
+
+- `satark-message-v2` flagged every synthetic parcel-fee, KYC and prize scam text at the elevated band or above (high band for 30%-100% of the categories) and flagged none of the ordinary chat texts.
+- `satark-url-host-v3` flagged all synthetic typosquat, subdomain-chain and hyphen-stuffing hosts, **and also 75% of benign-style `docs.<word>.<tld>` and 53% of `shop.<word>-<word>.<tld>` hosts** at the elevated band or above (53% and 20% at the high band), while flagging none of the plain `www.<word>.<tld>` hosts. The model appears to score common subdomain prefixes as risky because of its training mix. Treat a URL-model flag on a prefixed hostname as weak evidence and rely on the other URL checks; a better-balanced benign corpus is needed before this can be fixed, and it should be added through the promotion gate (`docs/MODEL_PROMOTION.md`).
