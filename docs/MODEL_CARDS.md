@@ -1,113 +1,90 @@
 # SATARK model cards
 
-SATARK ships four local learned models next to its deterministic rules. All models are **advisory**: they add a labelled
-signal to an analysis, they never produce a verdict, and the rules and the analyst's judgment stay authoritative.
-All four run entirely locally (in the browser or the web server's analysis route; no third-party API) as plain JSON weight tables.
+SATARK currently ships three local learned models: short-message, email and PDF-structure scoring. They are advisory
+triage signals, not calibrated probabilities, malware verdicts or proof of compromise. URL and image learned scores
+are deliberately withheld while their previous training data rights/provenance are resolved.
 
-The Python training scripts and shipped JSON weight tables are versioned. This repository now includes a privacy-minimized UCI SMS dataset and a feature-only CIC PDF dataset under `ml/datasets/raw/`; larger email, URL and image corpora are acquired into an ignored local cache. Candidate pipelines do not automatically replace shipped weights. The former image model was removed from active inference and browser assets because its training source had no documented dataset card or licence. Source hashes identify bytes used for each candidate, but not every historical input used to build all current artifacts is retained.
-The parity fixture checks Python/JavaScript inference parity for saved examples; it does not validate dataset rights,
-preprocessing parity on raw files, or real-world detection performance.
+The browser and Python inference implementations use the same JSON artifacts and are checked for parity. Candidate
+training is separate from production inference; no workflow promotes a candidate automatically.
 
-## satark-url-host-v1 — hostname lexical risk
+## satark-message-v1 — short-message advisory
 
-| | |
-|---|---|
-| Task | Does the **hostname text** of a URL resemble hosts seen in phishing lists? |
-| Positives | 430,045 unique hosts from `mitchellkrogza/Phishing.Database` `phishing-links-ACTIVE.txt` (120,000 sampled) |
-| Negatives | popularity-ranked domains from `zer0h/top-1000000-domains` (120,000 sampled) |
-| Features | binary char 3–5-grams of the host plus structural tokens (length, label count, digit share, hyphens, TLD, IP) |
-| Model | L2 logistic regression, 20,000 weighted tokens (346 KB) |
-| Split | by registered domain, 80/10/10 (train / threshold / test) — no domain appears on both sides |
-| Held-out result | ROC-AUC **0.949**; at the "high" threshold: recall **78.4 %**, false-positive rate **0.86 %** |
-| Popular sites | 26 of 7,443 unseen top-10k domains (0.35 %) scored "high" |
+- **Task:** score short English SMS-like text and very short email wording.
+- **Training data:** UCI SMS Spam Collection (CC BY 4.0) plus records shorter than 400 characters from
+  `sahith002/phishing-email-dataset`. The Hugging Face dataset card declares LGPL-3.0, but identifies the data as a
+  direct copy of a Kaggle dataset whose original terms still need verification. See `NOTICE.md`.
+- **Training size:** 9,094 deduplicated records; 910 held-out test records.
+- **Split:** seeded random 80/10/10 after exact-duplicate removal. It is not source/campaign-disjoint.
+- **Test metrics:** ROC-AUC 0.9942; high-threshold recall 0.8170; high-threshold FPR 0.0015.
+- **Thresholds:** elevated -1.023767; high 2.281708.
+- **Limitations:** historical SMS and short-message data; predominantly English; not modern smishing coverage; not a
+  calibrated probability. A UCI-only SMS candidate is built separately to remove dependence on the Kaggle-mirror
+  component. Do not treat the current model as fully rights-cleared for commercial redistribution until the upstream
+  source terms are confirmed or the UCI-only replacement is promoted.
 
-## satark-message-v1 — short message & smishing wording
+## satark-email-v2 — email wording advisory
 
-| | |
-|---|---|
-| Task | Does the **wording** of a short message (<300 chars) resemble spam, smishing, or phishing? |
-| Data | SMS Spam Collection v.1 (UCI) + short messages (<400 chars) from `sahith002/phishing-email-dataset` `Phishing_Email.csv` |
-| Features | binary word uni/bi-grams plus tokens for URL, long number, money, shouting, length |
-| Model | L2 logistic regression, 6,000 weighted tokens (124 KB), class-balanced |
-| Split | random 80/10/10 after exact-duplicate removal |
-| Held-out result | ROC-AUC **0.994**; at "high": recall **81.7 %**, precision **99.5 %**, false-positive rate **0.15 %** (test set: 910 messages, 224 positive) |
+- **Task:** score the first 3,000 characters of English email body text.
+- **Training data:** Apache SpamAssassin (Apache-2.0), Dizzzy0x00/LLMGen-Phishing-Email-Dataset (Apache-2.0) and
+  darkknight25/phishing_benign_email_dataset (MIT).
+- **Training size:** 6,160 deduplicated records.
+- **Split:** five-fold stratified group evaluation with disjoint sender-domain/source groups.
+- **Test metrics:** 1,256 held-out records; ROC-AUC 0.9715; high-threshold recall 0.8275; high-threshold FPR 0.0206.
+- **Thresholds:** elevated -0.136931; high 2.611675.
+- **Limitations:** English wording signal only; does not validate sender identity, MIME structure, SPF, DKIM or DMARC.
+  Pair it with header and URL inspection. It is not a probability or verdict.
 
-## satark-email-v1 — email-length wording
+## satark-pdf-v2 — PDF structural advisory
 
-| | |
-|---|---|
-| Task | Does the **wording** of a longer message (300+ characters; first 3,000 characters) resemble phishing or spam email? |
-| Data | `sahith002/phishing-email-dataset` `Phishing_Email.csv` (17,105 unique multi-corpus emails) |
-| Features / model | same binary word uni/bi-gram tokens as the message model; L2 logistic regression, 8,000 weighted tokens (168 KB), class-balanced |
-| Split | For the shipped modern source: 80/10/10 by adjacent five-row blocks after prefix deduplication. This does not isolate source, sender, campaign or image-level provenance. |
-| Held-out result | ROC-AUC **0.998**; at "high": recall **97.1 %**, precision **98.4 %**, false-positive rate **0.94 %** (test: 1,694 emails, 628 phishing) |
+- **Task:** score 21 static PDF structural/action features extracted without executing JavaScript or unpacking embedded
+  payloads.
+- **Training data:** CIC-Evasive-PDFMal2022 feature-only dataset. CIC permits redistribution with dataset and paper
+  citation; attribution is recorded in `NOTICE.md`.
+- **Training size:** 10,025 labelled raw rows; 2,602 duplicate feature rows and four conflicting-label vectors
+  removed, leaving 7,419 unique vectors.
+- **Split:** deduplicated stratified 70/15/15 (train=5,193, validation=1,113, test=1,113).
+- **Test metrics:** ROC-AUC 0.9965; PR-AUC 0.9960; Brier 0.0222; high-threshold recall 0.8874; high-threshold FPR
+  0.0033.
+- **Thresholds:** elevated -0.009901; high 2.025290.
+- **Limitations:** static structural cues only; does not detonate files, execute JavaScript or inspect embedded payloads.
+  It does not replace sandboxed analysis.
 
-## satark-pdf-v2 — PDF structural risk (production)
+## URL model withheld — no learned URL score
 
-| | |
-|---|---|
-| Task | Does the **internal object/action structure** of a PDF resemble evasive or malicious PDFs? |
-| Data | CIC-Evasive-PDFMal2022 (`PDFMalware2022.csv`): `10,025` raw rows audited down to **`7,419` unique 21-feature vectors** after removing `2,602` duplicate vectors and `4` conflicting-label vectors. |
-| Features | 21 static structural counts/flags (`/JS`, `/JavaScript`, `/OpenAction`, `/AA`, `/Launch`, `/EmbeddedFile`, `/AcroForm`, `/XFA`, `/RichMedia`, `/JBIG2Decode`, `/ObjStm`, `/Encrypt`, size, pages, `obj`/`endobj`, `stream`/`endstream`, `xref`, `trailer`, `startxref`) |
-| Model | Gradient Boosted Decision Trees (`80` trees, `max_depth=4`, `learning_rate=0.08`, 54 KB pure JSON) |
-| Split | Deduplicated stratified 70/15/15 (`train=5,193`, `val=1,113`, `test=1,113`, matching the artifact metadata) |
-| Held-out result | ROC-AUC **0.9965**, PR-AUC **0.9960**, Brier **0.019**; at "high" (`2.02529`): precision **99.56 %**, recall **88.74 %**, F1 **93.84 %**, false-positive rate **0.33 %** (`2 / 598` benign). Outperformed Logistic Regression (ROC-AUC `0.9336`, FPR `7.36 %`) on the same deduplicated split. |
+The former `satark-url-host-v1` used a benign list with no documented licence. `satark-url-host-v2` used a Tranco
+composite list whose providers have mixed terms, including CC BY-NC 4.0 and CC BY-SA 4.0 inputs; the exact list ID
+was not recorded in the artifact metadata. Both artifacts were removed from Python inference and browser assets.
+The model registry preserves their withdrawal records.
 
-**Leakage and validity caveats.** The earlier v1 figures were inflated because the raw CSV contains thousands of identical feature vectors that landed on both sides of a random split. v2 removes exact duplicate and label-conflicting vectors before splitting, so no identical vector appears in more than one split. Two limits remain: near-duplicate vectors from the same malware family can still be correlated across splits, and the whole dataset comes from one source (a laboratory corpus, not files seen in the wild). Treat the numbers above as an optimistic upper bound for a single-source structural classifier, not as expected field accuracy. An independent, differently sourced evaluation set has not been run.
+Deterministic URL checks remain available (malformed URL, embedded credentials, IP host, non-default port, risky
+download extension, HTTP, shortener and internationalized-domain cues). No learned hostname score is emitted.
 
-## satark-pdf-v1 — PDF structural risk (superseded by satark-pdf-v2)
+A UCI PhiUSIIL-only candidate build is available in `.github/workflows/ml-licensed-candidates.yml`. It uses the
+CC BY 4.0 dataset, reduces raw URLs to hostnames locally and splits by registered domain. The candidate is not
+production until its held-out metrics, false-positive behavior, provenance, threshold and browser/Python parity have
+been reviewed.
 
-| | |
-|---|---|
-| Task | Does the **internal object/action structure** of a PDF resemble malicious PDFs? |
-| Data | CIC-Evasive-PDFMal2022 (`arcofiero/PDF_Malware_Detection` `PDFMalware2022.csv`) — 10,025 PDFs (5,557 malicious, 4,468 benign) |
-| Features | binary structural tokens (`/JS`, `/JavaScript`, `/OpenAction`, `/AA`, `/Launch`, `/EmbeddedFile`, `/AcroForm`, `/XFA`, `/RichMedia`, `/JBIG2Decode`, `/ObjStm`, `/Encrypt`, bucketed size, pages, obj/stream counts and mismatches) |
-| Model | L2 logistic regression, 41 weighted tokens (1.7 KB), class-balanced |
-| Split | random 80/10/10 after filename deduplication; file variants and source/campaign leakage are not controlled |
-| Held-out result | ROC-AUC **0.995**; at "high": recall **95.7 %**, precision **97.5 %**, false-positive rate **3.33 %** (test: 1,003 PDFs, 582 malicious) |
-
-## Image model withheld — no production image score
+## Image model withheld — no learned image score
 
 The former `satark-image-v1` artifact (300 samples from `Hemg/AI-vs-Real-images`) was removed from active inference
-and the browser asset directory. Its source had no dataset card or declared licence, and its random 80/10/10 split
-provided no image-hash, near-duplicate, generator or source holdout. Its small reported test result is not a basis
-for a product claim. SATARK image review continues to calculate local SHA-256, metadata, ELA measurements and QR
-payloads, but it does not emit a learned image-authenticity score.
+and browser assets. Its source had no documented dataset card or verified licence, and its random split provided no
+image-hash, near-duplicate, generator or source holdout. Its reported small-test result is not a basis for a product
+claim.
 
-A replacement may be promoted only from documented redistributable data, with at least five distinct source datasets
-per class held out by source, a separately untouched external benchmark, threshold/false-positive review, model-card
-approval and Python/browser parity. The current Zitacron research result has only four licensed source groups and
-therefore remains a candidate benchmark, not a production model.
+Image review continues to calculate local SHA-256, metadata, ELA measurements and QR payloads, but it does not emit a
+learned image-authenticity score. A replacement requires documented redistributable data, at least five distinct
+source datasets per class held out by source, an untouched external benchmark, threshold/false-positive review,
+model-card approval and browser/Python parity.
 
-## Dataset expansion / candidate retraining status
+## Promotion and release policy
 
-A rights-aware 31-source dataset registry (`ml/datasets/catalog.json`), committed SMS and PDF training data, verified Zenodo email acquisition, UCI PhiUSIIL URL preparation (`ml/datasets/prepare_uci.py`, supporting both `ucimlrepo` and `--phiusiil-csv`), and a streaming source-aware image preparation/training pipeline are in place. Candidate model artifacts are written separately and are not production weights. No image model is currently shipped; the old unlicensed artifact was withdrawn.
-
-### Independent evaluation (`ml/evaluate_models.py`, 2026-12-06)
-
-Command: `python ml/evaluate_models.py` (evaluated at each model's `high` threshold on deterministic held-out splits):
-
-| Model / Artifact | Dataset & Split | Samples (Pos / Neg) | Accuracy | Precision | Recall | F1 | ROC-AUC | PR-AUC | FPR | Brier | Median Latency |
-|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| `ml/models/message-v1.json` | UCI SMS (`uci_sms_spam_collection.tsv`, 10% holdout) | 515 (78 / 437) | 0.9825 | 1.0000 | 0.8846 | 0.9388 | 0.9999 | 0.9997 | 0.0000 | 0.0050 | 0.064 ms |
-| `message-v2-candidate.json` (SMS-only) | UCI SMS (10% holdout) | 515 (78 / 437) | 0.9864 | 0.9733 | 0.9359 | 0.9542 | 0.9776 | 0.9645 | 0.0046 | 0.0131 | 0.064 ms |
-| `ml/models/pdf-v1.json` (superseded) | CIC-Evasive-PDFMal2022 (10% holdout) | 1,003 (582 / 421) | 0.9511 | 0.9854 | 0.9296 | 0.9567 | 0.9941 | 0.9961 | 0.0190 | 0.0284 | 0.004 ms |
-| `ml/models/pdf-v2.json` (**production GBDT**) | CIC-Evasive-PDFMal2022 deduplicated (70/15/15) | 1,113 (515 / 598) | 0.9461 | 0.9956 | 0.8874 | 0.9384 | 0.9965 | 0.9960 | 0.0033 | 0.0190 | <0.05 ms |
-| `ml/models/email-v2.json` (**production**) | Apache SpamAssassin + LLMGen (Apache-2.0) + darkknight25 (MIT), sender-disjoint | 1,256 (626 / 630) | — | 0.9755 | 0.8275 | 0.8954 | 0.9715 | — | 0.0206 | — | <0.1 ms |
-| `ml/models/email-v1.json` (superseded) | Apache SpamAssassin Public Corpus (`easy_ham`, `hard_ham`, `spam_2`) | 4,046 (1,326 / 2,720) | — | 0.9815 | 0.9578 | 0.9695 | 0.9979 | 0.9956 | 0.0088 | — | <0.1 ms |
-| `ml/models/url-host-v2.json` (**production**) | UCI PhiUSIIL (CC BY 4.0) + Tranco top-1M (ranked benign) | 18,817 (5,381 / 13,436) | 0.8366 | 0.9480 | 0.4536 | 0.6136 | 0.8880 | 0.8208 | 0.0100 | 0.1093 | 0.026 ms |
-| `ml/models/url-host-v1.json` (superseded) | UCI PhiUSIIL (CC BY 4.0, reg-domain-disjoint 10%) | 18,817 (5,381 / 13,436) | 0.8180 | 0.8724 | 0.4258 | 0.5722 | 0.7758 | 0.6942 | 0.0249 | 0.1620 | 0.070 ms |
-| `url-host-v2-candidate.json` (**rejected**) | UCI PhiUSIIL (CC BY 4.0, reg-domain-disjoint 10%) | 18,817 (5,381 / 13,436) | 0.8512 | 0.9785 | 0.4904 | 0.6534 | 0.9181 | 0.8698 | 0.0043 | 0.0912 | 0.055 ms |
-
-> [!NOTE]
-> - **`url-host-v2-candidate.json` rejected for production:** Despite higher PhiUSIIL holdout AUC, it flagged `github.com` (`0.8435`), `google.com` (`0.5569`), and `microsoft.com` (`0.3583`) as `elevated` because its benign set lacked popularity weighting. `satark-url-host-v1` remains in production.
-> - **`Zitacron/real-vs-ai-corpus` source-disjoint image benchmark (240 images, 4 CC BY 4.0 / Apache-2.0 / MIT sources):** Discrete-bucket Logistic Regression achieved ROC-AUC `0.9869`, PR-AUC `0.9821`, F1 `0.9677`, FPR `0.0667` across unseen sources, whereas continuous `RandomForest` (`0.5388`) and `GBT` (`0.4000`) overfit to source resolution/compression distributions. no image model is promoted until >= 5 sources per class and an untouched external benchmark are available.
-
-## Notes & remaining rule-based workflows
-
-- **QR review**: decodes QR payloads in-browser via `BarcodeDetector` / `jsQR` and scores extracted URLs using `satark-url-host-v1` + URL rules.
-- **Image review**: calculates a local SHA-256, metadata, 10x ELA residual map and `jsQR` embedded QR scan in-browser; no learned image score is shipped.
-- **Video/media review**: samples up to 6 frames in-browser and computes measured browser-side image features; no learned image model is applied to video frames; the workflow does not analyze audio or issue deepfake verdicts.
-- **FIRSTLIGHT investigation**: 10 deterministic, explainable rules so analysts can audit every finding.
-
-Retraining and any claim of improvement must keep the held-out split, record dataset hashes in the model JSON, and update this file.
+1. Dataset source, exact version/snapshot, licence, label semantics, acquisition method and checksum must be recorded.
+2. Duplicate and near-duplicate grouping must happen before train/validation/test splitting; use source, campaign,
+   sender-domain or registered-domain groups where those identifiers exist.
+3. Candidate evaluation must include a held-out test set untouched by threshold selection, plus an independent
+   external benchmark where available.
+4. Report ROC-AUC/PR-AUC, precision, recall, false-positive rate and calibration limitations at each operating
+   threshold. Never describe a logit score as a probability.
+5. Python and browser outputs must agree on the same seeded corpus and invalid-input cases.
+6. Promotion is a reviewed code change with a matching registry entry, model card, licence notice and exact-SHA CI
+   evidence. Candidate workflows only upload artifacts; they do not update production weights.
