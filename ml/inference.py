@@ -11,12 +11,11 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
-from ml import train_message_model as _message
 from ml import train_pdf_v2 as _pdf
 
 MODEL_DIR = Path(__file__).resolve().parent / "models"
 EMAIL_MIN_CHARS = 300  # shorter text -> SMS model, longer -> e-mail model (same rule as the browser)
-_FILES = {"message": "message-v1.json", "email": "email-v2.json", "pdf": "pdf-v2.json"}
+_FILES = {"email": "email-v2.json", "pdf": "pdf-v2.json"}
 
 
 @lru_cache(maxsize=None)
@@ -39,32 +38,9 @@ def score_host(_raw_host: str) -> None:
     """No URL model is shipped pending rights-cleared, UCI-only candidate validation."""
     return None
 
-def score_message(text: str | None) -> dict[str, Any] | None:
-    value = str(text or "")
-    if not value.strip():
-        return None
-    if len(value.strip()) >= EMAIL_MIN_CHARS:
-        model = load_model("email")
-        return _decide(model, _message.feature_tokens(value.strip()[: model["max_chars"]]), "email")
-    return _decide(load_model("message"), _message.feature_tokens(value), "message")
-
-
-def score_pdf(stats: dict[str, Any]) -> dict[str, Any] | None:
-    """Score structural PDF statistics with the v2 gradient-boosted trees (same rule as the browser)."""
-    model = load_model("pdf")
-    if not isinstance(stats, dict):
-        return None
-    features = []
-    for name in model["feature_names"]:
-        value = stats.get(name)
-        if isinstance(value, bool) or not isinstance(value, (int, float)) or value != value or value in (float("inf"), float("-inf")):
-            return None
-        features.append(value)
-    score = _pdf.score_gbdt_json(model, features)
-    band = "high" if score >= model["thresholds"]["high"] else "elevated" if score >= model["thresholds"]["elevated"] else "low"
-    return {"score": score, "band": band, "model": "pdf", "version": model["name"]}
-
-
-def score_image(_stats: dict[str, Any]) -> None:
-    """No image model is shipped pending licensed provenance and source-held-out validation."""
-    return None
+def score_message(raw_text: str) -> None:
+    """Short-message scoring is withheld until the UCI-only candidate is promoted."""
+    value = str(raw_text or "")
+    if len(value.strip()) >= 300:
+        return score_email(value[:3000])
+    return Nonee
