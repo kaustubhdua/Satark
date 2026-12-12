@@ -1,81 +1,156 @@
 {
  "hosts": [
   {
-   "host": "google.com"
+   "host": "google.com",
+   "model": "url",
+   "score": 1.344553,
+   "band": "elevated"
   },
   {
-   "host": "paypal.com"
+   "host": "paypal.com",
+   "model": "url",
+   "score": -0.807941,
+   "band": "low"
   },
   {
-   "host": "github.com"
+   "host": "github.com",
+   "model": "url",
+   "score": 0.3852990000000003,
+   "band": "low"
   },
   {
-   "host": "paypa1-secure-login.000webhostapp.com"
+   "host": "paypa1-secure-login.000webhostapp.com",
+   "model": "url",
+   "score": 13.264714,
+   "band": "high"
   },
   {
-   "host": "secure-update-account.xyz"
+   "host": "secure-update-account.xyz",
+   "model": "url",
+   "score": 13.268894,
+   "band": "high"
   },
   {
-   "host": "login-microsoftonline.verify-id.top"
+   "host": "login-microsoftonline.verify-id.top",
+   "model": "url",
+   "score": 18.749964,
+   "band": "high"
   },
   {
-   "host": "192.168.1.10"
+   "host": "192.168.1.10",
+   "model": "url",
+   "score": 3.9396190000000004,
+   "band": "high"
   },
   {
-   "host": "203.0.113.7"
+   "host": "203.0.113.7",
+   "model": "url",
+   "score": 4.915445,
+   "band": "high"
   },
   {
-   "host": "a.b.c.d.e.f.g.example.org"
+   "host": "a.b.c.d.e.f.g.example.org",
+   "model": "url",
+   "score": -0.27680799999999994,
+   "band": "low"
   },
   {
-   "host": "xn--80ak6aa92e.com"
+   "host": "xn--80ak6aa92e.com",
+   "model": "url",
+   "score": 5.448991,
+   "band": "high"
   },
   {
-   "host": "x"
+   "host": "x",
+   "model": "url",
+   "score": 2.266333,
+   "band": "high"
   },
   {
-   "host": "my-bank-0000000-verify.example.co.uk"
+   "host": "my-bank-0000000-verify.example.co.uk",
+   "model": "url",
+   "score": 6.674092,
+   "band": "high"
   },
   {
-   "host": "ex_ample.com"
+   "host": "ex_ample.com",
+   "model": "url",
+   "score": -2.8849929999999997,
+   "band": "low"
   },
   {
-   "host": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.net"
+   "host": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.net",
+   "model": "url",
+   "score": 3.0561810000000005,
+   "band": "high"
   }
  ],
  "messages": [
   {
-   "text": "Hey, lunch at noon?"
+   "text": "Hey, lunch at noon?",
+   "model": "message",
+   "score": -6.124659,
+   "band": "low"
   },
   {
-   "text": "WINNER! You have won a £1000 prize. Call 09061701461 now to claim"
+   "text": "WINNER! You have won a £1000 prize. Call 09061701461 now to claim",
+   "model": "message",
+   "score": 10.31148,
+   "band": "high"
   },
   {
-   "text": "Your account is suspended. Verify your password now"
+   "text": "Your account is suspended. Verify your password now",
+   "model": "message",
+   "score": -3.218935,
+   "band": "low"
   },
   {
-   "text": "FREE entry in 2 a wkly comp to win FA Cup final tkts 21st May 2005. Text FA to 87121 to receive entry"
+   "text": "FREE entry in 2 a wkly comp to win FA Cup final tkts 21st May 2005. Text FA to 87121 to receive entry",
+   "model": "message",
+   "score": 5.906832,
+   "band": "high"
   },
   {
-   "text": "Ok lar... Joking wif u oni..."
+   "text": "Ok lar... Joking wif u oni...",
+   "model": "message",
+   "score": -5.762822,
+   "band": "low"
   },
   {
-   "text": "URGENT! Your mobile No. was awarded $2000 Bonus Caller Prize"
+   "text": "URGENT! Your mobile No. was awarded $2000 Bonus Caller Prize",
+   "model": "message",
+   "score": 2.8275019999999995,
+   "band": "high"
   },
   {
-   "text": "名前 😀 Prize now £50 www.claim.example"
+   "text": "名前 😀 Prize now £50 www.claim.example",
+   "model": "message",
+   "score": 2.108602,
+   "band": "high"
   },
   {
-   "text": "İstanbul K‌elvin ŉ test 12345 free"
+   "text": "İstanbul K‌elvin ŉ test 12345 free",
+   "model": "message",
+   "score": -0.8041830000000001,
+   "band": "elevated"
   },
   {
-   "text": "SHOUTING TEXT IN CAPITALS ONLY"
+   "text": "SHOUTING TEXT IN CAPITALS ONLY",
+   "model": "message",
+   "score": -2.637606,
+   "band": "elevated"
   },
   {
-   "text": ""
+   "text": "",
+   "model": "message",
+   "score": -4.367371,
+   "band": "low"
   },
   {
-   "text": "   "
+   "text": "   ",
+   "model": "message",
+   "score": -4.367371,
+   "band": "low"
   },
   {
    "text": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
@@ -84,7 +159,10 @@
    "band": "elevated"
   },
   {
-   "text": "Call now http://x.example/win 50p per min"
+   "text": "Call now http://x.example/win 50p per min",
+   "model": "message",
+   "score": 3.8757110000000004,
+   "band": "high"
   },
   {
    "text": "Dear customer, your mailbox quota is almost full. Dear customer, your mailbox quota is almost full. Dear customer, your mailbox quota is almost full. Dear customer, your mailbox quota is almost full. Dear customer, your mailbox quota is almost full. Dear customer, your mailbox quota is almost full. Dear customer, your mailbox quota is almost full. Dear customer, your mailbox quota is almost full. Dear customer, your mailbox quota is almost full. Dear customer, your mailbox quota is almost full. Dear customer, your mailbox quota is almost full. Dear customer, your mailbox quota is almost full. Click the link to verify your password immediately or your account will be closed.",
@@ -114,7 +192,7 @@
  "pdfs": [
   {
    "stats": {
-    "pdfsizeKb": 12,
+    "pdfsizeKb": 12.0,
     "pages": 1,
     "isEncrypted": 0,
     "obj": 14,
@@ -141,7 +219,7 @@
   },
   {
    "stats": {
-    "pdfsizeKb": 120,
+    "pdfsizeKb": 120.0,
     "pages": 5,
     "isEncrypted": 0,
     "obj": 45,
@@ -175,8 +253,8 @@
     "elaMean": 2.1,
     "elaStd": 2.4,
     "elaHighRatio": 0.01,
-    "lapMean": 10,
-    "lapStd": 12,
+    "lapMean": 10.0,
+    "lapStd": 12.0,
     "flatRatio": 0.35,
     "satMean": 0.45
    }
@@ -186,10 +264,10 @@
     "width": 1920,
     "height": 1080,
     "elaMean": 6.5,
-    "elaStd": 7,
+    "elaStd": 7.0,
     "elaHighRatio": 0.12,
-    "lapMean": 28,
-    "lapStd": 35,
+    "lapMean": 28.0,
+    "lapStd": 35.0,
     "flatRatio": 0.12,
     "satMean": 0.25
    }
