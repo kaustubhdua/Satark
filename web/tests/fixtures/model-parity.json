@@ -1,74 +1,46 @@
 {
  "hosts": [
   {
-   "host": "google.com",
-   "score": -2.2684179999999996,
-   "band": "low"
+   "host": "google.com"
   },
   {
-   "host": "paypal.com",
-   "score": -1.3653699999999995,
-   "band": "low"
+   "host": "paypal.com"
   },
   {
-   "host": "github.com",
-   "score": -1.99818,
-   "band": "low"
+   "host": "github.com"
   },
   {
-   "host": "paypa1-secure-login.000webhostapp.com",
-   "score": 9.283601,
-   "band": "high"
+   "host": "paypa1-secure-login.000webhostapp.com"
   },
   {
-   "host": "secure-update-account.xyz",
-   "score": 9.490624,
-   "band": "high"
+   "host": "secure-update-account.xyz"
   },
   {
-   "host": "login-microsoftonline.verify-id.top",
-   "score": 13.419508,
-   "band": "high"
+   "host": "login-microsoftonline.verify-id.top"
   },
   {
-   "host": "192.168.1.10",
-   "score": 3.5879010000000005,
-   "band": "high"
+   "host": "192.168.1.10"
   },
   {
-   "host": "203.0.113.7",
-   "score": 4.999859000000001,
-   "band": "high"
+   "host": "203.0.113.7"
   },
   {
-   "host": "a.b.c.d.e.f.g.example.org",
-   "score": 1.8266179999999999,
-   "band": "high"
+   "host": "a.b.c.d.e.f.g.example.org"
   },
   {
-   "host": "xn--80ak6aa92e.com",
-   "score": -0.721441,
-   "band": "low"
+   "host": "xn--80ak6aa92e.com"
   },
   {
-   "host": "x",
-   "score": 2.477656,
-   "band": "high"
+   "host": "x"
   },
   {
-   "host": "my-bank-0000000-verify.example.co.uk",
-   "score": 3.2630380000000003,
-   "band": "high"
+   "host": "my-bank-0000000-verify.example.co.uk"
   },
   {
-   "host": "ex_ample.com",
-   "score": -3.4656339999999997,
-   "band": "low"
+   "host": "ex_ample.com"
   },
   {
-   "host": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.net",
-   "score": 1.670857,
-   "band": "high"
+   "host": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.net"
   }
  ],
  "messages": [
