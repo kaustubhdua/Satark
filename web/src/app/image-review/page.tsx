@@ -13,7 +13,6 @@ type QrDetection = {
   bounds: { x: number; y: number; width: number; height: number } | null;
   urlSummary: string | null;
   schemeRisk: string | null;
-  hostBand: string | null;
 };
 
 type ImageInspection = {
@@ -30,9 +29,7 @@ type ImageInspection = {
   lapMean: number | null;
   flatRatio: number | null;
   elaPreview: string;
-  modelResult: { band: string; score: number } | null;
   qrPayload: string | null;
-  qrHostBand: string | null;
   qrDetections: QrDetection[];
 };
 
@@ -84,7 +81,6 @@ async function analyzeImageForensics(bitmap: ImageBitmap, width: number, height:
 
   // Bounded multi-QR scan on up to 720px canvas
   let qrPayload: string | null = null;
-  let qrHostBand: string | null = null;
   let qrDetections: QrDetection[] = [];
   const scale = Math.min(1, 720 / Math.max(width, height));
   const qw = Math.max(1, Math.round(width * scale));
@@ -97,37 +93,17 @@ async function analyzeImageForensics(bitmap: ImageBitmap, width: number, height:
     qctx.drawImage(bitmap, 0, 0, qw, qh);
     const qdata = qctx.getImageData(0, 0, qw, qh);
     const { scanAllQrCodes } = await import('../../lib/qr-scanner.mjs');
-    const { scoreHost } = await import('../../lib/learned-models.mjs');
     const matches = scanAllQrCodes(qdata.data, qw, qh, 4);
-    qrDetections = matches.map((m) => {
-      let hostBand: string | null = null;
-      try {
-        const u = new URL(m.payload);
-        const scored = scoreHost(u.hostname);
-        if (scored) hostBand = scored.band;
-      } catch {
-        // non-URL QR payload
-      }
-      return {
-        payload: m.payload.slice(0, 300),
-        bounds: m.bounds,
-        urlSummary: m.urlSummary,
-        schemeRisk: m.schemeRisk,
-        hostBand,
-      };
-    });
+    qrDetections = matches.map((m) => ({
+      payload: m.payload.slice(0, 300),
+      bounds: m.bounds,
+      urlSummary: m.urlSummary,
+      schemeRisk: m.schemeRisk,
+    }));
     if (qrDetections.length > 0) {
       qrPayload = qrDetections[0].payload;
-      qrHostBand = qrDetections[0].hostBand;
     }
   }
-
-  const { scoreImage } = await import('../../lib/learned-models.mjs');
-  const modelResult = scoreImage({
-    width,
-    height,
-    ...features,
-  });
 
   return {
     elaMean: features.elaMean,
@@ -135,9 +111,7 @@ async function analyzeImageForensics(bitmap: ImageBitmap, width: number, height:
     lapMean: features.lapMean,
     flatRatio: features.flatRatio,
     elaPreview,
-    modelResult,
     qrPayload,
-    qrHostBand,
     qrDetections,
   };
 }
@@ -353,9 +327,7 @@ export default function ImageReviewPage() {
           lapMean: forensics?.lapMean ?? null,
           flatRatio: forensics?.flatRatio ?? null,
           elaPreview: forensics?.elaPreview ?? '',
-          modelResult: forensics?.modelResult ?? null,
           qrPayload: forensics?.qrPayload ?? null,
-          qrHostBand: forensics?.qrHostBand ?? null,
           qrDetections: forensics?.qrDetections ?? [],
         });
       } finally {
@@ -427,7 +399,7 @@ export default function ImageReviewPage() {
           <h3>Forensic &amp; synthetic-artifact advisory</h3>
           <div className="workspace-grid">
             <div className="info-panel">
-              <p><strong>Learned image score:</strong> {inspection.modelResult ? inspection.modelResult.band.toUpperCase() : 'Not shipped — awaiting licensed, source-held-out model validation.'}</p>
+              <p><strong>Learned image score:</strong> Not shipped — awaiting licensed, source-held-out model validation.</p>
               <p><strong>Error Level Analysis (ELA mean / std):</strong> {inspection.elaMean === null || inspection.elaStd === null ? 'Unavailable' : `${inspection.elaMean.toFixed(2)} / ${inspection.elaStd.toFixed(2)}`}</p>
               <p><strong>High-frequency edge residual:</strong> {inspection.lapMean === null ? 'Unavailable' : inspection.lapMean.toFixed(2)}</p>
               <p><strong>Flat-region ratio:</strong> {inspection.flatRatio === null ? 'Unavailable' : `${(inspection.flatRatio * 100).toFixed(1)}%`}</p>
@@ -448,7 +420,7 @@ export default function ImageReviewPage() {
                   <li key={i}>
                     <code>{qr.payload}</code>
                     {qr.bounds && ` · Box (${qr.bounds.x}, ${qr.bounds.y}, ${qr.bounds.width}×${qr.bounds.height})`}
-                    {qr.hostBand && ` · URL host risk: ${qr.hostBand.toUpperCase()}`}
+                    
                     {qr.urlSummary && ` · ${qr.urlSummary}`}
                   </li>
                 ))}
