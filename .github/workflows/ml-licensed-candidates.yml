@@ -1,0 +1,81 @@
+name: Licensed ML candidate build
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - integ/on-mainline
+    paths:
+      - ".github/workflows/ml-licensed-candidates.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: satark-licensed-ml-candidates-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  train-licensed-candidates:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements.txt
+      - name: Install training dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.txt ucimlrepo
+      - name: Prepare the CC BY 4.0 PhiUSIIL hostname lists
+        run: python ml/datasets/prepare_uci.py --out-dir ml/.datasets/uci
+      - name: Train URL candidate from PhiUSIIL only
+        run: |
+          mkdir -p artifacts
+          python ml/train_url_model.py \
+            --phish ml/.datasets/uci/phiusiil_phishing_hosts.txt \
+            --benign ml/.datasets/uci/phiusiil_benign_hosts.txt \
+            --per-class 80000 \
+            --out artifacts/url-host-v3-candidate.json \
+            --phish-source "UCI PhiUSIIL ID 967, CC BY 4.0; raw URL reduced locally to hostname; label 0 = phishing" \
+            --benign-source "UCI PhiUSIIL ID 967, CC BY 4.0; raw URL reduced locally to hostname; label 1 = legitimate"
+      - name: Train SMS candidate from the CC BY 4.0 UCI derivative only
+        run: |
+          python ml/train_message_model.py \
+            --data ml/datasets/raw/uci_sms_spam_collection.tsv \
+            --out artifacts/message-v2-candidate.json
+      - name: Mark candidate identities and enforce minimum evaluation gates
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+
+          specs = [
+              ("artifacts/url-host-v3-candidate.json", "satark-url-host-v3", 0.80, 0.06),
+              ("artifacts/message-v2-candidate.json", "satark-message-v2", 0.95, 0.06),
+          ]
+          for name, model_name, min_auc, max_fpr in specs:
+              path = Path(name)
+              model = json.loads(path.read_text())
+              model["name"] = model_name
+              model["training"]["candidate_only"] = True
+              model["training"]["license_policy"] = "UCI PhiUSIIL CC BY 4.0 only" if "url-" in name else "UCI SMS Spam Collection CC BY 4.0 only"
+              auc = model["metrics"]["test_roc_auc"]
+              fpr = model["metrics"]["at_high_threshold"]["false_positive_rate"]
+              if auc < min_auc or fpr > max_fpr:
+                  raise SystemExit(f"{model_name} did not meet candidate gate: AUC={auc:.4f}, FPR={fpr:.4f}")
+              path.write_text(json.dumps(model, sort_keys=True, separators=(",", ":")) + "\\n")
+              print(f"{model_name}: AUC={auc:.4f}; high-threshold FPR={fpr:.4f}; candidate only")
+          PY
+      - name: Upload candidate artifacts and provenance
+        uses: actions/upload-artifact@v4
+        with:
+          name: satark-licensed-ml-candidates
+          path: |
+            artifacts/*.json
+            ml/.datasets/uci/provenance.json
+          if-no-files-found: error
+          retention-days: 14
