@@ -38,6 +38,9 @@ Status meanings: **PASS** = evidence-backed; **FAIL** = executed and failed; **B
 | Browser/Python detection parity | PASS | Generated Python reference fixture and browser regression suite |
 | Detection quality metrics (independent) | NOT TESTED | No independently labelled holdout corpus or real-world labelled data |
 | Detection behaviour on author-labelled scenarios | PASS (measured) | `docs/DETECTION_EVALUATION.md`; committed `evaluation/detection/results.json` is checked against a fresh run; known misses and false alarms are listed |
+| Linux collectors: process lineage/redacted command line, persistence paths, privilege indicators | PASS (unit) | `tests/test_native_sensor_collectors.py`; not run on a live endpoint |
+| Signed intelligence packs (File Guard) | PASS (unit) | `tests/test_intel_pack.py`; no real feed or publisher key exercised |
+| Model promotion gate and rollback | PASS (unit) | `tests/test_model_promotion.py`; no production promotion performed |
 | Native command lost-ack, expiry, at-most-once, restart | PASS | `tests/test_native_command_lifecycle.py` |
 | Sensor rotation, revocation, membership removal/demotion, orphan revoke | PASS | `tests/test_firstlight_native_key_lifecycle.py` |
 | Filesystem/S3 reconciliation logic | PASS | Filesystem and fake-S3 tests; real bucket remains untested |
@@ -73,3 +76,9 @@ A PASS in CI is valid only for the exact commit SHA shown in that workflow run. 
 ## Final status (2026-12-11)
 
 Owner-run acceptance steps are listed in [OWNER_ACCEPTANCE_RUNBOOK.md](OWNER_ACCEPTANCE_RUNBOOK.md). Licence screen: [LICENCE_REVIEW.md](LICENCE_REVIEW.md). Container image builds were not run in the build sandbox (registry access blocked); CI runs the FIRSTLIGHT container validation, which passed on the head SHA.
+
+## Update (2026-12-12)
+
+Since the 2026-12-11 status: detection rules moved to version 1.2.0 (slow and distributed guessing, package-build and lone-IRC false-alarm reductions) with a second author-labelled holdout (precision 0.79, recall 0.73 on 15 scenarios; see `docs/DETECTION_EVALUATION.md`); the Linux sensor gained process lineage, redacted command lines, persistence-path and privilege indicators; IP block requests are capped per hour and per sensor and duplicate in-flight blocks are refused; signed intelligence packs, a model promotion gate and synthetic stress sets were added; superseded v1 models and the v1 PDF trainer were removed; a test now fails if the web app calls an API path nothing serves. Nothing in this update changes the NOT RELEASE-ACCEPTED decisions above: they still need the owner-run hardware, signing and hosted checks.
+
+Not implemented (decision, not oversight): additional live response actions (process kill, file quarantine, service control). Each would run with host privileges chosen by a server-approved command and cannot be verified without a disposable Linux host, so they are left out rather than shipped untested. The URL-host model's tendency to flag benign prefixed hostnames is documented in `docs/MODEL_CARDS.md` and is not fixed.
