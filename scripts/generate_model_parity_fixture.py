@@ -24,17 +24,25 @@ def band(model, s):
 
 
 def build():
-    um = json.loads((ROOT / "ml/models/url-host-v3.json").read_text())
-    mm = json.loads((ROOT / "ml/models/message-v2.json").read_text())
+    url_path = ROOT / "ml/models/url-host-v3.json"
+    message_path = ROOT / "ml/models/message-v2.json"
+    um = json.loads(url_path.read_text()) if url_path.exists() else None
+    mm = json.loads(message_path.read_text()) if message_path.exists() else None
     em = json.loads((ROOT / "ml/models/email-v2.json").read_text())
     hosts = []
     for h in HOSTS:
+        if um is None:
+            hosts.append({"host": h})
+            continue
         s = um["bias"] + sum(um["weights"].get(t, 0.0) for t in U.feature_tokens(U.doc(h)))
         hosts.append({"host": h, "model": "url", "score": s, "band": band(um, s)})
     msgs = []
     for m in MESSAGES + LONG:
         t = m.strip()
         model, model_name = (em, "email") if len(t) >= 300 else (mm, "message")
+        if model is None:
+            msgs.append({"text": m})
+            continue
         clipped = t[: model["max_chars"]]
         s = model["bias"] + sum(model["weights"].get(t_, 0.0) for t_ in M.feature_tokens(clipped))
         msgs.append({"text": m, "model": model_name, "score": s, "band": band(model, s)})
