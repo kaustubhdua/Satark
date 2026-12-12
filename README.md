@@ -138,7 +138,7 @@ Additional check: 6,000 Enron-Spam messages that were not used in training score
 
 ## Known limitations
 
-- The three shipped learned models are weak, advisory signals for short messages, emails and PDF structure. No learned URL or image model is shipped while mixed-source licensing and image provenance are resolved; deterministic URL checks and local image metadata, ELA measurements, QR decoding and SHA-256 remain available.
+- The two shipped learned models are weak, advisory signals for email wording and PDF structure. Short-message, URL and image learned scoring is withheld until source rights and provenance are cleared; deterministic URL checks and local image metadata, ELA measurements, QR decoding and SHA-256 remain available.
 - File Guard is static inspection: no sandbox execution and no cloud reputation lookups. On Android, periodic rescans use WorkManager (15-minute minimum, not an exact timer), so there is no second-by-second, always-on monitoring.
 - Browser-only data is lost if site data is cleared; use the backup export.
 - Reputation feeds (VirusTotal and similar) are deliberately not included.
