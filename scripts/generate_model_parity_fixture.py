@@ -5,7 +5,7 @@ import json, sys
 from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-from ml import train_message_model as M, train_pdf_v2 as P2  # noqa: E402
+from ml import train_url_model as U, train_message_model as M, train_pdf_v2 as P2  # noqa: E402
 
 HOSTS = ["google.com", "paypal.com", "github.com", "paypa1-secure-login.000webhostapp.com", "secure-update-account.xyz",
          "login-microsoftonline.verify-id.top", "192.168.1.10", "203.0.113.7", "a.b.c.d.e.f.g.example.org", "xn--80ak6aa92e.com",
@@ -24,18 +24,20 @@ def band(model, s):
 
 
 def build():
-    # URL learned scoring is withheld pending rights-cleared UCI-only candidate promotion.
-    hosts = [{"host": h} for h in HOSTS]
+    um = json.loads((ROOT / "ml/models/url-host-v3.json").read_text())
+    mm = json.loads((ROOT / "ml/models/message-v2.json").read_text())
     em = json.loads((ROOT / "ml/models/email-v2.json").read_text())
+    hosts = []
+    for h in HOSTS:
+        s = um["bias"] + sum(um["weights"].get(t, 0.0) for t in U.feature_tokens(U.doc(h)))
+        hosts.append({"host": h, "model": "url", "score": s, "band": band(um, s)})
     msgs = []
     for m in MESSAGES + LONG:
         t = m.strip()
-        if len(t) < 300:
-            msgs.append({"text": m})
-            continue
-        text = t[: em["max_chars"]]
-        s = em["bias"] + sum(em["weights"].get(t_, 0.0) for t_ in M.feature_tokens(text))
-        msgs.append({"text": m, "model": "email", "score": s, "band": band(em, s)})
+        model, model_name = (em, "email") if len(t) >= 300 else (mm, "message")
+        clipped = t[: model["max_chars"]]
+        s = model["bias"] + sum(model["weights"].get(t_, 0.0) for t_ in M.feature_tokens(clipped))
+        msgs.append({"text": m, "model": model_name, "score": s, "band": band(model, s)})
     pm = json.loads((ROOT / "ml/models/pdf-v2.json").read_text())
     pdf_cases = [
         {"pdfsizeKb": 12.0, "pages": 1, "isEncrypted": 0, "obj": 14, "endobj": 14, "stream": 3, "endstream": 3, "xref": 1, "trailer": 1, "startxref": 1, "objstm": 0, "js": 1, "javascript": 1, "aa": 0, "openaction": 1, "acroform": 0, "jbig2": 0, "richmedia": 0, "launch": 0, "embeddedfile": 0, "xfa": 0},
