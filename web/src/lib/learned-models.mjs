@@ -1,11 +1,10 @@
 // Inference for SATARK's trained models (see ml/; each model file carries its held-out metrics). Dependency-free and
 // bit-for-bit compatible with the Python reference (ml/train_*.py); parity is enforced by tests.
-import urlModel from './models/url-host-v2.json' with { type: 'json' };
 import messageModel from './models/message-v1.json' with { type: 'json' };
 import emailModel from './models/email-v2.json' with { type: 'json' };
 import pdfModel from './models/pdf-v2.json' with { type: 'json' };
 
-export const MODELS = { url: urlModel, message: messageModel, email: emailModel, pdf: pdfModel };
+export const MODELS = { message: messageModel, email: emailModel, pdf: pdfModel };
 
 // Messages shorter than this are scored by the SMS model, longer ones by the email model.
 export const EMAIL_MIN_CHARS = 300;
@@ -226,7 +225,7 @@ export function scoreImage(_stats) {
 }
 
 export function modelSummary() {
-  return ['url', 'message', 'email', 'pdf'].map((k) => ({
+  return ['message', 'email', 'pdf'].map((k) => ({
     name: MODELS[k].name, trained_on: MODELS[k].training.phishing_source || MODELS[k].training.source,
     test_roc_auc: Number(MODELS[k].metrics.test_roc_auc.toFixed(3)),
     recall_at_high: Number(MODELS[k].metrics.at_high_threshold.recall.toFixed(3)),
