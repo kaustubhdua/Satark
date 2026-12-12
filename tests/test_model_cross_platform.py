@@ -91,16 +91,17 @@ class CrossPlatformInference(unittest.TestCase):
                 if j["version"] is not None:
                     self.assertEqual(p["version"], j["version"], label)
                 compared += 1
-        self.assertGreater(compared, 500)
+        self.assertGreater(compared, 200)
 
-    def test_url_and_image_inference_are_withheld_until_provenance_is_approved(self):
+    def test_url_image_and_short_message_inference_are_withheld_until_provenance_is_approved(self):
         from ml.inference import score_image
         valid = {"width": 128, "height": 128, "elaMean": 3, "elaStd": 4, "elaHighRatio": 0.03,
                  "lapMean": 10, "lapStd": 12, "flatRatio": 0.4, "satMean": 0.5}
         self.assertIsNone(score_image(valid))
         self.assertIsNone(score_image({**valid, "width": True}))
-        from ml.inference import score_host
+        from ml.inference import score_host, score_message
         self.assertIsNone(score_host("example.com"))
+        self.assertIsNone(score_message("Verify your account password now"))
 
     def test_versions_and_thresholds_are_published(self):
         from ml import inference as py
