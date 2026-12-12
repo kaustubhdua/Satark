@@ -141,16 +141,10 @@
    "band": "elevated"
   },
   {
-   "text": "",
-   "model": "message",
-   "score": -4.367371,
-   "band": "low"
+   "text": ""
   },
   {
-   "text": "   ",
-   "model": "message",
-   "score": -4.367371,
-   "band": "low"
+   "text": "   "
   },
   {
    "text": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
@@ -192,7 +186,7 @@
  "pdfs": [
   {
    "stats": {
-    "pdfsizeKb": 12.0,
+    "pdfsizeKb": 12,
     "pages": 1,
     "isEncrypted": 0,
     "obj": 14,
@@ -219,7 +213,7 @@
   },
   {
    "stats": {
-    "pdfsizeKb": 120.0,
+    "pdfsizeKb": 120,
     "pages": 5,
     "isEncrypted": 0,
     "obj": 45,
@@ -253,8 +247,8 @@
     "elaMean": 2.1,
     "elaStd": 2.4,
     "elaHighRatio": 0.01,
-    "lapMean": 10.0,
-    "lapStd": 12.0,
+    "lapMean": 10,
+    "lapStd": 12,
     "flatRatio": 0.35,
     "satMean": 0.45
    }
@@ -264,10 +258,10 @@
     "width": 1920,
     "height": 1080,
     "elaMean": 6.5,
-    "elaStd": 7.0,
+    "elaStd": 7,
     "elaHighRatio": 0.12,
-    "lapMean": 28.0,
-    "lapStd": 35.0,
+    "lapMean": 28,
+    "lapStd": 35,
     "flatRatio": 0.12,
     "satMean": 0.25
    }
