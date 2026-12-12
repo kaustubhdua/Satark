@@ -5,7 +5,7 @@ import json, sys
 from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-from ml import train_url_model as U, train_message_model as M, train_pdf_v2 as P2, train_image_model as I  # noqa: E402
+from ml import train_url_model as U, train_message_model as M, train_pdf_v2 as P2  # noqa: E402
 
 HOSTS = ["google.com", "paypal.com", "github.com", "paypa1-secure-login.000webhostapp.com", "secure-update-account.xyz",
          "login-microsoftonline.verify-id.top", "192.168.1.10", "203.0.113.7", "a.b.c.d.e.f.g.example.org", "xn--80ak6aa92e.com",
@@ -50,19 +50,12 @@ def build():
         vec = [float(c[k]) for k in pm["feature_names"]]
         s = P2.score_gbdt_json(pm, vec)
         pdfs.append({"stats": c, "score": s, "band": band(pm, s)})
-    im = json.loads((ROOT / "ml/models/image-v1.json").read_text())
     img_cases = [
         {"width": 1024, "height": 1024, "elaMean": 2.1, "elaStd": 2.4, "elaHighRatio": 0.01, "lapMean": 10.0, "lapStd": 12.0, "flatRatio": 0.35, "satMean": 0.45},
         {"width": 1920, "height": 1080, "elaMean": 6.5, "elaStd": 7.0, "elaHighRatio": 0.12, "lapMean": 28.0, "lapStd": 35.0, "flatRatio": 0.12, "satMean": 0.25},
     ]
-    images = []
-    for c in img_cases:
-        toks = I.extract_image_tokens(
-            c["width"], c["height"], c["elaMean"], c["elaStd"], c["elaHighRatio"],
-            c["lapMean"], c["lapStd"], c["flatRatio"], c["satMean"],
-        )
-        s = im["bias"] + sum(im["weights"].get(t_, 0.0) for t_ in toks)
-        images.append({"stats": c, "score": s, "band": band(im, s)})
+    # Image feature extraction remains available for research, but no learned image model is shipped.
+    images = [{"stats": c} for c in img_cases]
     return {"hosts": hosts, "messages": msgs, "pdfs": pdfs, "images": images}
 
 
