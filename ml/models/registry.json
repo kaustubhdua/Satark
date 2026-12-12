@@ -78,8 +78,8 @@
       "name": "satark-message-v1",
       "task": "short-message-phishing",
       "version": "1.0.0",
-      "status": "production",
-      "artifact": "ml/models/message-v1.json",
+      "status": "withdrawn",
+      "artifact": null,
       "sha256": "5de341e2b6beb5d96e7a2b14e71b4a8f02d7e7bc38ace9557a95687f5b4dc435",
       "artifact_bytes": 123701,
       "architecture": "L2 binary logistic regression (6,000 word 1-2-gram + cue tokens)",
@@ -105,7 +105,9 @@
         }
       },
       "previous_version": null,
-      "limitations": "Advisory signal for short English text (<300 chars); not calibrated probability."
+      "limitations": "Advisory signal for short English text (<300 chars); not calibrated probability.",
+      "withdrawn_at": "2026-12-12",
+      "withdrawal_reason": "Removed pending rights review: the short-email mirror used alongside UCI SMS has no verified exact upstream relationship or original Kaggle source terms."
     },
     {
       "name": "satark-email-v1",
