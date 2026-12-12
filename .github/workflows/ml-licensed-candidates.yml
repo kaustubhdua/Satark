@@ -98,7 +98,7 @@ jobs:
               fpr = metrics["at_high_threshold"]["false_positive_rate"]
               if auc < spec["min_auc"] or fpr > spec["max_fpr"]:
                   raise SystemExit(f"{spec['name']} failed candidate gate: AUC={auc:.4f}, FPR={fpr:.4f}")
-              payload = (json.dumps(model, sort_keys=True, separators=(",", ":")) + "\\n").encode()
+              payload = (json.dumps(model, sort_keys=True, separators=(",", ":")) + "\n").encode()
               Path(spec["destination"]).write_bytes(payload)
               registry["models"].append({
                   "name": spec["name"],
@@ -117,7 +117,7 @@ jobs:
                   "limitations": spec["limitations"],
               })
               print(f"{spec['name']}: AUC={auc:.4f}; high-threshold FPR={fpr:.4f}; candidate only")
-          Path("artifacts/model-registry-preview.json").write_text(json.dumps(registry, indent=2, sort_keys=True) + "\\n")
+          Path("artifacts/model-registry-preview.json").write_text(json.dumps(registry, indent=2, sort_keys=True) + "\n")
           PY
       - name: Generate candidate cross-platform parity corpus
         run: |
