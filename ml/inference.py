@@ -14,7 +14,7 @@ from typing import Any
 
 from ml import train_message_model as _message
 from ml import train_url_model as _url
-from ml import train_pdf_v2 as _pdf
+from ml import train_pdf_model as _pdf
 
 MODEL_DIR = Path(__file__).resolve().parent / "models"
 EMAIL_MIN_CHARS = 300
