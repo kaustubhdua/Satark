@@ -1,22 +1,24 @@
 # Models
 
-Two learned models ship as plain JSON weight tables in `ml/models/` (copied byte-for-byte to
+Four learned models ship as plain JSON weight tables in `ml/models/` (copied byte-for-byte to
 `web/src/lib/models/`). The browser and Python score identically; `tests/` checks parity to 1e-9. Scores are advisory
 triage signals, never calibrated probabilities or safety verdicts.
 
 | Model | Name | Training examples | Test ROC-AUC | Recall (high) | False-positive rate (high) |
 |---|---|---:|---:|---:|---:|
+| URL hostname | `satark-url-host-v3` | 160,000 | 0.9231 | 0.7001 | 0.0089 |
+| Short message | `satark-message-v2` | 5,145 | 0.9776 | 0.9359 | 0.0046 |
 | E-mail | `satark-email-v2` | 6,160 | 0.9715 | 0.8275 | 0.0206 |
 | PDF structure | `satark-pdf-v2` | 7,419 | 0.9965 | 0.8874 | 0.0033 |
 
 Held-out metrics come from each active model file's `metrics` block. Data sources and terms are in `NOTICE.md`.
-The former `satark-url-host-v1/v2`, `satark-image-v1` and `satark-message-v1` artifacts were withdrawn from
-inference and distribution. URL-v2 used a Tranco composite with mixed provider terms and no recorded list ID; the
-image source had no documented licence; and the short-message model used a mirror whose exact upstream rights were
-not established. Deterministic URL checks, local image metadata/ELA/QR signals and email/PDF learned scoring remain
-available, but no learned URL, image or short-message score is emitted. The candidate workflow trains UCI-only URL
-and SMS models; neither is promoted automatically. A future image model still requires approved redistributable data,
-at least five distinct sources per class, an untouched external benchmark and browser/Python parity.
+The former `satark-url-host-v1/v2`, `satark-message-v1` and `satark-image-v1` artifacts were withdrawn. The
+active URL v3 and message v2 weights were retrained from UCI-only CC BY 4.0 sources: PhiUSIIL hosts (80,000 per
+class, registered-domain-disjoint split) and the privacy-minimized SMS Spam Collection (exact duplicates removed).
+The old Tranco composite and short-email mirror are not used. Image review still uses local metadata, ELA and QR
+signals but emits no learned authenticity score. The candidate workflow uploads review branches; promotion remains
+a separate, tested code change. A future image model still requires approved redistributable data, at least five
+distinct sources per class, an untouched external benchmark and browser/Python parity.
 
 ## Additional committed research data
 
@@ -35,8 +37,8 @@ python ml/train_pdf_model.py --data <feature-csv>
 python ml/train_image_model.py --cache <feature-csv>
 ```
 
-The prior URL models were withdrawn rather than carried forward because their benign-list rights were not established.
-The new candidate workflow uses only UCI PhiUSIIL (CC BY 4.0) and applies registered-domain-disjoint splits.
+The active URL v3 model uses only UCI PhiUSIIL (CC BY 4.0), hostname-only preprocessing and registered-domain-disjoint
+splits. No popularity-list benchmark is claimed.
 
 ## Checks run on 2026-12-05
 
@@ -54,7 +56,7 @@ The dedicated `.github/workflows/ml-licensed-candidates.yml` builds URL and SMS 
 records provenance, applies minimum ROC-AUC/FPR gates and uploads artifacts for review. Candidate status is not
 production promotion.
 
-The two JSON files in `ml/models/` are the currently shipped weight artifacts. Reviewed, redistributable training data now lives under `ml/datasets/raw/`; larger corpora are acquired into the ignored `ml/.datasets/` cache.
+The four JSON files in `ml/models/` are the currently shipped weight artifacts. Reviewed, redistributable training data now lives under `ml/datasets/raw/`; larger corpora are acquired into the ignored `ml/.datasets/` cache.
 
 The new dataset work creates candidate artifacts and deliberately does not overwrite shipped weights. A successful training run is not proof of generalization. Keep candidate weights separate until source/time-held-out evaluation, threshold validation, model-card review and JavaScript/Python inference parity pass.
 
