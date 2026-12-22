@@ -17,6 +17,15 @@ function isFirstlightBackendUrl(value, allowLocalHttp = true) {
   }
 }
 
+/**
+ * True when this deployment has the hosted SATARK API (accounts, shared cases). The same rule as the health check's
+ * persistentStorage.configured, so server-rendered pages and the browser's own check agree.
+ * @param {Record<string, string | undefined>} [env={}]
+ */
+export function hostedApiConfigured(env = {}) {
+  return isFirstlightBackendUrl(env.SATARK_API_INTERNAL_URL, env.VERCEL !== '1');
+}
+
 /** @param {Record<string, string | undefined>} [env={}] */
 export function buildHealthSnapshot(env = {}) {
   const localModelConfigured = hasValue(env.SATARK_OLLAMA_BASE_URL) && hasValue(env.SATARK_OLLAMA_MODEL);
@@ -24,7 +33,7 @@ export function buildHealthSnapshot(env = {}) {
   // self-hosted API through SATARK_API_INTERNAL_URL with the user's session, so
   // that URL is the only setting the web tier needs for them. The API's own
   // service token and sensor encryption keys stay on the API.
-  const persistentStorageConfigured = isFirstlightBackendUrl(env.SATARK_API_INTERNAL_URL, env.VERCEL !== '1');
+  const persistentStorageConfigured = hostedApiConfigured(env);
   const redisUrlPresent = hasValue(env.UPSTASH_REDIS_REST_URL);
   const redisTokenPresent = hasValue(env.UPSTASH_REDIS_REST_TOKEN);
   const redisUrlValid = isAcceptableRedisRestUrl(env.UPSTASH_REDIS_REST_URL);

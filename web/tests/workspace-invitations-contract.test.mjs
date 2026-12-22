@@ -4,7 +4,7 @@ import { readFile } from 'node:fs/promises';
 
 const backend = await readFile(new URL('../../satark_backend.py', import.meta.url), 'utf8');
 const auth = await readFile(new URL('../src/lib/satark-auth.ts', import.meta.url), 'utf8');
-const login = await readFile(new URL('../src/app/login/page.tsx', import.meta.url), 'utf8');
+const login = await readFile(new URL('../src/app/login/login-client.tsx', import.meta.url), 'utf8');
 const acceptPage = await readFile(new URL('../src/app/accept-invitation/page.tsx', import.meta.url), 'utf8');
 
 test('workspace invitations are expiring, digested, role-bounded and single-use', () => {

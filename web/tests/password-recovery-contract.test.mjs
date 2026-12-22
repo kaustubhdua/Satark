@@ -35,7 +35,7 @@ test('optional email verification uses one-time digested tokens and requires SMT
 
 test('browser email verification removes the token from history and supports resend', async () => {
   const page = await readFile(new URL('../src/app/verify-email/page.tsx', import.meta.url), 'utf8');
-  const login = await readFile(new URL('../src/app/login/page.tsx', import.meta.url), 'utf8');
+  const login = await readFile(new URL('../src/app/login/login-client.tsx', import.meta.url), 'utf8');
   assert.match(auth, /\/api\/auth\/email-verification\/complete/);
   assert.match(auth, /\/api\/auth\/email-verification\/request/);
   assert.match(page, /params\.get\('token'\)/);

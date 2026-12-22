@@ -33,7 +33,7 @@ test('loading a saved case keeps uploaded original files out of the FIRSTLIGHT i
 });
 
 test('sign-in page offers password recovery and verification resend', async () => {
-  const login = await source('../src/app/login/page.tsx');
+  const login = await source('../src/app/login/login-client.tsx');
   assert.match(login, /setRecovering\(true\)[^\n]*Forgot password\?/);
   assert.match(login, /setVerificationPending\(true\);\s*setMode\('signin'\)/);
   assert.match(login, /if \(\/verify your email\/i\.test\(message\)\) setVerificationPending\(true\)/);
