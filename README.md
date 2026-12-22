@@ -4,7 +4,7 @@ Privacy-first scam and incident analysis with an arcade-style interface. SATARK 
 
 ## Project ownership
 
-SATARK is owned and maintained by Kaustubh Dua (`@kaustubhdua`). Historical commit authorship and third-party attribution remain unchanged.
+SATARK is owned and maintained by Kaustubh Dua (`@kaustubhdua`). Commit history on `main` is attributed to this account; third-party code, dataset and licence attribution is kept in [`NOTICE.md`](NOTICE.md).
 
 <p>
   <img src="assets/screens/home.png" alt="SATARK home" width="49%">
