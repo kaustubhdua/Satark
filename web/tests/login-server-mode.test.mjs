@@ -25,3 +25,18 @@ test('the login page is rendered with the server-known mode and has no indefinit
   assert.doesNotMatch(client, /Checking how this site keeps your workspace/);
   assert.match(client, /Sign in securely/);
 });
+
+test('sign-in fields stay disabled until the page is interactive, so early typing is never wiped', () => {
+  // Regression: after MFA was disabled the page reloaded, the server-rendered form took typing before hydration, and
+  // React reset the fields to empty, so "Sign in securely" submitted nothing.
+  const client = fs.readFileSync(new URL('../src/app/login/login-client.tsx', import.meta.url), 'utf8');
+  assert.match(client, /const \[ready, setReady\] = useState\(false\);\s*useEffect\(\(\) => \{ setReady\(true\); \}, \[\]\);/);
+  for (const id of ['email', 'password', 'mfa-code']) {
+    for (const tag of client.match(new RegExp(`<input id="${id}"[^>]*>`, 'g')) ?? []) assert.match(tag, /disabled=\{!ready\}/, id);
+  }
+  assert.equal((client.match(/<input id="email"/g) ?? []).length, 2);
+  for (const label of ['Send recovery link', "mode === 'signin' ? 'Sign in securely'"]) {
+    const at = client.indexOf(label);
+    assert.ok(at > 0 && client.lastIndexOf('disabled={busy || !ready}', at) > client.lastIndexOf('<button', at) - 1, label);
+  }
+});
