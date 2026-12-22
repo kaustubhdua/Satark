@@ -98,3 +98,34 @@ Additional live response actions (process kill, file quarantine, service stop) a
 | Every-control browser test | NOT TESTED | Draft on branch `web/every-button-test-wip` |
 | Endpoint actions on a live Linux host | NOT TESTED | Needs a disposable systemd host |
 
+## 2026-12-18 manual local browser observations
+
+These are interactive checks against the local `ops/overnight` worktree, not automated tests, hosted acceptance, or release evidence for other routes.
+
+| Workflow | Observed result | Boundary |
+|---|---|---|
+| PDF review with `web/tests/synthetic-scanned.pdf` (20.8 KiB, one page) | Local PDF load and structure summary worked. The page reported no selectable text; optional English OCR completed and returned extracted content plus one urgency indicator. | OCR may misread text; the app reported local processing and no upload. This does not establish parser safety or OCR accuracy on other documents. |
+| Message analysis with synthetic SBI-lookalike urgency text | Returned a PHISHING triage label, score 90/100 and seven warning signs, with independent-verification guidance. | One harmless synthetic input only; not an accuracy or safety claim. |
+| URL inspector | Synthetic `.invalid` SBI-lookalike URL produced a brand-impersonation warning and showed host/path/query-key details. | Page was not visited, DNS-resolved or sent to threat intelligence; one input only. |
+| Reports | Browser-only notes generated TXT, JSON, HTML and PDF downloads. | No hosted case/report persistence; generated files were not reopened or tamper-checked. |
+| Cases and sign-in | Cases screen reported that an authenticated workspace is required; sign-in form rendered without submitting credentials. | Requires configured hosted identity and workspace membership. |
+| Video frames | Two-second synthetic WebM was sampled locally; six frames and hashes were shown with low advisory signals. | No audio analysis or deepfake verdict; one synthetic clip only. |
+| Scam Challenge | Level 1 started and one synthetic scenario answer updated score and feedback. | Full challenge progression and cross-session persistence not checked. |
+| FIRSTLIGHT | Browser-only workspace and empty evidence ledger loaded; case save remained unavailable before adding evidence. Code review found the picker omitted `.jsonl` although the importer supports it; the picker now advertises JSON, JSONL and CSV. | The format-acceptance regression assertion was added but not run, respecting the request not to run tests. No authenticated case save, real sensor ingestion, hosted storage, worker, response or external verification was available in that session. |
+| Linux sensor | Two harmless synthetic SSH failure lines yielded two low-severity detections and export controls. | No real endpoint, installed sensor, FIRSTLIGHT import or live response was exercised. |
+| Accuracy page and tool directory | Both loaded; accuracy page described advisory scores and dataset limitations. | Claims and metrics were not independently reproduced in this manual session. |
+
+The manual session did not exercise QR decoding, image analysis, Android, hosted/provider flows, or authenticated persistence. Automated tests were not run by request. Do not carry these observations forward as release acceptance.
+
+## 2026-12-22 automated acceptance (production and localhost)
+
+| Check | Production (`satark-rose.vercel.app`, build `f558ed78`) | Localhost |
+|---|---|---|
+| `scripts/smoke_hosted_api.py` (23 steps: accounts, MFA, cases, evidence, isolation, sensor signing, investigation queue) | 23/23 | 22/23 on SQLite; the miss is row-level security, which SQLite does not have |
+| `web/tests/hosted-journey.mjs` (13 stages, sign-up to disabling MFA) | passed | passed |
+| `web/tests/every-control.mjs` | 13 account-independent pages, desktop and 375 px, 536 controls | all 23 pages, desktop and 375 px |
+| Investigation worker drain | 1 production job completed with the worker role | queued job completed |
+
+Bugs found and fixed while testing: the sign-in page rendered no form without JavaScript (PR #298), and the
+server-rendered form lost typing before the page was interactive (PR #299). Not exercised: email delivery (no SMTP),
+live response actions (off by design), the scheduled worker workflow (its secret is not set yet).
