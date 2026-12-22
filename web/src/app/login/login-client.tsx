@@ -34,6 +34,10 @@ export default function LoginClient({ hostedByServer }: { hostedByServer: boolea
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
+  // The server renders the sign-in form before React takes over the page. Fields typed into before that would be
+  // reset to their empty state, so they stay disabled until the page is interactive (normally a moment).
+  const [ready, setReady] = useState(false);
+  useEffect(() => { setReady(true); }, []);
 
   async function loadWorkspaces() {
     const current = await getSession();
@@ -248,21 +252,21 @@ export default function LoginClient({ hostedByServer }: { hostedByServer: boolea
                 <p className="muted">Enter your account email. For privacy, we show the same confirmation whether or not an account exists.</p>
                 <form onSubmit={submitRecovery}>
                   <label className="field-label" htmlFor="email">Email address</label>
-                  <input id="email" type="email" autoComplete="email" required maxLength={254} value={email} onChange={e => setEmail(e.target.value)} />
-                  <button className="btn btn-primary" type="submit" disabled={busy}>{busy ? 'Please wait…' : 'Send recovery link'}</button>
+                  <input id="email" type="email" disabled={!ready} autoComplete="email" required maxLength={254} value={email} onChange={e => setEmail(e.target.value)} />
+                  <button className="btn btn-primary" type="submit" disabled={busy || !ready}>{busy ? 'Please wait…' : 'Send recovery link'}</button>
                 </form>
                 <p className="muted"><button type="button" className="text-button" onClick={() => { setRecovering(false); setError(''); setNotice(''); }}>Back to sign in</button></p>
               </> : <>
                 <form onSubmit={submitAuth}>
                   <label className="field-label" htmlFor="email">Email address</label>
-                  <input id="email" type="email" aria-invalid={error ? true : undefined} aria-describedby={error ? "auth-error" : undefined} autoComplete="email" required maxLength={254} value={email} onChange={e => setEmail(e.target.value)} />
+                  <input id="email" type="email" disabled={!ready} aria-invalid={error ? true : undefined} aria-describedby={error ? "auth-error" : undefined} autoComplete="email" required maxLength={254} value={email} onChange={e => setEmail(e.target.value)} />
                   <label className="field-label" htmlFor="password">Password</label>
-                  <input id="password" type="password" aria-invalid={error ? true : undefined} aria-describedby={error ? "auth-error" : undefined} autoComplete={mode === 'signin' ? 'current-password' : 'new-password'} required minLength={12} maxLength={128} value={password} onChange={e => setPassword(e.target.value)} />
+                  <input id="password" type="password" disabled={!ready} aria-invalid={error ? true : undefined} aria-describedby={error ? "auth-error" : undefined} autoComplete={mode === 'signin' ? 'current-password' : 'new-password'} required minLength={12} maxLength={128} value={password} onChange={e => setPassword(e.target.value)} />
                   {mode === 'signin' && <>
                     <label className="field-label" htmlFor="mfa-code">Authenticator code or recovery code <span className="muted">(if enabled)</span></label>
-                    <input id="mfa-code" type="text" inputMode="text" autoComplete="one-time-code" maxLength={64} value={mfaCode} onChange={e => setMfaCode(e.target.value)} />
+                    <input id="mfa-code" type="text" disabled={!ready} inputMode="text" autoComplete="one-time-code" maxLength={64} value={mfaCode} onChange={e => setMfaCode(e.target.value)} />
                   </>}
-                  <button className="btn btn-primary" type="submit" disabled={busy}>{busy ? 'Please wait…' : mode === 'signin' ? 'Sign in securely' : 'Create account'}</button>
+                  <button className="btn btn-primary" type="submit" disabled={busy || !ready}>{busy ? 'Please wait…' : mode === 'signin' ? 'Sign in securely' : 'Create account'}</button>
                 </form>
                 {mode === 'signin' && <p className="muted"><button type="button" className="text-button" onClick={() => { setRecovering(true); setError(''); setNotice(''); }}>Forgot password?</button></p>}
                 <p className="muted">{mode === 'signin' ? 'New to SATARK?' : 'Already have an account?'} <button type="button" className="text-button" onClick={() => { setMode(mode === 'signin' ? 'signup' : 'signin'); setError(''); setNotice(''); }}>{mode === 'signin' ? 'Create an account' : 'Sign in'}</button></p>
