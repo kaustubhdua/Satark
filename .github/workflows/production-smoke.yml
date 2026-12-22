@@ -233,6 +233,8 @@ jobs:
         env:
           SATARK_SMOKE_EMAIL: ${{ secrets.SATARK_SMOKE_EMAIL }}
           SATARK_SMOKE_PASSWORD: ${{ secrets.SATARK_SMOKE_PASSWORD }}
+          # Base32 authenticator secret of the smoke account; required when the server enforces MFA.
+          SATARK_SMOKE_TOTP_SECRET: ${{ secrets.SATARK_SMOKE_TOTP_SECRET }}
         shell: bash
         run: |
           set -euo pipefail
@@ -257,10 +259,27 @@ jobs:
           body="$(mktemp)"
           trap 'rm -f "$jar" "$body"' EXIT
 
-          login_payload="$(jq -n --arg email "$SATARK_SMOKE_EMAIL" --arg password "$SATARK_SMOKE_PASSWORD" '{email:$email,password:$password}')"
+          mfa_code=""
+          if [[ -n "${SATARK_SMOKE_TOTP_SECRET:-}" ]]; then
+            # RFC 6238 TOTP (SHA-1, 6 digits, 30 s), standard library only. A code is accepted once, so start in a
+            # fresh window when the current one is about to end.
+            mfa_code="$(python - <<'PY'
+          import base64, hashlib, hmac, os, struct, time
+          secret = os.environ["SATARK_SMOKE_TOTP_SECRET"].strip().replace(" ", "").upper()
+          key = base64.b32decode(secret + "=" * (-len(secret) % 8))
+          if 30 - time.time() % 30 < 5:
+              time.sleep(30 - time.time() % 30 + 0.5)
+          digest = hmac.new(key, struct.pack(">Q", int(time.time() // 30)), hashlib.sha1).digest()
+          offset = digest[-1] & 0x0F
+          print(f"{(struct.unpack('>I', digest[offset:offset + 4])[0] & 0x7FFFFFFF) % 1000000:06d}")
+          PY
+          )"
+            echo "::add-mask::$mfa_code"
+          fi
+          login_payload="$(jq -n --arg email "$SATARK_SMOKE_EMAIL" --arg password "$SATARK_SMOKE_PASSWORD" --arg mfa "$mfa_code" '{email:$email,password:$password} + (if $mfa == "" then {} else {mfa_code:$mfa} end)')"
           login_status="$(curl "${protection_args[@]}" --silent --show-error --max-time 20 --output "$body" --cookie-jar "$jar" --cookie "$jar" --write-out '%{http_code}' -H 'Content-Type: application/json' --data "$login_payload" -H "Origin: $base" "$base/api/auth/login")"
           if [[ "$login_status" != "200" ]]; then
-            echo "::error::Dedicated production smoke account authentication failed with HTTP $login_status."
+            echo "::error::Dedicated production smoke account authentication failed with HTTP $login_status. If the server requires MFA, set SATARK_SMOKE_TOTP_SECRET."
             exit 1
           fi
 

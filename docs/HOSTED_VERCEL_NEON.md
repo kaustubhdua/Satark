@@ -20,6 +20,7 @@ Secrets were generated locally and are only in `C:\Users\kaust\.satark\` (owner-
 3. **Turn on the worker.** In GitHub, go to Settings → Secrets and variables → Actions → New repository secret. Name it `SATARK_WORKER_DATABASE_URL` and paste the value from `github-worker-secret.env`.
 4. **Merge** `ops/overnight` into `main`. Vercel deploys both projects.
 5. **Check it:** run `python scripts/smoke_hosted_api.py --base https://satark-rose.vercel.app --wait-for-worker 600`. It runs 23 checks, creates two `@example.test` accounts, and enrols MFA itself.
+6. **Let CI sign in after each deploy.** The Production smoke check signs in with a dedicated account and reads its workspace. On https://satark-rose.vercel.app/login, create an account used only for this (not your own), set up authenticator MFA, and before confirming, copy the setup key shown as text. Then create one workspace. In GitHub, add three repository secrets: `SATARK_SMOKE_EMAIL`, `SATARK_SMOKE_PASSWORD` and `SATARK_SMOKE_TOTP_SECRET` (the setup key). CI computes the 6-digit code from it and masks it in the log.
 
 ## What this mode does not do
 

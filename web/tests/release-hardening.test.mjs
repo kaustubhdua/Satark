@@ -210,3 +210,14 @@ test('native response routes use a separate privileged helper boundary', () => {
   assert.doesNotMatch(responseAgentUnit, /CAP_NET_ADMIN/);
 });
 
+
+test('authenticated production smoke can sign in when the server requires MFA', () => {
+  // Regression: production enforces MFA, so a password-only CI sign-in could never read workspace data.
+  const smoke = readFileSync(new URL('../../.github/workflows/production-smoke.yml', import.meta.url), 'utf8');
+  assert.match(smoke, /SATARK_SMOKE_TOTP_SECRET: \$\{\{ secrets\.SATARK_SMOKE_TOTP_SECRET \}\}/);
+  assert.match(smoke, /hashlib\.sha1/);
+  assert.match(smoke, /% 1000000:06d/);
+  assert.match(smoke, /echo "::add-mask::\$mfa_code"/);
+  assert.match(smoke, /if \$mfa == "" then \{\} else \{mfa_code:\$mfa\} end/);
+  assert.doesNotMatch(smoke, /echo "\$\{?SATARK_SMOKE_TOTP_SECRET/);
+});
