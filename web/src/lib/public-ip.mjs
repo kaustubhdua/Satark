@@ -1,4 +1,4 @@
-import { isIP } from 'node:net';
+import { isIP } from './ip-syntax.mjs';
 
 function ipv4Number(address) {
   return address.split('.').reduce((value, octet) => (value * 256) + Number(octet), 0) >>> 0;

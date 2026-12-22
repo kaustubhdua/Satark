@@ -1,0 +1,31 @@
+export type CausalFinding = { code: string; title: string; strength: string; nodes: string[]; evidence: string[]; explanation: string };
+export type CausalChain = {
+  root: string; rootProgram: string; rootStartObserved: boolean; processes: string[]; findings: CausalFinding[];
+  confidence: 'high' | 'medium' | 'low'; confidenceReason: string; note: string; evidence: string[];
+  affected: { filesChanged: string[]; filesDeleted: string[]; filesRead: string[]; programsRun: string[]; networkPeers: string[]; startupLocations: string[] };
+  timeline: { time: string; eventId: string; what: string }[];
+};
+export type PreventionOption = { kind: string; action: string; target: string; program?: string; covers: string[]; cost: number; sideEffects: string; requires: string };
+export type PreventionPlan = { chosen: PreventionOption[]; alternatives: PreventionOption[]; uncovered: string[]; totalCost: number; note: string };
+export type RuleProposal = { kind: string; path_prefix?: string; path?: string; peer?: string; programs?: string[]; why: string };
+export type RawEvent = Record<string, unknown>;
+export const MAX_EVENTS: number;
+export const PERSISTENCE: RegExp;
+export const SENSITIVE: RegExp;
+export function basename(path: string): string;
+export function normPath(path: string): string;
+export function isPublicAddress(text: string): boolean;
+export function normaliseEvent(raw: unknown): Record<string, unknown> | null;
+export function fromSysmon(records: RawEvent[]): RawEvent[];
+export function fromNativeSensor(records: RawEvent[], host?: string): RawEvent[];
+export function parseEventInput(text: string): { events: RawEvent[]; format: string };
+export function buildGraph(rawEvents: RawEvent[]): unknown;
+export function analyse(graph: unknown): unknown;
+export function reconstruct(rawEvents: RawEvent[]): unknown;
+export function planPrevention(graph: unknown, chain: CausalChain): PreventionPlan;
+export function ruleProposals(prevention: PreventionPlan): RuleProposal[];
+export function investigate(rawEvents: RawEvent[]): {
+  findings: CausalFinding[]; chains: CausalChain[]; nodes: number; edges: number; unattributedEvents: number; rejectedEvents: number;
+  unattributedNotable: { eventId: string; type: string; path: string; why: string; time: string }[];
+  prevention: { plan: PreventionPlan; rules: RuleProposal[] }[]; graphSize: { nodes: number; edges: number };
+};

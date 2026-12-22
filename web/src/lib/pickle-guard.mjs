@@ -22,6 +22,9 @@ export const PICKLE_LIMITS = Object.freeze({
   maxContainerItems: 256,
   maxNestedDepth: 4,
   maxReportedImports: 200,
+  maxImportEntries: 20_000,
+  maxNameChars: 300,
+  maxNpyHeaderBytes: 64 * 1024,
 });
 
 /** Extensions commonly used for pickle-based files. `.bin`/`.npy` are only trusted with a matching signature. */
@@ -39,17 +42,33 @@ const DANGER_GROUPS = [
     'code', 'codeop', 'runpy', 'importlib', 'imp', 'zipimport', 'pkgutil', 'timeit', 'cProfile', 'profile', 'trace', 'pdb', 'bdb',
     'marshal', 'ctypes', '_ctypes', 'types.CodeType', 'types.FunctionType', 'types.LambdaType', 'types.MethodType', 'types.ModuleType',
     'dill', 'cloudpickle', 'numpy.testing', 'numpy.f2py', 'numpy.distutils', 'numpy.ctypeslib',
-    'torch.utils.cpp_extension', 'torch.jit', 'torch.package', 'torch._dynamo', 'torch.compile']],
+    'torch.utils.cpp_extension', 'torch.jit', 'torch.package', 'torch._dynamo', 'torch.compile', 'torch._inductor', 'torch.utils.bottleneck', 'torch.utils.collect_env',
+    'dataclasses.make_dataclass', 'typing.ForwardRef', 'typing.get_type_hints', 'typing._eval_type', 'logging.config', 'pydoc', 'lib2to3', 'distutils', 'setuptools', 'pip',
+    'ensurepip', 'venv', 'cmd', 'idlelib', 'doctest', 'unittest', 'rlcompleter', 'faulthandler', 'pstats', 'IPython', 'ipykernel', 'jupyter_client', 'nbconvert', 'cffi',
+    '_posixsubprocess', '_winapi', 'msvcrt', 'winreg', '_winreg', 'pandas.eval', 'keras.layers.Lambda', 'tf_keras.layers.Lambda', 'tensorflow.keras.layers.Lambda']],
   ['reach into other code to call it', ['builtins.getattr', 'builtins.setattr', 'builtins.delattr', 'builtins.globals', 'builtins.locals',
-    'builtins.vars', 'operator.attrgetter', 'operator.methodcaller']],
-  ['read, change or delete files', ['builtins.open', 'builtins.file', 'io.open', 'io.FileIO', 'io.open_code', '_io', 'shutil', 'tempfile', 'glob', 'fileinput']],
+    'builtins.vars', 'operator.attrgetter', 'operator.methodcaller', 'operator.call', '_operator.attrgetter', '_operator.methodcaller', '_operator.call',
+    'builtins.map', 'builtins.filter', 'builtins.next', 'builtins.iter', 'builtins.dir', 'builtins.hasattr', 'builtins.super', 'builtins.classmethod',
+    'builtins.staticmethod', 'builtins.property', 'builtins.print', 'builtins.format', 'builtins.__build_class__', 'builtins.__loader__', 'builtins.__spec__']],
+  ['read, change or delete files', ['builtins.open', 'builtins.file', 'io.open', 'io.FileIO', 'io.open_code', '_io', 'shutil', 'tempfile', 'glob', 'fileinput',
+    'codecs.open', 'codecs.EncodedFile', 'argparse.FileType', 'zipfile', 'tarfile', 'sqlite3', 'scipy.io', 'numpy.save', 'numpy.savez', 'numpy.savez_compressed',
+    'numpy.savetxt', 'numpy.fromfile', 'numpy.memmap', 'numpy.loadtxt', 'numpy.genfromtxt', 'numpy.fromregex', 'numpy.DataSource', 'numpy.lib.format',
+    'numpy.lib._datasource', 'numpy.core.records.fromfile', 'torch.save', 'joblib.dump', 'joblib.numpy_pickle.dump', 'sklearn.externals.joblib.dump']],
   ['connect to the internet or open web pages', ['socket', '_socket', 'ssl', 'urllib', 'urllib2', 'urllib3', 'http', 'httplib', 'ftplib', 'smtplib',
-    'telnetlib', 'poplib', 'imaplib', 'nntplib', 'xmlrpc', 'xmlrpclib', 'requests', 'httpx', 'aiohttp', 'webbrowser', 'paramiko']],
+    'telnetlib', 'poplib', 'imaplib', 'nntplib', 'xmlrpc', 'xmlrpclib', 'requests', 'httpx', 'aiohttp', 'webbrowser', 'paramiko', 'sklearn.datasets', 'huggingface_hub.hf_hub_download', 'huggingface_hub.snapshot_download', 'huggingface_hub.login', 'huggingface_hub.HfApi',
+    'keras.utils.get_file', 'tensorflow.io', 'tensorflow.python.lib.io', 'tensorflow.python.ops.gen_io_ops', 'keras.models.load_model', 'tensorflow.keras.models.load_model']],
   ['load another file that can hide code', ['pickle', '_pickle', 'shelve', 'joblib.load', 'joblib.numpy_pickle.load', 'torch.load',
-    'torch.serialization.load', 'torch.hub', 'torch.storage._load_from_bytes', 'numpy.load', 'numpy.lib.npyio', 'numpy.lib._npyio_impl',
+    'torch.serialization.load', 'torch.hub', 'torch.storage._load_from_bytes', 'numpy.load', 'sklearn.externals.joblib.load', 'sklearn.externals.joblib.numpy_pickle.load', 'joblib.Parallel', 'joblib.parallel', 'joblib.externals', 'numpy.lib.npyio', 'numpy.lib._npyio_impl',
     'pandas.read_pickle', 'pandas.io.pickle']],
   ['control the Python program itself', ['sys', 'builtins.breakpoint', 'builtins.input', 'builtins.raw_input', 'builtins.exit', 'builtins.quit',
     'builtins.help', 'gc', 'atexit', 'site', 'sysconfig', 'resource', 'threading', '_thread', 'thread', 'concurrent']],
+];
+// Pattern rules for families too wide to list one by one.
+const DANGER_PATTERNS = [
+  [/^pathlib\.(?:\w+\.)*(?:write_text|write_bytes|open|unlink|rmdir|rename|replace|touch|mkdir|symlink_to|hardlink_to|chmod|lchmod|read_text|read_bytes|glob|rglob|iterdir|walk)$/, 'read, change or delete files'],
+  [/^pandas\.(?:read_\w+|io\.(?!pickle)\S+|(?:\w+\.)*to_(?:csv|pickle|json|excel|parquet|hdf|sql|feather|stata|html|latex|markdown|xml|clipboard|orc|gbq))$/, 'read, change or delete files'],
+  [/(?:^|\.)(?:from_pretrained|hf_hub_download|snapshot_download|cached_download|push_to_hub|upload_file|upload_folder|load_dataset)$/, 'connect to the internet or open web pages'],
+  [/^(?:tensorflow|keras|tf_keras)\b.*(?:\.Lambda$|lambda_layer|load_model$|get_file$|gen_io_ops|py_func$|py_function$|PyFunc)/, 'run hidden Python code'],
 ];
 const DANGEROUS = new Map();
 for (const [reason, prefixes] of DANGER_GROUPS) for (const p of prefixes) DANGEROUS.set(p, reason);
@@ -90,16 +109,46 @@ const LIBRARY_PREFIXES = ['numpy', 'torch', 'sklearn', 'scipy', 'pandas', 'xgboo
 
 const underPrefix = (full, prefix) => full === prefix || full.startsWith(`${prefix}.`);
 
-/** Classify one imported callable: risk is 'dangerous' | 'unknown' | 'library' | 'safe'. Never imports anything. */
+function dangerousReason(path) {
+  for (const [prefix, reason] of DANGEROUS) if (underPrefix(path, prefix)) return reason;
+  for (const [pattern, reason] of DANGER_PATTERNS) if (pattern.test(path)) return reason;
+  return null;
+}
+
+const EXCEPTION_NAME = /^[A-Z]\w*(?:Error|Exception|Warning|Exit|Interrupt)$/;
+
+/**
+ * Classify one imported callable: risk is 'dangerous' | 'unknown' | 'library' | 'safe'. Never imports anything.
+ * Python resolves a dotted `name` by walking attributes (protocol 4 STACK_GLOBAL), so `numpy` + `os.system` is
+ * `os.system`: every tail of a dotted name is judged on its own as well as the whole path.
+ */
 export function classifyImport(rawModule, rawName) {
-  const module = COMPAT_MODULES[rawModule] ?? String(rawModule);
+  const moduleText = String(rawModule);
+  const module = Object.hasOwn(COMPAT_MODULES, moduleText) ? COMPAT_MODULES[moduleText] : moduleText;
   const name = String(rawName);
+  if (module.length > PICKLE_LIMITS.maxNameChars || name.length > PICKLE_LIMITS.maxNameChars) {
+    // A name this long is never a real Python path. Keep only a short, bounded form so it cannot exhaust memory.
+    const m = module.slice(0, 100) + (module.length > 100 ? '...' : '');
+    const n = name.slice(0, 100) + (name.length > 100 ? '...' : '');
+    return { module: m, name: n, full: `${m}.${n} (${module.length} + ${name.length} characters)`, risk: 'dangerous', reason: 'use names far too long to be real Python names, which only serves to hide or crash a checker' };
+  }
   const full = `${module}.${name}`;
   const out = (risk, reason) => ({ module, name, full, risk, reason });
   if (!module || !name) return out('unknown', 'has an empty module or function name');
-  if (name.includes('.') && name.split('.').some(seg => seg.startsWith('__'))) return out('dangerous', 'reach into hidden parts of Python');
-  for (const [prefix, reason] of DANGEROUS) if (underPrefix(full, prefix)) return out('dangerous', reason);
+  const segments = name.split('.');
+  const dunder = segments.some(seg => seg.startsWith('__'));
+  if (segments.length > 1 && dunder) return out('dangerous', 'reach into hidden parts of Python');
+  const direct = dangerousReason(full);
+  if (direct) return out('dangerous', direct);
+  if (segments.length > 1) {
+    for (let i = 0; i < segments.length; i += 1) {
+      const tail = dangerousReason(segments.slice(i).join('.'));
+      if (tail) return out('dangerous', tail);
+    }
+  }
   if (SAFE_IMPORTS.has(full) || SAFE_PATTERNS.some(p => p.test(full))) return out('safe', 'is a standard building block for saved data');
+  if (dunder && module !== '__main__') return out('dangerous', 'reach into hidden parts of Python');
+  if (module === 'builtins' && name !== 'type' && !EXCEPTION_NAME.test(name)) return out('dangerous', 'reach into core Python functions that real model files do not need');
   if (LIBRARY_PREFIXES.some(p => underPrefix(module, p))) return out('library', 'belongs to a common data or machine-learning library');
   return out('unknown', 'is not a recognised part of common model formats');
 }
@@ -195,7 +244,11 @@ function newRecord() { return { imports: new Map(), counts: {}, protocol: 0, emb
 function recordImport(rec, module, name) {
   const c = classifyImport(module, name);
   const prev = rec.imports.get(c.full);
-  if (prev) prev.count += 1; else rec.imports.set(c.full, { ...c, count: 1 });
+  if (prev) prev.count += 1;
+  else {
+    if (rec.imports.size >= PICKLE_LIMITS.maxImportEntries) throw limited('the pickle names too many different Python functions to list them all');
+    rec.imports.set(c.full, { ...c, count: 1 });
+  }
   return c;
 }
 
@@ -568,11 +621,32 @@ export function parseNpyHeader(bytes) {
     if (bytes.length < 12) return { error: 'the NumPy header is cut off' };
     hlen = u32le(bytes, 8); start = 12;
   } else return { error: `unknown NumPy file version ${major}` };
+  if (hlen > PICKLE_LIMITS.maxNpyHeaderBytes) return { error: 'the NumPy header is unreasonably large' };
   if (start + hlen > bytes.length) return { error: 'the NumPy header is cut off' };
   const header = latin1(bytes.subarray(start, start + hlen));
-  const descr = /'descr'\s*:\s*('[^']*'|\[[\s\S]*\])/.exec(header);
+  const descr = findNpyDescr(header);
   if (!descr) return { error: 'the NumPy header has no data type' };
-  return { object: /'\|?O\d*'/.test(descr[1]), dataStart: start + hlen };
+  return { object: /'\|?O\d*'/.test(descr), dataStart: start + hlen };
+}
+
+/** Linear-time equivalent of /'descr'\s*:\s*('[^']*'|\[[\s\S]*\])/ (the greedy bracket form ends at the last ']'). */
+function findNpyDescr(header) {
+  const lastBracket = header.lastIndexOf(']');
+  const isSpace = c => c === ' ' || c === '\t' || c === '\n' || c === '\r' || c === '\f' || c === '\v';
+  for (let at = header.indexOf("'descr'"); at >= 0; at = header.indexOf("'descr'", at + 1)) {
+    let p = at + 7;
+    while (p < header.length && isSpace(header[p])) p += 1;
+    if (header[p] !== ':') continue;
+    p += 1;
+    while (p < header.length && isSpace(header[p])) p += 1;
+    if (header[p] === "'") {
+      const close = header.indexOf("'", p + 1);
+      if (close > 0) return header.slice(p, close + 1);
+    } else if (header[p] === '[' && lastBracket > p) {
+      return header.slice(p, lastBracket + 1);
+    }
+  }
+  return null;
 }
 
 const isZlibHeader = b => b.length >= 2 && (b[0] & 0x0f) === 8 && (b[0] >> 4) <= 7 && ((b[0] << 8) | b[1]) % 31 === 0;

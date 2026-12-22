@@ -271,6 +271,22 @@ satark-email-v3 catches 98% of phishing at 1% genuine false alarms, but its high
 - **Independent genuine mail never used for training, testing or tuning:** 25,162 TREC 2005 genuine emails, 0.86% before and 0.88% after.
 - Real SMS sets are unaffected (messages under 300 characters use the SMS model): Mishra & Soni and Bangladesh genuine stay at 0%.
 
+## Indian SMS rules round 6, from real user-reported texts (2026-12-16)
+
+- **Data (evaluation and rule writing only, never training):** the India-network subset of the IMC25 smishing dataset (github.com/reportsmishing/Smishing-Dataset-IMC25, also Mendeley znsk27yk3h; CC BY 4.0): 3,729 real scam texts reported by users, anonymised by replacing links, phone numbers and dates with tokens such as `<URL>`. It has no genuine messages. Because the tokens do not look like real messages, results are shown for the original rows and for rows with the tokens replaced by a short link and a ten-digit number.
+- **Fair split:** rows were split in two halves by a hash of the text. Wording was read from half 0 only; both halves are reported, and half 1 was never looked at while writing rules (`web/scripts/evaluate-sms-halves.mjs`).
+- **What was added:** a high-severity sign when a message threatens to block an account, net banking, card or SIM **and** asks you to update PAN, Aadhaar or KYC **and** carries a link or urgency; it stays quiet for branch advice, "never share", and success notices. A second sign for "electricity will be disconnected because your bill was not updated, call this officer/number", tolerant of the typos scammers use, and a third for "your card's reward points will expire, click to redeem them in cash". The first two families are 57% of the set. Without a link or urgency the PAN sign is medium instead of high. The rules read each message a second time with look-alike characters and separators folded away ("Y0N0", "A-C", "P.A.N", "dis-conected"), a trick scammers use to dodge keyword filters. Most of what is still missed in this set is truncated or heavily redacted in the dataset itself ("Please <NAMED_ENTITY> now visit the link"), so further rules from it would mostly overfit.
+- **Scam texts reaching a clear alarm (score 40+), before to after:**
+
+  | Rows | Half 0 | Half 1 (not used for writing) |
+  |---|---|---|
+  | Placeholders filled in | 41.6% to 68.6% | 43.4% to 72.1% |
+  | Original rows with tokens | 11.4% to 54.4% | 11.5% to 58.3% |
+
+  At 25+ (be careful) the held-out half went from 74.1% to 84.6% on filled rows; any warning stayed at about 95%.
+- **False alarms, unchanged:** real genuine texts at a clear alarm and at 25+: Mishra and Soni 4,844 (0% / 0.27%), Bangladesh 213 (0% / 0.47%), Bangla ham 1,938 (0% / 0.05%), Arabic 25,105 (0% / 0.00%), Turkish real inbox 193 (2.59% / 23.83%, same as before). The AI-written Indian stress set is unchanged.
+- **Limits:** the genuine sets contain few real Indian bank KYC or PAN reminders, so the false-alarm rate on genuine Indian bank texts that mention PAN or KYC with a link is **not measured**; a real bank wording could match. Loan offers (7% reach a clear alarm), Hindi- and Urdu-script scams (94% missed), Roman-Urdu government-aid and lottery wording, and government-impersonation texts from other countries remain mostly missed. Turkish genuine bank texts already raise a warning 78% of the time. Details and the other accepted sets are in `docs/SMS_EXTRA_DATA.md`.
+
 ## Indian SMS rules round 4
 
 New rules, each from the dev half of the synthetic Indian set only:

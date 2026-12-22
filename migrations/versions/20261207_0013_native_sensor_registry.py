@@ -86,7 +86,11 @@ def upgrade() -> None:
                 WHERE s.id = p_sensor_id
             $$
         """)
+        # A new owner needs CREATE on the schema unless a superuser runs the migration (managed hosts such as Neon
+        # have none). Grant it only for the transfer, as scripts/harden_postgres_roles.py does.
+        op.execute("GRANT CREATE ON SCHEMA public TO satark_rls_definer")
         op.execute("ALTER FUNCTION public.firstlight_native_sensor_auth(varchar) OWNER TO satark_rls_definer")
+        op.execute("REVOKE CREATE ON SCHEMA public FROM satark_rls_definer")
         op.execute("REVOKE ALL ON FUNCTION public.firstlight_native_sensor_auth(varchar) FROM PUBLIC")
         # The runtime role exists in production and hardened deployments; plain
         # development/test databases connect as their owner and need no grant.

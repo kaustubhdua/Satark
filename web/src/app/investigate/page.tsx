@@ -239,28 +239,11 @@ export default function InvestigatePage() {
 
     setBusy(true);
     try {
-      const response = await fetch('/api/analyze', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-        body: JSON.stringify(sender.trim() ? { input: trimmed, sender: sender.trim() } : { input: trimmed }),
-      });
-      const data: unknown = (response.headers.get('content-type') || '').includes('application/json')
-        ? await response.json()
-        : null;
-
-      if (!response.ok) {
-        const message = data && typeof data === 'object' && 'error' in data && typeof data.error === 'string'
-          ? data.error
-          : response.status === 429
-            ? 'Too many requests. Wait a minute and retry.'
-            : response.status >= 500
-              ? 'The analysis service is temporarily unavailable. Please retry.'
-              : 'Analysis failed. Please check your input and retry.';
-        throw new Error(message);
-      }
-
+      // Analysed in this browser; the text is not sent anywhere.
+      const { analyzeInBrowser } = await import('../../lib/analyze-in-browser.mjs');
+      const data: unknown = await analyzeInBrowser(trimmed, { sender });
       if (!data || typeof data !== 'object') {
-        throw new Error('The analysis service returned an unreadable response. Please retry.');
+        throw new Error('The checker returned an unreadable result. Please retry.');
       }
       const candidate = data as Partial<Analysis>;
       if (
@@ -277,7 +260,7 @@ export default function InvestigatePage() {
         (candidate.threat_intel !== undefined && (!candidate.threat_intel || typeof candidate.threat_intel !== 'object' || typeof candidate.threat_intel.status !== 'string' || typeof candidate.threat_intel.detail !== 'string')) ||
         (candidate.ip_threat_intel !== undefined && (!candidate.ip_threat_intel || typeof candidate.ip_threat_intel !== 'object' || typeof candidate.ip_threat_intel.status !== 'string' || typeof candidate.ip_threat_intel.detail !== 'string'))
       ) {
-        throw new Error('The analysis service returned an incomplete result. Please retry.');
+        throw new Error('The checker returned an incomplete result. Please retry.');
       }
       const verifiedResult = candidate as Analysis;
       setResult(verifiedResult);

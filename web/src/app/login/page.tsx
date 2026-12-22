@@ -198,6 +198,20 @@ export default function LoginPage() {
     setSession(null); setTenants([]); setNotice('You have signed out.'); setBusy(false);
   }
 
+  if (!localMode.checked) {
+    // Until the site has said whether it hosts accounts, show neither the sign-in form nor the device workspace.
+    return (
+      <div className="shell">
+        <SiteHeader />
+        <main id="main-content" className="container subpage">
+          <div className="eyebrow">Workspace</div>
+          <h1>Workspace</h1>
+          <p className="lead" role="status">Checking how this site keeps your workspace…</p>
+        </main>
+      </div>
+    );
+  }
+
   if (localMode.active) {
     return (
       <div className="shell">
@@ -252,9 +266,9 @@ export default function LoginPage() {
               </> : <>
                 <form onSubmit={submitAuth}>
                   <label className="field-label" htmlFor="email">Email address</label>
-                  <input id="email" type="email" autoComplete="email" required maxLength={254} value={email} onChange={e => setEmail(e.target.value)} />
+                  <input id="email" type="email" aria-invalid={error ? true : undefined} aria-describedby={error ? "auth-error" : undefined} autoComplete="email" required maxLength={254} value={email} onChange={e => setEmail(e.target.value)} />
                   <label className="field-label" htmlFor="password">Password</label>
-                  <input id="password" type="password" autoComplete={mode === 'signin' ? 'current-password' : 'new-password'} required minLength={12} maxLength={128} value={password} onChange={e => setPassword(e.target.value)} />
+                  <input id="password" type="password" aria-invalid={error ? true : undefined} aria-describedby={error ? "auth-error" : undefined} autoComplete={mode === 'signin' ? 'current-password' : 'new-password'} required minLength={12} maxLength={128} value={password} onChange={e => setPassword(e.target.value)} />
                   {mode === 'signin' && <>
                     <label className="field-label" htmlFor="mfa-code">Authenticator code or recovery code <span className="muted">(if enabled)</span></label>
                     <input id="mfa-code" type="text" inputMode="text" autoComplete="one-time-code" maxLength={64} value={mfaCode} onChange={e => setMfaCode(e.target.value)} />
@@ -342,7 +356,7 @@ export default function LoginPage() {
                 </div>}
               </section>
             </>}
-            {error && <p className="error-message" role="alert">{error}</p>}
+            {error && <p id="auth-error" className="error-message" role="alert">{error}</p>}
             {notice && <p className="success-message" role="status">{notice}</p>}
           </section>
         </section>

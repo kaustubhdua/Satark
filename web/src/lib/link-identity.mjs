@@ -46,6 +46,44 @@ export const BRANDS = {
   indiapost: ['indiapost.gov.in'],
 };
 
+// Brands that phishing kits on hacked websites imitate, beyond the link-level list above. Only the page survey uses
+// these (it reads the page's own title, wording and logos), so link scoring and lookalike checks are unchanged.
+// Each entry lists every domain the company really uses for sign-in and file or parcel links.
+const PAGE_ONLY_BRANDS = {
+  docusign: ['docusign.com', 'docusign.net'],
+  dropbox: ['dropbox.com', 'dropboxusercontent.com', 'dropboxstatic.com'],
+  adobe: ['adobe.com', 'adobe.io', 'adobelogin.com'],
+  dhl: ['dhl.com', 'dhl.de'],
+  fedex: ['fedex.com'],
+  ups: ['ups.com'],
+  usps: ['usps.com'],
+  wetransfer: ['wetransfer.com', 'we.tl'],
+  sharepoint: ['sharepoint.com', 'microsoft.com', 'microsoftonline.com', 'office.com', 'live.com'],
+  onedrive: ['onedrive.com', 'onedrive.live.com', 'microsoft.com', 'microsoftonline.com', 'live.com', 'office.com'],
+  yahoo: ['yahoo.com', 'yimg.com'],
+  linkedin: ['linkedin.com', 'licdn.com'],
+  chase: ['chase.com', 'jpmorgan.com', 'jpmorganchase.com'],
+  wellsfargo: ['wellsfargo.com'],
+  bankofamerica: ['bankofamerica.com', 'bofa.com'],
+  citibank: ['citi.com', 'citibank.com'],
+  capitalone: ['capitalone.com'],
+  coinbase: ['coinbase.com'],
+  binance: ['binance.com'],
+  telegram: ['telegram.org', 't.me'],
+  steam: ['steampowered.com', 'steamcommunity.com'],
+  zoom: ['zoom.us'],
+  gmail: ['gmail.com', 'google.com'],
+};
+
+/** Brands the page survey knows: the link-level list plus the page-only list. */
+export const PAGE_BRANDS = { ...BRANDS, ...PAGE_ONLY_BRANDS };
+
+/** True when the registrable domain is one the page-survey brand really uses. */
+export function isPageBrandDomain(registrable, brand) {
+  const domains = PAGE_BRANDS[brand];
+  return Boolean(domains) && isOfficial(String(registrable).toLowerCase(), domains, brand);
+}
+
 // Domain endings that are cheap to register and heavily used by throwaway scam
 // sites. Plenty of honest sites use them too, so this is only ever a weak signal.
 const ABUSED_TLDS = new Set([
@@ -66,7 +104,8 @@ export function registrableDomain(hostname) {
 // Global brands run a site per country (amazon.fr, google.com.au). For them, the
 // brand's own name on a country ending counts as official. Indian brands do not
 // get this allowance: sbi.co or hdfc.in would be exactly the kind of fake to flag.
-const COUNTRY_SITES = new Set(['amazon', 'google', 'apple', 'microsoft', 'paypal', 'netflix', 'facebook', 'instagram', 'whatsapp']);
+const COUNTRY_SITES = new Set(['amazon', 'google', 'apple', 'microsoft', 'paypal', 'netflix', 'facebook', 'instagram', 'whatsapp',
+  'dhl', 'yahoo', 'ups', 'fedex', 'linkedin']);
 
 function isCountrySite(registrable, domains) {
   const [name, ...suffix] = registrable.split('.');

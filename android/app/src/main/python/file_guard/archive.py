@@ -10,6 +10,7 @@ from hashlib import sha256
 from io import BytesIO
 from pathlib import PurePosixPath, PureWindowsPath
 import stat
+import struct
 import unicodedata
 import zipfile
 import zlib
@@ -18,6 +19,9 @@ from .agents import BuiltinSignatureMatcher
 
 MAX_ARCHIVE_INSPECTION_BYTES = 32 * 1024 * 1024
 MAX_ARCHIVE_ENTRIES = 256
+# zipfile materialises every central-directory record before any limit here applies. A record is at least 46 bytes,
+# so a small upload can hold hundreds of thousands of them; count them cheaply and refuse before opening the archive.
+MAX_ARCHIVE_DIRECTORY_RECORDS = 20_000
 MAX_ARCHIVE_MEMBER_BYTES = 8 * 1024 * 1024
 MAX_ARCHIVE_TOTAL_BYTES = 32 * 1024 * 1024
 MAX_ARCHIVE_COMPRESSION_RATIO = 100
@@ -46,6 +50,26 @@ def archive_inspection_limit() -> dict:
     }
 
 
+def _central_directory_record_count(data: bytes, limit: int) -> int:
+    """Count central-directory records by walking their length fields (no members parsed); stops once past `limit`."""
+    eocd = data.rfind(b"PK\x05\x06", max(0, len(data) - 65557))
+    if eocd < 0 or eocd + 22 > len(data):
+        return 0
+    size = int.from_bytes(data[eocd + 12:eocd + 16], "little")
+    offset = int.from_bytes(data[eocd + 16:eocd + 20], "little")
+    if size == 0xFFFFFFFF or offset == 0xFFFFFFFF:  # ZIP64: the real values are elsewhere, so bound by the whole file
+        return len(data) // 46
+    # zipfile locates the directory as (end record position - directory size), so prepended data cannot hide it.
+    pos, end, count = max(0, eocd - size), eocd, 0
+    while pos + 46 <= end and data[pos:pos + 4] == b"PK\x01\x02":
+        count += 1
+        if count > limit:
+            break
+        name_len, extra_len, comment_len = struct.unpack_from("<HHH", data, pos + 28)
+        pos += 46 + name_len + extra_len + comment_len
+    return count
+
+
 def _member_detected_type(prefix: bytes) -> str:
     if prefix.startswith(b"%PDF-"):
         return "PDF"
@@ -68,6 +92,13 @@ def inspect_zip_archive(data: bytes) -> dict:
         }
     if len(data) > MAX_ARCHIVE_INSPECTION_BYTES:
         return archive_inspection_limit()
+    if _central_directory_record_count(data, MAX_ARCHIVE_DIRECTORY_RECORDS) > MAX_ARCHIVE_DIRECTORY_RECORDS:
+        limited = archive_inspection_limit()
+        limited["signals"] = [{
+            "code": "ARCHIVE_ENTRY_COUNT_LIMIT", "severity": "medium",
+            "detail": "Archive declares an unreasonable number of entries; member inspection was skipped.",
+        }]
+        return limited
 
     findings: list[dict] = []
     signals: list[dict] = []

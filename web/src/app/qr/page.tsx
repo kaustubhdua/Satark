@@ -134,18 +134,9 @@ export default function QrPage() {
     setAnalysisError('');
     setAnalyzingPayload(payload);
     try {
-      const response = await fetch('/api/analyze', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-        body: JSON.stringify({ input: payload }),
-      });
-      const data: unknown = (response.headers.get('content-type') || '').includes('application/json') ? await response.json() : null;
-      if (!response.ok) {
-        const message = data && typeof data === 'object' && 'error' in data && typeof data.error === 'string'
-          ? data.error
-          : 'Local analysis could not complete. Please retry.';
-        throw new Error(message);
-      }
+      // Analysed in this browser; the decoded code is not sent anywhere.
+      const { analyzeInBrowser } = await import('../../lib/analyze-in-browser.mjs');
+      const data: unknown = await analyzeInBrowser(payload);
       if (!data || typeof data !== 'object') throw new Error('The local analyzer returned an unreadable response.');
       const result = data as Partial<LocalAnalysis>;
       if (typeof result.threat_category !== 'string' || typeof result.risk_score !== 'number' ||

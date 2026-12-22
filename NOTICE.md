@@ -133,3 +133,8 @@ satark-url-full-v3 also trains on genuine page addresses from the Common Crawl U
 The Outlook .msg used in `web/tests/email-headers.test.mjs` is built at test time from synthetic values with the CFB
 writer shipped in `@kenjiuno/msgreader` (Apache-2.0). The `.eml` fixtures in `web/tests/fixtures/email/` are synthetic
 and use reserved `.test` domains and documentation IP ranges. No third-party mail samples are included.
+
+
+## SMS evaluation data (2026-12)
+
+Not used for training; used to evaluate and write rules. IMC25 Smishing Dataset (https://github.com/reportsmishing/Smishing-Dataset-IMC25, https://data.mendeley.com/datasets/znsk27yk3h), CC BY 4.0. Labeled Bangla SMS Spam and Ham (https://data.mendeley.com/datasets/hhd43jbv9p), CC BY 4.0. Arabic SMS spam (https://zenodo.org/records/24934692), CC BY 4.0. Bulwark-bench real_sms (https://huggingface.co/datasets/SavienWalker/bulwark-bench-tr), CC BY 4.0. wspr-ncsu phishing messages, MIT. Full list with sizes in docs/SMS_EXTRA_DATA.md.

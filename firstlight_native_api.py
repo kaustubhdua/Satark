@@ -30,7 +30,7 @@ from firstlight_native_protocol import (
 )
 from satark_backend import (
     Case, Evidence, Membership, NativeEvent, NativeSensor, NativeSensorNonce, User, audit, current_user, db_session,
-    discard_evidence_object, put_evidence_object, require_membership, set_rls_user_context, utcnow,
+    attach_evidence_content, discard_evidence_object, put_evidence_object, require_membership, set_rls_user_context, utcnow,
 )
 
 router = APIRouter(prefix="/api/firstlight/native-sensors", tags=["FIRSTLIGHT native sensors"])
@@ -442,6 +442,7 @@ async def ingest_native_sensor_events(
                 with db.begin_nested():
                     db.add(row)
                     db.flush()
+                    attach_evidence_content(db, object_key, tenant_id, evidence_id, source_bytes)
                     db.add(NativeEvent(tenant_id=tenant_id, sensor_id=agent, event_id=event["event_id"],
                                        content_sha256=digest, evidence_id=evidence_id))
                     db.flush()

@@ -15,7 +15,8 @@ test('QR page uses bounded local decoding and never fetches decoded URLs', async
   assert.ok(source.includes('detector.detect(bitmap)'));
   assert.ok(source.includes('disabled={busy}'), 'file selection must not replace the image while decoding is in flight');
   assert.ok(source.includes('did not upload the image or open the payload'));
-  assert.ok(source.includes("fetch('/api/analyze'"), 'URL text may be sent only to SATARK’s own analysis route');
+  assert.ok(source.includes('analyze-in-browser.mjs'), 'decoded text is analysed in the browser');
+  assert.ok(!source.includes('/api/analyze'), 'decoded text must not be sent to SATARK');
   assert.ok(!source.includes('fetch(payload'), 'decoded destination must never be fetched');
   assert.ok(!source.includes('window.open'), 'decoded payload must not open a new destination automatically');
   assert.ok(!source.includes('location.href ='), 'decoded payload must not navigate the browser automatically');

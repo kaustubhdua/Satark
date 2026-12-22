@@ -5,7 +5,7 @@ import { installLocalMode, getLocalModeStatus, exportLocalWorkspace, importLocal
 
 installLocalMode();
 
-const SERVER_STATUS: LocalModeStatus = { active: false, durable: false };
+const SERVER_STATUS: LocalModeStatus = { active: false, durable: false, checked: false };
 function subscribe(callback: () => void) {
   window.addEventListener('satark-local-mode', callback);
   return () => window.removeEventListener('satark-local-mode', callback);

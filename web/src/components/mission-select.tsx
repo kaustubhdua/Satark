@@ -3,7 +3,7 @@
 import { useRef, useState, type CSSProperties, type KeyboardEvent } from 'react';
 import { RULES } from '../lib/detection-engine.mjs';
 import {
-  ScanSearch, ShieldCheck, ScanLine, FileText, Image as ImageIcon, Film, FolderKanban, Terminal,
+  ScanSearch, ShieldCheck, ShieldAlert, ScanLine, FileText, Image as ImageIcon, Film, FolderKanban, Terminal,
   BookOpen, Fingerprint, Radar, SearchCheck, Eye, Activity, FileSearch,
 } from './icons';
 
@@ -36,7 +36,8 @@ const WORLDS: Array<{ id: string; name: string; items: Cartridge[] }> = [
       { level: '09', title: 'Reports', text: 'Save a report and export it with a fingerprint anyone can check.', href: '/reports', tag: 'Workspace', Icon: Fingerprint },
       { level: '10', title: 'Evidence assistant', text: 'Ask questions about your evidence and draft a report where every line quotes its source. A person approves it.', href: '/evidence-assistant', tag: 'Workspace', Icon: FileSearch },
       { level: '11', title: 'Endpoint sensor', text: `Paste Linux auth logs. ${RULES.length} built-in rules flag brute force, root logins and persistence.`, href: '/native-sensor', tag: 'In-browser', Icon: Terminal },
-      { level: '12', title: 'All tools', text: 'Every tool, what it checks and what it cannot tell you.', href: '/tools', tag: 'Guide', Icon: Activity },
+      { level: '12', title: 'Trace an attack', text: 'Import process, file and network events and see which program did what, what it touched and the smallest step that stops it.', href: '/causal', tag: 'In-browser', Icon: ShieldAlert },
+      { level: '13', title: 'All tools', text: 'Every tool, what it checks and what it cannot tell you.', href: '/tools', tag: 'Guide', Icon: Activity },
     ],
   },
   {

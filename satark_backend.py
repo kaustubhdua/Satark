@@ -30,10 +30,10 @@ from argon2.exceptions import VerificationError, VerifyMismatchError
 from fastapi import APIRouter, Depends, Header, HTTPException, Request, UploadFile, File, Form
 from fastapi.responses import Response
 from pydantic import BaseModel, ConfigDict, Field
-from sqlalchemy import Boolean, DateTime, ForeignKey, Integer, JSON, String, Text, UniqueConstraint, create_engine, select, update, func, delete, text
+from sqlalchemy import Boolean, DateTime, ForeignKey, Integer, JSON, LargeBinary, String, Text, UniqueConstraint, create_engine, select, update, func, delete, text
 from sqlalchemy.exc import IntegrityError
 import evidence_store
-from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, sessionmaker, Session
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship, sessionmaker, Session
 from sqlalchemy import event
 
 router = APIRouter(prefix="/api", tags=["SATARK self-hosted"])
@@ -43,7 +43,7 @@ SESSION_TTL_DAYS = 14
 DUMMY_PASSWORD_HASH = PASSWORDS.hash("not-a-real-user-password-for-timing-equalization")
 MAX_UPLOAD = 4 * 1024 * 1024
 
-EXPECTED_SCHEMA_REVISION = "20261208_0014"
+EXPECTED_SCHEMA_REVISION = "20261221_0015"
 REQUIRED_SCHEMA_TABLES = (
     "satark_users", "satark_sessions", "satark_tenants", "satark_memberships",
     "satark_cases", "satark_case_notes", "satark_evidence", "satark_findings",
@@ -51,12 +51,14 @@ REQUIRED_SCHEMA_TABLES = (
     "satark_investigation_jobs", "satark_ingestion_checkpoints",
     "satark_email_verification_tokens", "satark_password_reset_tokens",
     "satark_auth_throttles", "satark_mfa_factors", "satark_workspace_invitations", "satark_case_tasks", "firstlight_native_sensors", "firstlight_native_sensor_nonces", "firstlight_native_events",
+    "satark_evidence_content",
 )
 POSTGRES_RLS_TABLES = (
     "satark_tenants", "satark_memberships", "satark_cases", "satark_case_notes", "satark_evidence",
     "satark_findings", "satark_reports", "satark_audit_events", "satark_approvals",
     "satark_ingestion_checkpoints", "satark_investigation_jobs",
     "satark_workspace_invitations", "satark_case_tasks", "firstlight_native_sensors", "firstlight_native_sensor_nonces", "firstlight_native_events",
+    "satark_evidence_content",
 )
 EVIDENCE_CONTENT_TYPES = frozenset({"application/pdf", "image/png", "image/jpeg", "application/zip", "text/plain", "application/json"})
 
@@ -172,9 +174,17 @@ def write_private_evidence_object(object_dir: Path, evidence_id: str, raw: bytes
         raise
 
 
+DATABASE_KEY_PREFIX = "db:"
+
+
 def put_evidence_object(tenant_id: str, case_id: str, evidence_id: str, raw: bytes) -> str:
-    """Persist one evidence object on the configured backend; return its object key."""
+    """Persist one evidence object on the configured backend; return its object key.
+
+    With the database backend nothing is written here: the caller stores the bytes with
+    attach_evidence_content() in the same transaction as the evidence row."""
     try:
+        if evidence_store.backend_name() == "database":
+            return DATABASE_KEY_PREFIX + evidence_id
         if evidence_store.backend_name() == "s3":
             return evidence_store.put_object(tenant_id, case_id, evidence_id, raw, hashlib.sha256(raw).hexdigest())
         return str(write_private_evidence_object(evidence_directory(tenant_id, case_id), evidence_id, raw))
@@ -184,8 +194,25 @@ def put_evidence_object(tenant_id: str, case_id: str, evidence_id: str, raw: byt
         raise HTTPException(503, "Private evidence storage is unavailable.")
 
 
-def read_evidence_object(object_key: str) -> bytes:
-    """Read evidence bytes from whichever backend wrote the object key."""
+def attach_evidence_content(db: Session, object_key: str, tenant_id: str, evidence_id: str, raw: bytes) -> None:
+    """Store database-backend bytes beside their evidence row (call after the row is added)."""
+    if not object_key.startswith(DATABASE_KEY_PREFIX):
+        return
+    # No flush here: the route's own commit (and its IntegrityError handling) inserts row and content together.
+    db.add(EvidenceContent(object_key=object_key, evidence_id=evidence_id, tenant_id=tenant_id, content=raw))
+
+
+def read_evidence_object(object_key: str, db: Session | None = None) -> bytes:
+    """Read evidence bytes from whichever backend wrote the object key.
+
+    Database-backend objects are read through the caller's session, so tenant row-level security applies."""
+    if object_key.startswith(DATABASE_KEY_PREFIX):
+        if db is None:
+            raise HTTPException(503, "Private evidence storage is unavailable.")
+        content = db.scalar(select(EvidenceContent.content).where(EvidenceContent.object_key == object_key))
+        if content is None:
+            raise HTTPException(404, "Evidence object not found.")
+        return bytes(content)
     if evidence_store.is_s3_key(object_key):
         try:
             return evidence_store.get_object(object_key)
@@ -198,6 +225,8 @@ def read_evidence_object(object_key: str) -> bytes:
 
 def discard_evidence_object(object_key: str) -> None:
     """Remove an object that never received a database row."""
+    if object_key.startswith(DATABASE_KEY_PREFIX):
+        return  # written in the caller's transaction; a rollback already removed it
     try:
         if evidence_store.is_s3_key(object_key):
             evidence_store.delete_object(object_key)
@@ -523,6 +552,18 @@ class Evidence(Base):
     metadata_json: Mapped[dict] = mapped_column("metadata", JSON, default=dict)
     created_by: Mapped[str] = mapped_column(String(36))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class EvidenceContent(Base):
+    """Evidence bytes kept in the database (SATARK_EVIDENCE_BACKEND=database); deleted with their evidence row."""
+    __tablename__ = "satark_evidence_content"
+    object_key: Mapped[str] = mapped_column(String(80), primary_key=True)
+    evidence_id: Mapped[str] = mapped_column(ForeignKey("satark_evidence.id", ondelete="CASCADE"), unique=True)
+    tenant_id: Mapped[str] = mapped_column(ForeignKey("satark_tenants.id", ondelete="CASCADE"), index=True)
+    content: Mapped[bytes] = mapped_column(LargeBinary)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    # Declared so the unit of work inserts the evidence row before its content in the same flush.
+    evidence: Mapped["Evidence"] = relationship(Evidence, viewonly=False)
 
 
 class Finding(Base):
@@ -954,6 +995,16 @@ def initialize_self_hosted_backend():
         Base.metadata.create_all(engine)
 
 
+def _managed_owner_exempt(role_name: str) -> str:
+    """SQL condition ignoring the one membership Neon forces on roles its project owner creates: the database owner
+    as a member of `role_name` without inheritance. Active only with SATARK_MANAGED_POSTGRES=neon."""
+    if os.getenv("SATARK_MANAGED_POSTGRES", "").strip().lower() != "neon":
+        return ""
+    return ("AND NOT (membership.roleid = (SELECT oid FROM pg_roles WHERE rolname = " + "'" + role_name + "'" + ") "
+            "AND membership.member = (SELECT datdba FROM pg_database WHERE datname = current_database()) "
+            "AND NOT membership.inherit_option)")
+
+
 def _assert_postgres_runtime_role_is_safe(connection) -> None:
     """Fail readiness when the API connects as a PostgreSQL RLS-bypass role.
 
@@ -971,11 +1022,20 @@ def _assert_postgres_runtime_role_is_safe(connection) -> None:
             503,
             "PostgreSQL runtime credentials must not have superuser, BYPASSRLS, or inherited administrative attributes.",
         )
-    runtime_memberships = connection.execute(text("""
+    # On Neon the project owner that created this role is, unavoidably, an ADMIN member of it without inheritance
+    # (granted by Neon). That edge runs from the owner to this role and gives this role nothing, so with
+    # SATARK_MANAGED_POSTGRES=neon it alone is ignored; any membership this role holds still fails readiness.
+    managed_exempt = ""
+    if os.getenv("SATARK_MANAGED_POSTGRES", "").strip().lower() == "neon":
+        managed_exempt = ("AND NOT (membership.roleid = (SELECT oid FROM pg_roles WHERE rolname = current_user) "
+                          "AND membership.member = (SELECT datdba FROM pg_database WHERE datname = current_database()) "
+                          "AND NOT membership.inherit_option)")
+    runtime_memberships = connection.execute(text(f"""
         SELECT EXISTS (
-            SELECT 1 FROM pg_auth_members
-            WHERE member = (SELECT oid FROM pg_roles WHERE rolname = current_user)
-               OR roleid = (SELECT oid FROM pg_roles WHERE rolname = current_user)
+            SELECT 1 FROM pg_auth_members AS membership
+            WHERE (membership.member = (SELECT oid FROM pg_roles WHERE rolname = current_user)
+               OR membership.roleid = (SELECT oid FROM pg_roles WHERE rolname = current_user))
+              {managed_exempt}
         )
     """)).scalar_one()
     if runtime_memberships:
@@ -1007,15 +1067,16 @@ def _assert_postgres_runtime_role_is_safe(connection) -> None:
             503,
             "PostgreSQL runtime credentials must not own tenant-isolated tables.",
         )
-    definer_role = connection.execute(text("""
+    definer_role = connection.execute(text(f"""
         SELECT rolcanlogin, rolsuper, rolbypassrls, rolinherit, rolcreatedb, rolcreaterole,
                rolreplication, has_schema_privilege('satark_rls_definer', 'public', 'CREATE'),
                has_database_privilege('satark_rls_definer', current_database(), 'CREATE'),
                has_database_privilege('satark_rls_definer', current_database(), 'TEMP'),
                EXISTS (
-                   SELECT 1 FROM pg_auth_members
-                   WHERE member = (SELECT oid FROM pg_roles WHERE rolname = 'satark_rls_definer')
-                      OR roleid = (SELECT oid FROM pg_roles WHERE rolname = 'satark_rls_definer')
+                   SELECT 1 FROM pg_auth_members AS membership
+                   WHERE (membership.member = (SELECT oid FROM pg_roles WHERE rolname = 'satark_rls_definer')
+                      OR membership.roleid = (SELECT oid FROM pg_roles WHERE rolname = 'satark_rls_definer'))
+                     {_managed_owner_exempt('satark_rls_definer')}
                )
         FROM pg_roles
         WHERE rolname = 'satark_rls_definer'
@@ -1039,7 +1100,7 @@ def _assert_postgres_runtime_role_is_safe(connection) -> None:
         FROM pg_roles
         WHERE rolname = 'satark_worker'
     """)).one_or_none()
-    worker_privileges = connection.execute(text("""
+    worker_privileges = connection.execute(text(f"""
         SELECT
             has_schema_privilege('satark_worker', 'public', 'CREATE'),
             (has_database_privilege('satark_worker', current_database(), 'CREATE') OR has_database_privilege('satark_worker', current_database(), 'TEMP')),
@@ -1058,9 +1119,10 @@ def _assert_postgres_runtime_role_is_safe(connection) -> None:
             pg_has_role('satark_backup', 'satark_worker', 'MEMBER'),
             pg_has_role('satark_worker', 'satark_rls_definer', 'MEMBER'),
             EXISTS (
-                SELECT 1 FROM pg_auth_members
-                WHERE member = (SELECT oid FROM pg_roles WHERE rolname = 'satark_worker')
-                   OR roleid = (SELECT oid FROM pg_roles WHERE rolname = 'satark_worker')
+                SELECT 1 FROM pg_auth_members AS membership
+                WHERE (membership.member = (SELECT oid FROM pg_roles WHERE rolname = 'satark_worker')
+                   OR membership.roleid = (SELECT oid FROM pg_roles WHERE rolname = 'satark_worker'))
+                  {_managed_owner_exempt('satark_worker')}
             ),
             has_table_privilege('satark_worker', 'public.satark_investigation_jobs', 'SELECT'),
             has_table_privilege('satark_worker', 'public.satark_investigation_jobs', 'UPDATE'),
@@ -1131,7 +1193,8 @@ def storage_health():
                         'satark_audit_events', 'satark_approvals',
                         'satark_ingestion_checkpoints', 'satark_investigation_jobs',
                         'satark_workspace_invitations', 'satark_case_tasks',
-                        'firstlight_native_sensors', 'firstlight_native_sensor_nonces', 'firstlight_native_events'
+                        'firstlight_native_sensors', 'firstlight_native_sensor_nonces', 'firstlight_native_events',
+                        'satark_evidence_content'
                     )
                 """)).all()
                 policies = connection.execute(text("""
@@ -1143,7 +1206,8 @@ def storage_health():
                         'satark_audit_events', 'satark_approvals',
                         'satark_ingestion_checkpoints', 'satark_investigation_jobs',
                         'satark_workspace_invitations', 'satark_case_tasks',
-                        'firstlight_native_sensors', 'firstlight_native_sensor_nonces', 'firstlight_native_events'
+                        'firstlight_native_sensors', 'firstlight_native_sensor_nonces', 'firstlight_native_events',
+                        'satark_evidence_content'
                       )
                 """)).scalar_one()
                 function_ready = connection.execute(text("""
@@ -2167,6 +2231,7 @@ async def upload_evidence(
     when = when.astimezone(timezone.utc)
     row = Evidence(id=evidence_id, tenant_id=tenant_id, case_id=case_id, object_key=object_key, source_label=source_label[:160], event_kind=event_kind[:100], observed_at=when, summary=summary[:8192], source_sha256=digest, size_bytes=len(raw), content_type=content_type, original_filename=name, metadata_json={}, created_by=user.id)
     db.add(row)
+    attach_evidence_content(db, object_key, tenant_id, evidence_id, raw)
     audit(db, tenant_id, user.id, "evidence.uploaded", {"evidence_id": evidence_id, "sha256": digest, "size_bytes": len(raw)})
     try:
         db.commit()
@@ -2220,6 +2285,7 @@ def create_evidence_record(body: dict, user: User = Depends(current_user), db: S
         original_filename="evidence.json", metadata_json=metadata, created_by=user.id)
     db.add(row)
     db.flush()
+    attach_evidence_content(db, object_key, str(tenant_id), evidence_id, raw)
     audit(db, tenant_id, user.id, "evidence.record.imported", {"evidence_id": evidence_id, "sha256": digest})
     try:
         db.commit()
@@ -2249,7 +2315,7 @@ def download_evidence(evidence_id: str, tenant_id: str, user: User = Depends(cur
     if not row or row.tenant_id != tenant_id:
         raise HTTPException(404, "Evidence not found.")
     require_membership(db, user, tenant_id)
-    raw = read_evidence_object(row.object_key)
+    raw = read_evidence_object(row.object_key, db)
     if not hmac.compare_digest(hashlib.sha256(raw).hexdigest(), row.source_sha256):
         raise HTTPException(409, "Evidence integrity verification failed.")
     filename = re.sub(r'[^A-Za-z0-9._-]', "_", row.original_filename or "evidence.bin")[-100:] or "evidence.bin"
@@ -2306,7 +2372,7 @@ def verify_evidence(evidence_id: str, tenant_id: str, user: User = Depends(curre
     if not row or row.tenant_id != tenant_id:
         raise HTTPException(404, "Evidence not found.")
     require_membership(db, user, tenant_id)
-    actual = hashlib.sha256(read_evidence_object(row.object_key)).hexdigest()
+    actual = hashlib.sha256(read_evidence_object(row.object_key, db)).hexdigest()
     matched = hmac.compare_digest(actual, row.source_sha256)
     return {"evidence_id": row.id, "algorithm": "SHA-256", "expected_sha256": row.source_sha256,
             "actual_sha256": actual, "matched": matched, "verified_at": utcnow().isoformat(),
@@ -2405,7 +2471,7 @@ def investigate_persisted_case(body: dict, user: User = Depends(current_user), d
     envelopes = []
     integrity = []
     for row in rows:
-        raw = read_evidence_object(row.object_key)
+        raw = read_evidence_object(row.object_key, db)
         actual = hashlib.sha256(raw).hexdigest()
         valid = hmac.compare_digest(actual, row.source_sha256)
         try:

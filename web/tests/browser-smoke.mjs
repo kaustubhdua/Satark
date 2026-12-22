@@ -49,14 +49,14 @@ const browser = await chromium.launch({
     : {}),
 });
 const routes = [
-  { path: '/', heading: /SATARK|SENTINEL/i },
-  { path: '/investigate', heading: /investigate|analysis|suspicious/i },
+  { path: '/', heading: /pause the panic/i },
+  { path: '/investigate', heading: /start with the evidence/i },
   { path: '/url', heading: /inspect the link|URL structure review/i },
   { path: '/image-review', heading: /image review|inspect the image|image metadata/i },
   { path: '/tools', heading: /every tool|capability directory/i },
   { path: '/qr', heading: /decode first|QR investigation/i },
   { path: '/firstlight', heading: /FIRSTLIGHT/i },
-  { path: '/reports', heading: /report/i },
+  { path: '/reports', heading: /keep the reasoning reviewable/i },
   { path: '/pdf-review', heading: /review the document|document review/i },
   { path: '/cases', heading: /manage saved cases|case management/i },
   { path: '/media-review', heading: /inspect the frames|media review/i },
@@ -74,6 +74,7 @@ const routes = [
 async function inspectViewport(viewport, label) {
   const page = await browser.newPage({ viewport });
   page.setDefaultTimeout(12_000);
+  page.setDefaultNavigationTimeout(60_000);
   page.on('pageerror', error => failures.push(`${label}: uncaught browser error: ${error.message}`));
   // FIRSTLIGHT is intentionally session-gated. Seed a clearly fake, client-only
   // session fixture on that route so this browser smoke can exercise its UI;
@@ -162,8 +163,9 @@ async function inspectViewport(viewport, label) {
         return route.fulfill({ status: 405, contentType: 'application/json', body: JSON.stringify({ error: 'Method not allowed.' }) });
       });
     }
-    const response = await page.goto(baseURL + route.path, { waitUntil: 'networkidle' });
+    const response = await page.goto(baseURL + route.path, { waitUntil: 'load' });
     assert.ok(response && response.status() < 400, `${label}: ${route.path} returned ${response?.status()}`);
+    await page.getByRole('heading', { name: route.heading }).first().waitFor();
     const responseHeaders = await response.allHeaders();
     assert.match(responseHeaders['content-security-policy'] || '', /object-src 'none'/,
       `${label}: CSP must deny object embeds on ${route.path}`);
@@ -279,7 +281,10 @@ async function inspectViewport(viewport, label) {
       `${label}: horizontal overflow at ${route.path}: ${JSON.stringify(dimensions)}`);
     if (route.path === '/') {
       const start = page.getByRole('link', { name: /check something now/i });
-      await start.click();
+      // The URL assertion below is the explicit navigation check. Avoid
+      // Playwright's implicit click-navigation wait, which can time out on a
+      // completed Next.js client transition while the route is still settling.
+      await start.click({ noWaitAfter: true });
       await page.waitForURL(/\/investigate$/);
       assert.equal(await page.getByRole('button', { name: /analyze content/i }).isDisabled(), true,
         'focused investigation route should keep analysis disabled until content is entered');

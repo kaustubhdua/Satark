@@ -134,3 +134,37 @@ test('rejects request targets that try to escape the /api prefix', async () => {
   const response = await proxySatarkApi(new Request(ORIGIN + '/other'));
   assert.equal(response.status, 400);
 });
+
+// Endpoint sensors post signed batches through the website address; the proxy used to drop their signature headers
+// and refuse them for lacking a browser Origin, so no sensor could ever report through it.
+test('sensor routes forward signature headers, need no Origin and carry no cookies either way', async () => {
+  nextReply = { status: 202, body: '{"status":"accepted"}', headers: {
+    'content-type': 'application/json', 'x-firstlight-response-signature': 'b'.repeat(64), 'set-cookie': 'satark_session=leak; Path=/' } };
+  seen.length = 0;
+  const response = await proxySatarkApi(new Request(ORIGIN + '/api/firstlight/native-sensors/events', {
+    method: 'POST', body: '{"protocol":"x"}', headers: {
+      'content-type': 'application/json', 'x-firstlight-agent': 'sensor-1', 'x-firstlight-timestamp': '1800000000',
+      'x-firstlight-nonce': 'a'.repeat(32), 'x-firstlight-signature': 'c'.repeat(64), cookie: 'satark_session=victim',
+      authorization: 'Bearer victim' } }));
+  assert.equal(response.status, 202);
+  const sent = seen[0].headers;
+  assert.equal(sent['x-firstlight-agent'], 'sensor-1');
+  assert.equal(sent['x-firstlight-signature'], 'c'.repeat(64));
+  assert.equal(sent.cookie, undefined, 'a sensor request never carries a browser session');
+  assert.equal(sent.authorization, undefined);
+  assert.equal(sent.origin, undefined);
+  assert.equal(response.headers.get('x-firstlight-response-signature'), 'b'.repeat(64));
+  assert.equal(response.headers.get('set-cookie'), null, 'a sensor response never sets a cookie');
+});
+
+test('only the three signed sensor routes are exempt from the Origin rule', async () => {
+  for (const path of ['/api/firstlight/native-sensors/enrollments', '/api/firstlight/native-sensors/events/extra',
+    '/api/firstlight/native-sensors/commands/../enrollments', '/api/firstlight/native-sensors/commands/x/result/more', '/api/cases']) {
+    const response = await proxySatarkApi(new Request(ORIGIN + path, { method: 'POST', body: '{}' }));
+    assert.equal(response.status, 403, path);
+  }
+  nextReply = { status: 200, body: '{}', headers: { 'content-type': 'application/json' } };
+  const result = await proxySatarkApi(new Request(ORIGIN + '/api/firstlight/native-sensors/commands/0f9e-12ab/result', {
+    method: 'POST', body: '{}', headers: { 'x-firstlight-agent': 'sensor-1' } }));
+  assert.equal(result.status, 200);
+});

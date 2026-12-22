@@ -27,8 +27,15 @@ jobs:
           python-version: "3.12"
       - name: Install pip-audit
         run: python -m pip install --upgrade pip pip-audit
+      - name: Keep Pillow's ImageMath unused while CVE-2026-137940 has no fix
+        # The advisory is an ImageMath integer divide/modulo crash on a crafted TIFF. Pillow is used only by offline ML
+        # scripts and none call ImageMath; this step fails the audit the moment any code does.
+        run: |
+          if git grep -n "ImageMath" -- '*.py'; then echo "ImageMath is used while CVE-2026-137940 is unfixed"; exit 1; fi
       - name: Audit Streamlit and local analysis runtime
-        run: pip-audit -r requirements.txt
+        # CVE-2026-137940: no fixed Pillow release exists yet (13.0.0 is the latest); unreachable here, see the step above.
+        # Remove this exception when a fixed version is published and ml/requirements.txt is updated.
+        run: pip-audit -r ml/requirements.txt --ignore-vuln CVE-2026-137940
       - name: Audit self-hosted API runtime
         run: pip-audit -r firstlight-api-requirements.txt
       - name: Audit optional local transcription runtime

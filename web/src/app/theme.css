@@ -6408,3 +6408,41 @@ html body .quiz-option > span { flex: 1; min-width: 0; }
 html body .nav-links a { display: inline-flex; align-items: center; min-height: 40px; }
 html body .hero-example-link { display: inline-flex; align-items: center; min-height: 40px; }
 html body .site-footer a { display: inline-flex; align-items: center; min-height: 40px; }
+
+/* ===== Sales pages: /accuracy and /plans ===== */
+.sales-page .info-panel { margin-bottom: 24px; }
+.sales-page .info-panel ul { margin: 0 0 12px; padding-left: 20px; }
+.sales-page .info-panel li { margin-bottom: 8px; line-height: 1.5; }
+.sales-page .sales-limits { border-color: var(--ax-yellow); }
+.sales-page .sales-note { max-width: 70ch; margin: 0 0 24px; color: var(--ax-ink-2); line-height: 1.5; }
+.sales-page .sales-stack { display: grid; gap: 24px; margin-bottom: 24px; }
+.sales-page .sales-stack .info-panel { margin-bottom: 0; }
+.sales-page .sales-model { margin: 0 0 16px; color: var(--ax-ink-3); font-family: var(--ax-term); font-size: 18px; }
+.sales-page .sales-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 24px; margin: 8px 0 16px; }
+.sales-page .sales-facts { margin: 0; display: grid; gap: 10px; }
+.sales-page .sales-facts div { display: grid; grid-template-columns: 1fr auto; gap: 12px; align-items: baseline; padding-bottom: 8px; border-bottom: 1px dashed var(--ax-line); }
+.sales-page .sales-facts dt { color: var(--ax-ink-2); line-height: 1.4; }
+.sales-page .sales-facts dd { margin: 0; color: var(--ax-cyan); font-family: var(--ax-term); font-size: 24px; white-space: nowrap; }
+.sales-page .sales-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 24px; margin-bottom: 24px; }
+.sales-page .sales-grid .info-panel { margin-bottom: 0; display: flex; flex-direction: column; }
+.sales-page .sales-grid .actions { margin-top: auto; padding-top: 12px; }
+.sales-page .sales-tag { display: inline-block; align-self: flex-start; margin-bottom: 10px; padding: 2px 10px; border: 2px solid var(--ax-pink); color: var(--ax-pink); font-family: var(--ax-term); font-size: 18px; text-transform: uppercase; }
+/* ===== end sales pages ===== */
+
+/* ===== accessibility pass: contrast leftovers and a reduced-motion safety net ===== */
+/* Old light-theme brief colours were still winning on the dark FIRSTLIGHT brief panel (1.3-3.9:1). */
+html body .brief-top { color: var(--ax-ink-3); }
+html body .brief-id { color: var(--ax-cyan); }
+html body .brief-stats strong { color: var(--ax-cyan); }
+html body .brief-stats span { color: var(--ax-ink-3); }
+/* Disabled primary and secondary buttons stay legible (>= 3:1) while still reading as unavailable. */
+html body :is(.btn-primary, .btn-secondary, .sentinel-primary, .sentinel-secondary):is(:disabled, [aria-disabled="true"]) { color: #b9b2ea !important; }
+/* Whatever animates, a reduce preference stops it. */
+@media (prefers-reduced-motion: reduce) {
+  html body *, html body *::before, html body *::after {
+    animation-duration: .01ms !important; animation-iteration-count: 1 !important; animation-delay: 0s !important;
+    transition-duration: .01ms !important; transition-delay: 0s !important; scroll-behavior: auto !important;
+  }
+}
+/* Short footer labels (for example "Plans") keep a 44px-wide hit area. */
+html body .site-footer a { min-width: 44px; }

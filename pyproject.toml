@@ -1,0 +1,22 @@
+# The hosted SATARK API (FastAPI) as deployed on Vercel. Dependencies mirror firstlight-api-requirements.txt
+# exactly (tests/test_vercel_api_config.py keeps them in step); ML scripts use ml/requirements.txt.
+[project]
+name = "satark-api"
+version = "1.0.0"
+description = "SATARK self-hosted API: accounts, workspaces, cases, evidence and the FIRSTLIGHT native sensor endpoint."
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "fastapi>=0.115,<1",
+    "uvicorn[standard]>=0.30,<1",
+    "pydantic>=2.8,<3",
+    "httpx>=0.27,<1",
+    "SQLAlchemy>=2.0,<3",
+    "psycopg[binary]>=3.2,<4",
+    "argon2-cffi>=23.1,<26",
+    "python-multipart>=0.0.20,<1",
+    "alembic>=1.14,<2",
+    "cryptography>=50.0.0,<51",
+]
+
+[tool.vercel]
+entrypoint = "firstlight_api:app"

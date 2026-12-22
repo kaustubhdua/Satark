@@ -91,10 +91,22 @@ export function splitSentences(text) {
   while ((line = pattern.exec(masked))) {
     const lineStart = line.index;
     const body = line[0];
-    const piece = /[^.!?]+(?:[.!?]+(?=\s|$)|$)/g;
-    let m;
-    while ((m = piece.exec(body))) {
-      const raw = m[0];
+    // Equivalent to /[^.!?]+(?:[.!?]+(?=\s|$)|$)/g, but linear: that regex retries from every start of a long
+    // run of ordinary characters when the run is followed by "!x", which is quadratic on a hostile one-line file.
+    const n = body.length;
+    const isStop = (c) => c === '.' || c === '!' || c === '?';
+    const pieces = [];
+    for (let i = 0; i < n;) {
+      if (isStop(body[i])) { i += 1; continue; }
+      let j = i; while (j < n && !isStop(body[j])) j += 1;
+      let k = j; while (k < n && isStop(body[k])) k += 1;
+      const end = j === n ? n : (k === n || /\s/.test(body[k]) ? k : -1);
+      if (end < 0) { i = k; continue; }
+      pieces.push({ index: i, raw: body.slice(i, end) });
+      i = end;
+    }
+    for (const m of pieces) {
+      const raw = m.raw;
       const lead = raw.length - raw.trimStart().length;
       const trimmed = raw.trim();
       if (trimmed.length < 3) continue;
@@ -121,7 +133,7 @@ const ENTITY_PATTERNS = {
   upi: /(?<![A-Za-z0-9._%+-])[a-z0-9._-]{2,}@[a-z]{2,15}\b(?!\.[A-Za-z])/gi,
   phone: /(?<![\d.])(?:\+?91[\s-]?)?[6-9]\d{4}[\s-]?\d{5}(?!\d)|(?<![\d.])\+\d{1,3}[\s-]?\d{6,12}(?!\d)/g,
   ip: /(?<![\d.])(?:(?:25[0-5]|2[0-4]\d|1?\d?\d)\.){3}(?:25[0-5]|2[0-4]\d|1?\d?\d)(?![\d.])/g,
-  amount: /(?:₹|Rs\.?|INR)\s?\d[\d,]*(?:\.\d+)?(?:\s?(?:lakh|crore))?|\b\d[\d,]*(?:\.\d+)?\s?(?:rupees|lakh|crore)\b/gi,
+  amount: /(?:₹|Rs\.?|INR)\s?\d[\d,]{0,30}(?:\.\d{1,12})?(?:\s?(?:lakh|crore))?|\b\d[\d,]{0,30}(?:\.\d{1,12})?\s?(?:rupees|lakh|crore)\b/gi,
   date: /\b\d{4}-\d{2}-\d{2}(?:[ T]\d{2}:\d{2}(?::\d{2})?)?\b|\b\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4}(?:,?\s+\d{1,2}:\d{2}(?::\d{2})?\s?(?:am|pm)?)?|\b\d{1,2}\s(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec)[a-z]*\.?,?\s\d{4}(?:,?\s+\d{1,2}:\d{2}\s?(?:am|pm)?)?|\b(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec)[a-z]*\.?\s\d{1,2},?\s\d{4}(?:,?\s+\d{1,2}:\d{2}\s?(?:am|pm)?)?/gi,
 };
 export const ENTITY_TYPES = Object.keys(ENTITY_PATTERNS);
@@ -143,7 +155,7 @@ export function findEntities(text, types = ENTITY_TYPES) {
     let m;
     while ((m = pattern.exec(text))) {
       let value = m[0];
-      if (type === 'url') value = value.replace(/[.,;:!?]+$/, '');
+      if (type === 'url') { let cut = value.length; while (cut > 0 && '.,;:!?'.includes(value[cut - 1])) cut -= 1; value = value.slice(0, cut); }
       const start = m.index; const end = start + value.length;
       if (type === 'upi' && /@[^@]*\./.test(text.slice(start, end + 3))) continue;
       if (type === 'phone' && overlaps(start, end) && taken.some(([ts, te, tt]) => tt === 'amount' || tt === 'date')) continue;
@@ -220,6 +232,9 @@ export function parseLooseDate(value) {
 // Ingestion
 // ---------------------------------------------------------------------------------------------------------------
 
+const MAX_CSV_COLUMNS = 256;
+const MAX_KEY_PREFIX_CHARS = 120;
+
 function csvToLines(text) {
   const rows = []; let row = []; let field = ''; let quoted = false;
   for (let i = 0; i < text.length; i += 1) {
@@ -231,18 +246,40 @@ function csvToLines(text) {
     else field += c;
   }
   if (field || row.length) { row.push(field); rows.push(row); }
-  const head = rows.shift() || [];
-  return rows.filter((r) => r.some((cell) => cell.trim())).map((r) => head.map((h, i) => `${(h || 'col' + i).trim()}: ${(r[i] ?? '').trim()}`).join('; ')).join('\n');
+  // A small upload must not multiply into a huge document: columns are capped and output stops at the document limit.
+  const head = (rows.shift() || []).slice(0, MAX_CSV_COLUMNS);
+  const lines = []; let size = 0;
+  for (const r of rows) {
+    if (!r.some((cell) => cell.trim())) continue;
+    const line = head.map((h, i) => `${(h || 'col' + i).trim().slice(0, MAX_KEY_PREFIX_CHARS)}: ${(r[i] ?? '').trim()}`).join('; ');
+    lines.push(line); size += line.length + 1;
+    if (size > LIMITS.maxDocumentChars) break;
+  }
+  return lines.join('\n').slice(0, LIMITS.maxDocumentChars);
 }
 
 function jsonToLines(text) {
   const data = JSON.parse(text);
   const records = Array.isArray(data) ? data : [data];
-  const flat = (value, prefix = '') => {
-    if (value === null || typeof value !== 'object') return [`${prefix}: ${value}`];
-    return Object.entries(value).flatMap(([k, v]) => flat(v, prefix ? `${prefix}.${k}` : k));
-  };
-  return records.map((record) => flat(record).join('; ')).join('\n');
+  const out = []; let size = 0;
+  // Iterative depth-first walk (no stack overflow on deep input); key prefixes and total output are capped so a
+  // single long key repeated over thousands of leaves cannot balloon into gigabytes.
+  for (const record of records) {
+    const leaves = [];
+    const stack = [[record, '']];
+    while (stack.length && size <= LIMITS.maxDocumentChars) {
+      const [value, prefix] = stack.pop();
+      if (value === null || typeof value !== 'object') { const leaf = `${prefix}: ${value}`; leaves.push(leaf); size += leaf.length + 2; continue; }
+      const entries = Object.entries(value);
+      for (let i = entries.length - 1; i >= 0; i -= 1) {
+        const [k, v] = entries[i];
+        stack.push([v, (prefix ? `${prefix}.${k}` : k).slice(0, MAX_KEY_PREFIX_CHARS)]);
+      }
+    }
+    out.push(leaves.join('; '));
+    if (size > LIMITS.maxDocumentChars) break;
+  }
+  return out.join('\n').slice(0, LIMITS.maxDocumentChars);
 }
 
 function emlToText(raw) {
@@ -305,7 +342,7 @@ export function classifyDocument(doc) {
   }
   const chat = lines.filter((l) => /^\[?\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4},?\s+\d{1,2}:\d{2}/.test(l)).length;
   if (lines.length >= 3 && chat / lines.length > 0.5) return 'chat export';
-  const bank = lines.filter((l) => /\b(debit|credit|dr|cr|upi|neft|imps|rtgs|utr|balance)\b/i.test(l) && /\d[\d,]*\.\d{2}|\bRs\.?\s?\d|₹/.test(l)).length;
+  const bank = lines.filter((l) => /\b(debit|credit|dr|cr|upi|neft|imps|rtgs|utr|balance)\b/i.test(l) && /\d[\d,]{0,30}\.\d{2}|\bRs\.?\s?\d|₹/.test(l)).length;
   if (lines.length >= 3 && bank / lines.length > 0.4) return 'bank record';
   const logs = lines.filter((l) => /^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}/.test(l)).length;
   if (lines.length >= 3 && logs / lines.length > 0.5) return 'log';
@@ -691,20 +728,23 @@ export async function approvalState(report) {
 // Rendering (HTML is escaped; unapproved reports are watermarked)
 // ---------------------------------------------------------------------------------------------------------------
 
+/** Neutralise Markdown and HTML syntax in untrusted text: no links, images, raw HTML or new lines (headings, lists). */
+export const escapeMarkdown = (value) => String(value ?? '').replace(/[\r\n\u2028\u2029]+/g, ' ').replace(/[\\`\[\]<>|]/g, '\\$&');
+
 export function renderReportMarkdown(report, documents, { mask = true } = {}) {
-  const safe = (t) => (mask ? maskSensitive(t).text : t);
-  const lines = [`# ${safe(report.title)}`, '', `Status: ${report.status.toUpperCase()}${report.approval ? ` — approved by ${report.approval.reviewer} on ${report.approval.at}` : ' — NOT APPROVED'}`, ''];
+  const safe = (t) => escapeMarkdown(mask ? maskSensitive(t).text : t);
+  const lines = [`# ${safe(report.title)}`, '', `Status: ${escapeMarkdown(report.status).toUpperCase()}${report.approval ? ` — approved by ${safe(report.approval.reviewer)} on ${escapeMarkdown(report.approval.at)}` : ' — NOT APPROVED'}`, ''];
   for (const section of report.sections) {
-    lines.push(`## ${section.title}`, '');
+    lines.push(`## ${safe(section.title)}`, '');
     const kept = section.items.filter((i) => i.approved !== false);
     if (!kept.length) lines.push('_Nothing recorded._', '');
     for (const i of kept) {
-      const refs = i.cites.map((c) => `[${citeLabel(c, documents)}]`).join(' ');
+      const refs = i.cites.map((c) => `[${escapeMarkdown(citeLabel(c, documents))}]`).join(' ');
       lines.push(`- ${safe(i.text)}${i.edited ? ' _(edited by reviewer)_' : ''} ${refs}`.trimEnd());
     }
     lines.push('');
   }
-  lines.push('## Sources', '', ...report.documents.map((d) => `- ${d.id}: ${d.name} (SHA-256 ${d.sha256})`));
+  lines.push('## Sources', '', ...report.documents.map((d) => `- ${escapeMarkdown(d.id)}: ${safe(d.name)} (SHA-256 ${escapeMarkdown(d.sha256)})`));
   return lines.join('\n');
 }
 

@@ -8,7 +8,7 @@ S3 objects and an absolute filesystem path otherwise.
 
 Configuration (all via environment, never committed):
 
-  SATARK_EVIDENCE_BACKEND   ``filesystem`` (default) or ``s3``
+  SATARK_EVIDENCE_BACKEND   ``filesystem`` (default), ``s3``, or ``database`` (bytes in PostgreSQL, for serverless hosts)
   SATARK_S3_BUCKET          required for s3
   SATARK_S3_PREFIX          optional key prefix, e.g. ``evidence/``
   SATARK_S3_ENDPOINT_URL    optional, for MinIO/R2/B2 and other compatible stores
@@ -46,8 +46,8 @@ class EvidenceNotFound(EvidenceStoreError):
 
 def backend_name() -> str:
     value = os.getenv("SATARK_EVIDENCE_BACKEND", "filesystem").strip().lower()
-    if value not in {"filesystem", "s3"}:
-        raise EvidenceStoreError("SATARK_EVIDENCE_BACKEND must be 'filesystem' or 's3'.")
+    if value not in {"filesystem", "s3", "database"}:
+        raise EvidenceStoreError("SATARK_EVIDENCE_BACKEND must be 'filesystem', 's3' or 'database'.")
     return value
 
 

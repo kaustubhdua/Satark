@@ -28,7 +28,9 @@ RUNTIME_FILES = [
     ROOT / "firstlight_api.py",
     ROOT / "satark_backend.py",
     ROOT / "firstlight_investigation_worker.py",
-    ROOT / "requirements.txt",
+    ROOT / "ml" / "requirements.txt",
+    ROOT / "pyproject.toml",
+    ROOT / "vercel.json",
     ROOT / "firstlight-api-requirements.txt",
     ROOT / ".github" / "workflows",
 ]

@@ -33,6 +33,9 @@ MAX_MEMO_ENTRIES = 1_000_000
 MAX_CONTAINER_ITEMS = 256
 MAX_NESTED_DEPTH = 4
 MAX_REPORTED_IMPORTS = 200
+MAX_IMPORT_ENTRIES = 20_000
+MAX_NAME_CHARS = 300
+MAX_NPY_HEADER_BYTES = 64 * 1024
 
 PICKLE_EXTENSIONS = {".pkl", ".pickle", ".joblib", ".pt", ".pth", ".ckpt", ".bin", ".npy", ".npz", ".sav"}
 _NAMED_PICKLE_EXTENSIONS = {".pkl", ".pickle", ".joblib", ".pt", ".pth", ".ckpt", ".sav"}
@@ -51,19 +54,45 @@ _DANGER_GROUPS = [
                                 "ctypes", "_ctypes", "types.CodeType", "types.FunctionType", "types.LambdaType",
                                 "types.MethodType", "types.ModuleType", "dill", "cloudpickle", "numpy.testing",
                                 "numpy.f2py", "numpy.distutils", "numpy.ctypeslib", "torch.utils.cpp_extension",
-                                "torch.jit", "torch.package", "torch._dynamo", "torch.compile"]),
+                                "torch.jit", "torch.package", "torch._dynamo", "torch.compile", "torch._inductor",
+                                "torch.utils.bottleneck", "torch.utils.collect_env", "dataclasses.make_dataclass",
+                                "typing.ForwardRef", "typing.get_type_hints", "typing._eval_type", "logging.config",
+                                "pydoc", "lib2to3", "distutils", "setuptools", "pip", "ensurepip", "venv", "cmd",
+                                "idlelib", "doctest", "unittest", "rlcompleter", "faulthandler", "pstats", "IPython",
+                                "ipykernel", "jupyter_client", "nbconvert", "cffi", "_posixsubprocess", "_winapi",
+                                "msvcrt", "winreg", "_winreg", "pandas.eval", "keras.layers.Lambda",
+                                "tf_keras.layers.Lambda", "tensorflow.keras.layers.Lambda"]),
     ("reach into other code to call it", ["builtins.getattr", "builtins.setattr", "builtins.delattr",
                                           "builtins.globals", "builtins.locals", "builtins.vars",
-                                          "operator.attrgetter", "operator.methodcaller"]),
+                                          "operator.attrgetter", "operator.methodcaller", "operator.call", "_operator.attrgetter",
+                                          "_operator.methodcaller", "_operator.call", "builtins.map", "builtins.filter",
+                                          "builtins.next", "builtins.iter", "builtins.dir", "builtins.hasattr",
+                                          "builtins.super", "builtins.classmethod", "builtins.staticmethod",
+                                          "builtins.property", "builtins.print", "builtins.format",
+                                          "builtins.__build_class__", "builtins.__loader__", "builtins.__spec__"]),
     ("read, change or delete files", ["builtins.open", "builtins.file", "io.open", "io.FileIO", "io.open_code",
-                                      "_io", "shutil", "tempfile", "glob", "fileinput"]),
+                                      "_io", "shutil", "tempfile", "glob", "fileinput", "codecs.open", "codecs.EncodedFile",
+                                      "argparse.FileType", "zipfile", "tarfile", "sqlite3", "scipy.io", "numpy.save",
+                                      "numpy.savez", "numpy.savez_compressed", "numpy.savetxt", "numpy.fromfile",
+                                      "numpy.memmap", "numpy.loadtxt", "numpy.genfromtxt", "numpy.fromregex",
+                                      "numpy.DataSource", "numpy.lib.format", "numpy.lib._datasource",
+                                      "numpy.core.records.fromfile", "torch.save", "joblib.dump",
+                                      "joblib.numpy_pickle.dump", "sklearn.externals.joblib.dump"]),
     ("connect to the internet or open web pages", ["socket", "_socket", "ssl", "urllib", "urllib2", "urllib3",
                                                    "http", "httplib", "ftplib", "smtplib", "telnetlib", "poplib",
                                                    "imaplib", "nntplib", "xmlrpc", "xmlrpclib", "requests", "httpx",
-                                                   "aiohttp", "webbrowser", "paramiko"]),
+                                                   "aiohttp", "webbrowser", "paramiko", "sklearn.datasets",
+                                                   "huggingface_hub.hf_hub_download",
+                                                   "huggingface_hub.snapshot_download", "huggingface_hub.login",
+                                                   "huggingface_hub.HfApi", "keras.utils.get_file", "tensorflow.io",
+                                                   "tensorflow.python.lib.io", "tensorflow.python.ops.gen_io_ops",
+                                                   "keras.models.load_model", "tensorflow.keras.models.load_model"]),
     ("load another file that can hide code", ["pickle", "_pickle", "shelve", "joblib.load",
                                               "joblib.numpy_pickle.load", "torch.load", "torch.serialization.load",
                                               "torch.hub", "torch.storage._load_from_bytes", "numpy.load",
+                                              "sklearn.externals.joblib.load",
+                                              "sklearn.externals.joblib.numpy_pickle.load", "joblib.Parallel",
+                                              "joblib.parallel", "joblib.externals",
                                               "numpy.lib.npyio", "numpy.lib._npyio_impl", "pandas.read_pickle",
                                               "pandas.io.pickle"]),
     ("control the Python program itself", ["sys", "builtins.breakpoint", "builtins.input", "builtins.raw_input",
@@ -71,6 +100,22 @@ _DANGER_GROUPS = [
                                            "sysconfig", "resource", "threading", "_thread", "thread", "concurrent"]),
 ]
 _DANGEROUS = [(prefix, reason) for reason, prefixes in _DANGER_GROUPS for prefix in prefixes]
+# Pattern rules for families too wide to list one by one (kept identical to web/src/lib/pickle-guard.mjs).
+_DANGER_PATTERNS = [
+    (re.compile(r"^pathlib\.(?:\w+\.)*(?:write_text|write_bytes|open|unlink|rmdir|rename|replace|touch|mkdir|symlink_to"
+                r"|hardlink_to|chmod|lchmod|read_text|read_bytes|glob|rglob|iterdir|walk)$"),
+     "read, change or delete files"),
+    (re.compile(r"^pandas\.(?:read_\w+|io\.(?!pickle)\S+|(?:\w+\.)*to_(?:csv|pickle|json|excel|parquet|hdf|sql|feather"
+                r"|stata|html|latex|markdown|xml|clipboard|orc|gbq))$"),
+     "read, change or delete files"),
+    (re.compile(r"(?:^|\.)(?:from_pretrained|hf_hub_download|snapshot_download|cached_download|push_to_hub|upload_file"
+                r"|upload_folder|load_dataset)$"),
+     "connect to the internet or open web pages"),
+    (re.compile(r"^(?:tensorflow|keras|tf_keras)\b.*(?:\.Lambda$|lambda_layer|load_model$|get_file$|gen_io_ops|py_func$"
+                r"|py_function$|PyFunc)"),
+     "run hidden Python code"),
+]
+_EXCEPTION_NAME = re.compile(r"^[A-Z]\w*(?:Error|Exception|Warning|Exit|Interrupt)$")
 
 _SAFE_IMPORTS = {
     "collections.OrderedDict", "collections.defaultdict", "collections.Counter", "collections.deque",
@@ -119,10 +164,30 @@ def _under(full: str, prefix: str) -> bool:
     return full == prefix or full.startswith(prefix + ".")
 
 
+def _dangerous_reason(path: str):
+    for prefix, reason in _DANGEROUS:
+        if _under(path, prefix):
+            return reason
+    for pattern, reason in _DANGER_PATTERNS:
+        if pattern.search(path):
+            return reason
+    return None
+
+
 def classify_import(raw_module, raw_name) -> dict:
-    """Classify one imported callable: risk is dangerous / unknown / library / safe. Never imports anything."""
-    module = _COMPAT_MODULES.get(str(raw_module), str(raw_module))
+    """Classify one imported callable: risk is dangerous / unknown / library / safe. Never imports anything.
+
+    Python resolves a dotted `name` by walking attributes (protocol 4 STACK_GLOBAL), so "numpy" + "os.system" is
+    really os.system: every tail of a dotted name is judged on its own as well as the whole path.
+    """
+    module_text = str(raw_module)
+    module = _COMPAT_MODULES.get(module_text, module_text)
     name = str(raw_name)
+    if len(module) > MAX_NAME_CHARS or len(name) > MAX_NAME_CHARS:
+        m = module[:100] + ("..." if len(module) > 100 else "")
+        n = name[:100] + ("..." if len(name) > 100 else "")
+        return {"module": m, "name": n, "full": f"{m}.{n} ({len(module)} + {len(name)} characters)", "risk": "dangerous",
+                "reason": "use names far too long to be real Python names, which only serves to hide or crash a checker"}
     full = f"{module}.{name}"
 
     def out(risk, reason):
@@ -130,13 +195,24 @@ def classify_import(raw_module, raw_name) -> dict:
 
     if not module or not name:
         return out("unknown", "has an empty module or function name")
-    if "." in name and any(seg.startswith("__") for seg in name.split(".")):
+    segments = name.split(".")
+    dunder = any(seg.startswith("__") for seg in segments)
+    if len(segments) > 1 and dunder:
         return out("dangerous", "reach into hidden parts of Python")
-    for prefix, reason in _DANGEROUS:
-        if _under(full, prefix):
-            return out("dangerous", reason)
+    direct = _dangerous_reason(full)
+    if direct:
+        return out("dangerous", direct)
+    if len(segments) > 1:
+        for i in range(len(segments)):
+            tail = _dangerous_reason(".".join(segments[i:]))
+            if tail:
+                return out("dangerous", tail)
     if full in _SAFE_IMPORTS or any(p.match(full) for p in _SAFE_PATTERNS):
         return out("safe", "is a standard building block for saved data")
+    if dunder and module != "__main__":
+        return out("dangerous", "reach into hidden parts of Python")
+    if module == "builtins" and name != "type" and not _EXCEPTION_NAME.match(name):
+        return out("dangerous", "reach into core Python functions that real model files do not need")
     if any(_under(module, p) for p in _LIBRARY_PREFIXES):
         return out("library", "belongs to a common data or machine-learning library")
     return out("unknown", "is not a recognised part of common model formats")
@@ -177,6 +253,8 @@ def _record_import(rec, module, name):
     if prev:
         prev["count"] += 1
     else:
+        if len(rec["imports"]) >= MAX_IMPORT_ENTRIES:
+            raise _limited("the pickle names too many different Python functions to list them all")
         rec["imports"][c["full"]] = dict(c, count=1)
     return c
 
@@ -538,13 +616,38 @@ def parse_npy_header(data: bytes) -> dict:
         hlen, start = int.from_bytes(data[8:12], "little"), 12
     else:
         return {"error": f"unknown NumPy file version {major}"}
+    if hlen > MAX_NPY_HEADER_BYTES:
+        return {"error": "the NumPy header is unreasonably large"}
     if start + hlen > len(data):
         return {"error": "the NumPy header is cut off"}
     header = data[start:start + hlen].decode("latin-1")
-    descr = re.search(r"'descr'\s*:\s*('[^']*'|\[[\s\S]*\])", header)
-    if not descr:
+    descr = _find_npy_descr(header)
+    if descr is None:
         return {"error": "the NumPy header has no data type"}
-    return {"object": bool(re.search(r"'\|?O\d*'", descr.group(1))), "data_start": start + hlen}
+    return {"object": bool(re.search(r"'\|?O\d*'", descr)), "data_start": start + hlen}
+
+
+def _find_npy_descr(header: str):
+    # Linear-time equivalent of the regex  'descr' : (quoted-string or greedy [..]) , which backtracks quadratically.
+    last_bracket = header.rfind("]")
+    space = " \t\n\r\f\v"
+    at = header.find("'descr'")
+    while at >= 0:
+        p = at + 7
+        while p < len(header) and header[p] in space:
+            p += 1
+        if p < len(header) and header[p] == ":":
+            p += 1
+            while p < len(header) and header[p] in space:
+                p += 1
+            if p < len(header) and header[p] == "'":
+                close = header.find("'", p + 1)
+                if close > 0:
+                    return header[p:close + 1]
+            elif p < len(header) and header[p] == "[" and last_bracket > p:
+                return header[p:last_bracket + 1]
+        at = header.find("'descr'", at + 1)
+    return None
 
 
 def _is_zlib(b: bytes) -> bool:

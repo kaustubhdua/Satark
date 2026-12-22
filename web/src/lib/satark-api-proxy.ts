@@ -3,6 +3,21 @@ const MAX_RESPONSE_BYTES = 16 * 1024 * 1024;
 // Statuses whose responses must not carry a body (the Response constructor throws).
 const NULL_BODY_STATUSES = new Set([101, 103, 204, 205, 304]);
 
+// Endpoint sensors authenticate every request with an HMAC signature, a nonce and a timestamp, not with a browser
+// session. These three routes (matched on the normalised path) skip the browser same-origin rule, forward the
+// signature headers both ways, and never carry cookies or Authorization in either direction.
+const SENSOR_ROUTES = [
+  /^\/api\/firstlight\/native-sensors\/events$/,
+  /^\/api\/firstlight\/native-sensors\/commands\/next$/,
+  /^\/api\/firstlight\/native-sensors\/commands\/[A-Za-z0-9-]{1,64}\/result$/,
+];
+const SENSOR_REQUEST_HEADERS = ['x-firstlight-agent', 'x-firstlight-timestamp', 'x-firstlight-nonce', 'x-firstlight-signature'];
+const SENSOR_RESPONSE_HEADERS = ['x-firstlight-response-timestamp', 'x-firstlight-response-nonce', 'x-firstlight-response-signature'];
+
+export function isSensorRoute(pathname: string): boolean {
+  return SENSOR_ROUTES.some(route => route.test(pathname));
+}
+
 function jsonError(error: string, status: number): Response {
   return Response.json({ error }, { status, headers: { 'Cache-Control': 'no-store' } });
 }
@@ -78,7 +93,8 @@ export async function proxySatarkApi(request: Request): Promise<Response> {
   const origin = request.headers.get('origin');
   let sameOrigin = false;
   try { sameOrigin = Boolean(origin && new URL(origin).origin === expectedOrigin.origin); } catch { sameOrigin = false; }
-  if (unsafe && !sameOrigin) {
+  const sensor = isSensorRoute(incoming.pathname);
+  if (unsafe && !sameOrigin && !sensor) {
     return jsonError('Cross-origin API requests are not allowed.', 403);
   }
 
@@ -112,13 +128,13 @@ export async function proxySatarkApi(request: Request): Promise<Response> {
     return jsonError('Invalid API destination.', 400);
   }
   const headers = new Headers();
-  for (const name of ['accept', 'content-type', 'cookie', 'authorization']) {
+  for (const name of sensor ? ['accept', 'content-type', ...SENSOR_REQUEST_HEADERS] : ['accept', 'content-type', 'cookie', 'authorization']) {
     const value = request.headers.get(name);
     if (value) headers.set(name, value);
   }
   // Match the forwarded browser scheme while targeting the private upstream host.
   // FastAPI validates Origin against Host and X-Forwarded-Proto at this boundary.
-  if (unsafe) headers.set('origin', `${expectedOrigin.protocol}//${target.host}`);
+  if (unsafe && !sensor) headers.set('origin', `${expectedOrigin.protocol}//${target.host}`);
   headers.set('x-forwarded-proto', expectedOrigin.protocol.slice(0, -1));
   try {
     const upstream = await fetch(target, {
@@ -142,12 +158,13 @@ export async function proxySatarkApi(request: Request): Promise<Response> {
     }
     if (bytes.byteLength > MAX_RESPONSE_BYTES) return jsonError('The SATARK API response exceeded its limit.', 502);
     const responseHeaders = new Headers();
-    for (const name of ['content-type', 'content-disposition', 'cache-control', 'x-content-type-options', 'content-security-policy']) {
+    for (const name of ['content-type', 'content-disposition', 'cache-control', 'x-content-type-options', 'content-security-policy',
+      ...(sensor ? SENSOR_RESPONSE_HEADERS : [])]) {
       const value = upstream.headers.get(name);
       if (value) responseHeaders.set(name, value);
     }
     responseHeaders.set('Cache-Control', 'no-store');
-    const setCookies = typeof upstream.headers.getSetCookie === 'function' ? upstream.headers.getSetCookie() : [];
+    const setCookies = !sensor && typeof upstream.headers.getSetCookie === 'function' ? upstream.headers.getSetCookie() : [];
     for (const cookie of setCookies) responseHeaders.append('Set-Cookie', cookie);
     const nullBody = NULL_BODY_STATUSES.has(upstream.status) || request.method.toUpperCase() === 'HEAD';
     return new Response(nullBody ? null : bytes, { status: upstream.status, headers: responseHeaders });

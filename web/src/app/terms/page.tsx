@@ -1,7 +1,7 @@
 import SiteHeader from '../site-header';
 import { LEGAL_UPDATED, CONTACT_EMAIL, contactLabel, operatorLabel } from '../../lib/legal.mjs';
 
-export const metadata = { title: 'Terms of service · SATARK' };
+export const metadata = { title: 'Terms of service' };
 
 export default function TermsPage() {
   const contact = CONTACT_EMAIL ? <a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a> : contactLabel();

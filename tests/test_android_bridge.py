@@ -8,9 +8,26 @@ import tempfile
 import unittest
 
 ANDROID_PYTHON = Path(__file__).resolve().parents[1] / "android/app/src/main/python"
+
+
+def _is_file_guard(name):
+    return name == "file_guard" or name.startswith("file_guard.")
+
+
+# Import the Android copy in isolation, then put the desktop package back: leaving the Android folder first on the
+# path made every later test import the Android mirror of file_guard (which has no desktop-only modules).
+_desktop_modules = {name: module for name, module in sys.modules.items() if _is_file_guard(name)}
+for _name in _desktop_modules:
+    del sys.modules[_name]
 sys.path.insert(0, str(ANDROID_PYTHON))
-android_bridge = importlib.import_module("android_bridge")
-from file_guard.report import verify_evidence_report
+try:
+    android_bridge = importlib.import_module("android_bridge")
+    from file_guard.report import verify_evidence_report
+finally:
+    sys.path.remove(str(ANDROID_PYTHON))
+    for _name in [name for name in sys.modules if _is_file_guard(name)]:
+        del sys.modules[_name]
+    sys.modules.update(_desktop_modules)
 
 
 class AndroidBridgeTests(unittest.TestCase):

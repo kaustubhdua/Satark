@@ -5,6 +5,8 @@ const workspace = [
   { href: '/tools', label: 'All tools' },
   { href: '/firstlight', label: 'FIRSTLIGHT' },
   { href: '/learn', label: 'Academy' },
+  { href: '/accuracy', label: 'How accurate is it?' },
+  { href: '/plans', label: 'Plans' },
 ];
 const records = [
   { href: '/cases', label: 'Cases' },

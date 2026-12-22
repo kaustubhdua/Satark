@@ -9,6 +9,8 @@ import hashlib
 import json
 import os
 import signal
+import time
+import sys
 import threading
 from datetime import timedelta, timezone
 
@@ -157,7 +159,7 @@ class InvestigationJobWorker:
             total_evidence_bytes = 0
             for item in evidence:
                 try:
-                    raw = read_evidence_object(item.object_key)
+                    raw = read_evidence_object(item.object_key, db)
                 except HTTPException:
                     raise ValueError("evidence_object_missing")
                 except OSError:
@@ -323,7 +325,35 @@ def _retry_delay(base_seconds: float, consecutive_failures: int) -> float:
     return min(60.0, base * (2 ** exponent))
 
 
+def drain(worker, budget_seconds: float, clock=time.monotonic) -> dict:
+    """Process queued jobs until the queue is empty or the time budget is spent, then return a summary.
+
+    For hosts without a long-running process (a scheduled job): each claim still uses the lease, so two drains
+    or a drain and a resident worker never run the same job twice."""
+    deadline = clock() + max(1.0, budget_seconds)
+    counts = {"completed": 0, "failed": 0, "lost_lease": 0, "errors": 0}
+    while clock() < deadline:
+        try:
+            result = worker.run_once()
+        except Exception:
+            counts["errors"] += 1  # driver errors can contain connection strings; only the count is reported
+            if counts["errors"] >= 3:
+                break
+            continue
+        status = result.get("status")
+        if status == "idle":
+            return {"status": "drained", **counts}
+        counts[status if status in counts else "completed"] += 1
+    return {"status": "time_budget_reached", **counts}
+
+
 def main():
+    if "--drain" in sys.argv[1:]:
+        budget = float(os.getenv("FIRSTLIGHT_DRAIN_SECONDS", "240"))
+        worker = InvestigationJobWorker(int(os.getenv("FIRSTLIGHT_JOB_LEASE_SECONDS", "120")), 1.0)
+        summary = drain(worker, budget)
+        print(json.dumps(summary), flush=True)
+        raise SystemExit(0 if summary["errors"] == 0 else 1)
     poll = max(1.0, min(60.0, float(os.getenv("FIRSTLIGHT_JOB_POLL_SECONDS", "5"))))
     worker = InvestigationJobWorker(
         int(os.getenv("FIRSTLIGHT_JOB_LEASE_SECONDS", "120")),

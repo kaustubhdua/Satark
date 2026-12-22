@@ -54,3 +54,7 @@ ml/candidates/*-candidate.json
 # External hold-out sets contain third-party dataset text; keep them local.
 ml/candidates/*-holdout.jsonl
 ml/candidates/*-holdout.txt
+
+# Vercel CLI links and pulled environment files (contain project IDs or secrets)
+.vercel/
+.env*.local

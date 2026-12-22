@@ -1,0 +1,31 @@
+{
+  "generated": "2026-12-16",
+  "tool": "node web/scripts/evaluate-sms-csv.mjs <csv> --text-col text --label-col label --scam <labels>",
+  "note": "Rates are the share of messages reaching score 40+, 25+, and any warning (score>0). Data lives untracked in ml/.datasets/sms-extra/<name>/<name>.csv.",
+  "sets": [
+    {"name":"imc25-india-network","source":"https://github.com/reportsmishing/Smishing-Dataset-IMC25 (also https://data.mendeley.com/datasets/znsk27yk3h)","licence":"CC BY 4.0","language":"mostly English, some Hindi-English","collection":"user-reported scam SMS (crowdsourced), anonymised with <URL>/<PHONE_NUMBER>/<DATE_TIME> tokens","filter":"original_network_country=IND","scam_label":"scam","scam":{"n":3729,"s40":11.45,"s25":60.45,"any":92.36},"genuine":null},
+    {"name":"imc25-india-network-filled","note":"same rows with <URL> replaced by https://bit.ly/3xYzAbC and <PHONE_NUMBER> by 9876543210, because the product ignores placeholders","scam":{"n":3729,"s40":42.53,"s25":74.44,"any":94.02},"genuine":null},
+    {"name":"imc25-southasian-language","filter":"language in Hindi/Urdu/Bengali/Kannada/Gujarati/Punjabi/Sinhala/Telugu/Tamil/Marathi (labelled by dataset)","scam":{"n":282,"s40":6.03,"s25":20.21,"any":57.45},"genuine":null},
+    {"name":"imc25-all","filter":"all 33,869 messages, 40+ languages","scam":{"n":33869,"s40":3.47,"s25":19.93,"any":54.12},"genuine":null},
+    {"name":"mendeley-bangla-spamham","source":"https://data.mendeley.com/datasets/hhd43jbv9p/1","licence":"CC BY 4.0","language":"Bangla","collection":"not documented; spam is mostly telecom/bKash promotions, ham reads like chat/comments","scam_label":"spam","scam":{"n":1809,"s40":0.11,"s25":0.94,"any":19.35},"genuine":{"n":1938,"s40":0.0,"s25":0.05,"any":1.03}},
+    {"name":"bulwark-tr-real-sms","source":"https://huggingface.co/datasets/SavienWalker/bulwark-bench-tr (config real_sms)","licence":"CC BY 4.0","language":"Turkish","collection":"one person's real iPhone inbox 2024-2026, masked, human-approved labels","scam_label":"fraud","scam":{"n":129,"s40":0.78,"s25":6.98,"any":86.05},"genuine":{"n":193,"s40":2.59,"s25":23.83,"any":77.72}},
+    {"name":"bulwark-tr-real-sms-spam","note":"112 real Turkish business ads (mostly illegal betting); not scams","scam":{"n":112,"s40":6.25,"s25":39.29,"any":92.86}},
+    {"name":"zenodo-arabic-egypt","source":"https://zenodo.org/records/24934692","licence":"CC BY 4.0","language":"Arabic (Egyptian)","collection":"volunteer-donated real SMS, Egypt, 2020-2023, anonymised","scam_label":"spam","scam":{"n":3324,"s40":1.35,"s25":9.03,"any":34.3},"genuine":{"n":25105,"s40":0.0,"s25":0.0,"any":0.04}},
+    {"name":"ncsu-public-gateway","source":"https://github.com/wspr-ncsu (phishing_messages.csv)","licence":"MIT","language":"mostly English/European/Chinese","collection":"messages scraped from public receive-SMS gateway sites 2022-23; scam/spam only","scam_label":"scam","scam":{"n":68029,"s40":4.98,"s25":6.71,"any":93.08},"genuine":null}
+  ],
+  "helpers": [".work/sms-extra/missed.mjs", ".work/sms-extra/bytype.mjs", ".work/sms-extra/convert.py"],
+  "rejected": {
+    "HuggingFace shariul-islam/bengali-sms-smishing-dataset (+ 4 copies)": "balanced 4-source mix with English chit-chat and templated fakes; synthetic/augmented, not separable",
+    "HuggingFace CloveAI/india-spam-sms": "templated synthetic (incrementing ids, fake dates)",
+    "HuggingFace Ridham115/bhavya2910 indian-scam-sms-synthetic-audited": "synthetic by name",
+    "HuggingFace freakingjerry/scam-sms-pk, hamza-amin/urdu-spam-dataset, rasheq/scam-shield-sms": "synthetic/LLM generated",
+    "HuggingFace dbarbedillo/SMS_Spam_Multilingual_Collection_Dataset": "machine-translated UCI SMS Spam Collection",
+    "Mendeley jfkfbw3gzh BanglaBarta": "CC BY-NC-SA 4.0 on the data page (the Zenodo copy is only a paper PDF)",
+    "Mendeley vmg875v4xs balanced spam/smishing dataset": "built with large language models",
+    "Zenodo 21810885 Roman Urdu phishing 1000": "CC BY but template-generated (Template IDs, repeated bodies with random numbers)",
+    "Zenodo 23374309 Turkish three-class": "access restricted; most rows must be rebuilt from another repo; LLM-annotated",
+    "Zenodo 7711221 Roman Urdu SMS Data Collection": "restricted, licence not stated, typing-speed study",
+    "HuggingFace MOZNLP/MOZ-Smishing, jmjmjm3/kor-smishing-message, DimensionV/KR-MOB-*": "OpenRAIL-M / CC BY-NC(-SA) licences",
+    "IEEE DataPort Hindi / SMSDHL Dravidian": "sign-in required"
+  }
+}

@@ -1,6 +1,6 @@
 # SATARK
 
-Privacy-first scam and incident analysis with an arcade-style interface. SATARK checks messages, links, QR codes, PDFs, images, video frames and files **in your browser**, and ships **FIRSTLIGHT**, an evidence-first incident workspace that can optionally run against your own server with SATARK's first-party Linux sensor.
+Privacy-first scam and incident analysis with an arcade-style interface. SATARK checks messages, links, QR codes, PDFs, images, video frames and files **in your browser** (nothing you check is uploaded; the one optional exception is the "Open and inspect the page" button, which asks SATARK's server to visit a link for you), and ships **FIRSTLIGHT**, an evidence-first incident workspace that can optionally run against your own server with SATARK's first-party Linux sensor.
 
 ## Project ownership
 

@@ -10,6 +10,7 @@
  */
 
 const MAX_PIXELS = 100_000_000; // larger than any phone photo or 8K frame by a wide margin
+const MAX_PNG_CHUNKS = 20_000; // real PNGs have tens of chunks; millions of empty ones only stall a decoder
 const TRAILING_IGNORE = 16; // a few stray bytes after the end marker are common and harmless
 
 const sig = (bytes, offset, text) => {
@@ -136,8 +137,10 @@ function crc32(bytes, start, end) {
 }
 
 function png(bytes, findings) {
-  let o = 8; let badCrc = 0; let first = true;
+  let o = 8; let badCrc = 0; let first = true; let chunks = 0;
   while (o + 12 <= bytes.length) {
+    chunks += 1;
+    if (chunks > MAX_PNG_CHUNKS) { malformed('PNG', `it has more than ${MAX_PNG_CHUNKS.toLocaleString('en-US')} chunks, far more than any real picture needs`, findings); return; }
     const length = u32be(bytes, o);
     const type = latin1(bytes.subarray(o + 4, o + 8));
     if (!/^[A-Za-z]{4}$/.test(type)) { malformed('PNG', 'a chunk has an invalid name', findings); return; }
@@ -244,7 +247,9 @@ function embedded(bytes, container, findings) {
 
 function svg(bytes, findings) {
   const text = latin1(bytes.subarray(0, Math.min(bytes.length, 8 * 1024 * 1024)));
-  const lower = text.toLowerCase();
+  // Collapse whitespace first: browsers accept any amount of it inside tags, and long runs would otherwise make the
+  // patterns below backtrack quadratically.
+  const lower = text.toLowerCase().replace(/\s+/g, ' ');
   const found = [];
   if (/<script[\s>]/.test(lower)) found.push('a script');
   if (/\son[a-z]{3,20}\s*=/.test(lower)) found.push('event handlers that run code (onload, onclick…)');

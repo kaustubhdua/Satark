@@ -27,6 +27,9 @@ const mailDir = process.env.SATARK_QA_MAILDIR || '';
 const evidenceDir = process.env.SATARK_QA_EVIDENCE_DIR || '';
 const workerRunning = process.env.SATARK_QA_WORKER === '1';
 const artifactDir = process.env.SATARK_WEB_ARTIFACTS || 'artifacts/hosted-journey';
+// A Vercel preview behind Deployment Protection: run under `vercel env run` and the short-lived development token is
+// sent as a request header (never logged). Without it, no header is added.
+const protectionHeaders = process.env.VERCEL_OIDC_TOKEN ? { 'x-vercel-trusted-oidc-idp-token': process.env.VERCEL_OIDC_TOKEN, 'x-vercel-skip-toolbar': '1' } : undefined;
 await fs.mkdir(artifactDir, { recursive: true });
 
 const run = crypto.randomBytes(4).toString('hex');
@@ -45,6 +48,15 @@ await fs.writeFile(csv, [
 ].join('\n'));
 const original = path.join(dir, `original-${run}.txt`);
 await fs.writeFile(original, `Original evidence ${run}\n`);
+
+// The API refuses a code from a 30-second window it has already accepted (replay protection), so a second sign-in
+// waits for the next window, as a person would.
+let lastTotpWindow = -1;
+async function freshTotp(secret) {
+  while (Math.floor(Date.now() / 30000) <= lastTotpWindow) await new Promise(resolve => setTimeout(resolve, 500));
+  lastTotpWindow = Math.floor(Date.now() / 30000);
+  return totp(secret);
+}
 
 function totp(secret, now = Date.now()) {
   const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
@@ -91,7 +103,10 @@ const expected = [];
 function watch(page) {
   page.on('pageerror', error => failures.push('pageerror: ' + error.message));
   page.on('console', message => {
-    if (message.type() === 'error' && !/Failed to load resource/.test(message.text())) failures.push('console: ' + message.text());
+    // Vercel injects its feedback toolbar into preview deployments; SATARK's CSP correctly blocks it. That one
+    // platform script is not the app's error. Any other console error still fails the journey.
+    const vercelToolbarBlocked = /^Loading the script 'https:\/\/vercel\.live\/[^']*' violates the following Content Security Policy/.test(message.text());
+    if (message.type() === 'error' && !/Failed to load resource/.test(message.text()) && !vercelToolbarBlocked) failures.push('console: ' + message.text());
   });
   page.on('response', response => {
     if (response.status() < 400) return;
@@ -120,7 +135,7 @@ async function click(page, name, apiPath, method = 'POST') {
 }
 
 try {
-  const context = await browser.newContext({ viewport: { width: 1366, height: 900 }, acceptDownloads: true });
+  const context = await browser.newContext({ viewport: { width: 1366, height: 900 }, acceptDownloads: true, extraHTTPHeaders: protectionHeaders });
   const page = await context.newPage();
   currentPage = page;
   watch(page);
@@ -154,7 +169,7 @@ try {
     await click(page, /Set up authenticator MFA/, '/api/auth/mfa/enroll/start');
     mfaSecret = (await page.locator('#mfa-enroll-code').locator('xpath=ancestor::section[1]').locator('code').first().textContent()).trim();
     assert.match(mfaSecret, /^[A-Z2-7]{16,}$/);
-    await page.fill('#mfa-enroll-code', totp(mfaSecret));
+    await page.fill('#mfa-enroll-code', await freshTotp(mfaSecret));
     assert.equal((await click(page, /Confirm and enable MFA/, '/api/auth/mfa/enroll/confirm')).status(), 200);
     await page.getByText('MFA is enabled.', { exact: false }).first().waitFor();
     recoveryCodes = (await page.locator('[role=status] li code').allTextContents()).map(code => code.trim());
@@ -205,7 +220,7 @@ try {
     expect(401, 'POST', '/api/auth/login');
     await click(page, 'Sign in securely', '/api/auth/login');
     await page.getByRole('alert').filter({ hasText: /Authenticator code or recovery code/ }).waitFor();
-    await page.fill('#mfa-code', totp(mfaSecret));
+    await page.fill('#mfa-code', await freshTotp(mfaSecret));
     assert.equal((await click(page, 'Sign in securely', '/api/auth/login')).status(), 200);
     await page.locator('.workspace-choice', { hasText: workspaceA }).click();
     await page.waitForURL('**/firstlight');
@@ -274,7 +289,7 @@ try {
   });
 
   await stage('workspace members', async () => {
-    const other = await browser.newContext();
+    const other = await browser.newContext({ extraHTTPHeaders: protectionHeaders });
     const otherPage = await other.newPage();
     watch(otherPage);
     await otherPage.goto(base + '/login', { waitUntil: 'networkidle' });
@@ -369,7 +384,7 @@ try {
   });
 
   if (mailDir) await stage('accept invitation', async () => {
-    const invited = await browser.newContext();
+    const invited = await browser.newContext({ extraHTTPHeaders: protectionHeaders });
     const invitedPage = await invited.newPage();
     watch(invitedPage);
     await invitedPage.goto(invitationLink, { waitUntil: 'networkidle' });
@@ -391,7 +406,7 @@ try {
   });
 
   if (mailDir) await stage('password reset', async () => {
-    const anonymous = await browser.newContext();
+    const anonymous = await browser.newContext({ extraHTTPHeaders: protectionHeaders });
     const resetPage = await anonymous.newPage();
     watch(resetPage);
     await resetPage.goto(base + '/login', { waitUntil: 'networkidle' });

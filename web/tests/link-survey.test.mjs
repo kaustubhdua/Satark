@@ -281,3 +281,57 @@ test('an unreachable page reports what was and was not checked, without a safety
   assert.match(report.summary, /not a safety check/);
   assert.doesNotMatch(JSON.stringify(report), /\bis safe\b/i);
 });
+
+// Phishing kits on hacked websites mostly imitate global brands, not only the Indian ones the link checker lists.
+test('a DocuSign copy on a hacked site that asks for a password is flagged as a brand claim with credentials', () => {
+  const html = `<title>DocuSign - Review and sign</title><body><h1>DocuSign</h1><p>You have a document to review.</p>
+  <form action="post.php" method="post"><input type="email" name="email"><input type="password" name="pass"></form></body>`;
+  const codes = analyzePageHtml(html, 'https://congnghesgs.com/dec/docusign17/index.php').findings.map(f => f.code);
+  assert.ok(codes.includes('BRAND_CLAIM_WITH_CREDENTIALS'), codes.join(','));
+});
+
+test('Chase, DHL, Dropbox, Wells Fargo and Bank of America copies are recognised by title or logo text', () => {
+  const pages = [
+    ['<title>Chase Online - Sign in</title>', 'jpmorgan chase'],
+    ['<title>DHL Express - Track your parcel</title>', 'dhl'],
+    ['<title>Dropbox - Sign in</title>', 'dropbox'],
+    ['<title>Wells Fargo Sign On</title>', 'wellsfargo'],
+    ['<title>Bank of America | Online Banking</title>', 'bankofamerica'],
+  ];
+  for (const [head] of pages) {
+    const html = `${head}<form action="/p.php" method="post"><input type="password" name="pw"></form>`;
+    const codes = analyzePageHtml(html, 'https://shop.example-hacked.test/wp-content/x/index.php').findings.map(f => f.code);
+    assert.ok(codes.includes('BRAND_CLAIM_WITH_CREDENTIALS'), head + ' -> ' + codes.join(','));
+  }
+});
+
+test('the real sites of the new brands are not flagged for claiming themselves', () => {
+  const real = [
+    ['<title>Sign in - DocuSign</title>', 'https://account.docusign.com/login'],
+    ['<title>Chase Online - Sign in</title>', 'https://secure.chase.com/web/auth'],
+    ['<title>DHL Express - Track</title>', 'https://www.dhl.de/login'],
+    ['<title>Dropbox - Sign in</title>', 'https://www.dropbox.com/login'],
+    ['<title>Wells Fargo Sign On</title>', 'https://connect.secure.wellsfargo.com/auth/login'],
+    ['<title>Bank of America | Online Banking</title>', 'https://secure.bankofamerica.com/login'],
+    ['<title>Sign in to LinkedIn</title>', 'https://www.linkedin.com/login'],
+  ];
+  for (const [head, url] of real) {
+    const html = `${head}<form action="/login" method="post"><input type="password" name="pw"></form>`;
+    const codes = analyzePageHtml(html, url).findings.map(f => f.code);
+    assert.ok(!codes.includes('BRAND_CLAIM_WITH_CREDENTIALS') && !codes.includes('BRAND_CLAIM'), url + ' -> ' + codes.join(','));
+  }
+});
+
+test('everyday words that are also brand names do not make a page a brand claim', () => {
+  const html = `<title>Zoom lenses and steam cleaners</title><body><p>We chase ups and downs. Zoom zoom zoom. Steam steam steam.
+  Chase chase chase. Adobe adobe adobe houses in the desert.</p><form action="/login" method="post"><input type="password" name="pw"></form></body>`;
+  const codes = analyzePageHtml(html, 'https://craft-blog.example.com/members').findings.map(f => f.code);
+  assert.ok(!codes.includes('BRAND_CLAIM_WITH_CREDENTIALS') && !codes.includes('BRAND_CLAIM') && !codes.includes('BRAND_MENTION'), codes.join(','));
+});
+
+test('a news article about a bank, with no password field, is only a mention at most', () => {
+  const html = `<title>Wells Fargo reports earnings</title><body><p>Wells Fargo said on Tuesday that Bank of America and Wells Fargo
+  results rose. Wells Fargo shares rose.</p><a href="/more">More</a></body>`;
+  const codes = analyzePageHtml(html, 'https://news.example.com/business/earnings').findings.map(f => f.code);
+  assert.ok(!codes.includes('BRAND_CLAIM_WITH_CREDENTIALS'), codes.join(','));
+});

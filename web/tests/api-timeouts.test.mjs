@@ -24,7 +24,10 @@ test('self-hosted API proxy rejects redirects and untrusted upstreams', () => {
 test('mutating browser requests require a same-origin boundary', () => {
   assert.match(proxy, /let sameOrigin = false/);
   assert.match(proxy, /new URL\(origin\)\.origin === expectedOrigin\.origin/);
-  assert.match(proxy, /if \(unsafe && !sameOrigin\)/);
+  assert.match(proxy, /if \(unsafe && !sameOrigin && !sensor\)/);
+  // The only exemption: the three HMAC-signed sensor routes, matched on the normalised path, with no cookies.
+  assert.match(proxy, /const sensor = isSensorRoute\(incoming\.pathname\)/);
+  assert.match(proxy, /sensor \? \['accept', 'content-type', \.\.\.SENSOR_REQUEST_HEADERS\]/);
   assert.doesNotMatch(proxy, /&& !bearer/);
   assert.match(proxy, /Cross-origin API requests are not allowed/);
 });

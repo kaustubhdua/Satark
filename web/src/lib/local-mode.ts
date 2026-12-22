@@ -60,8 +60,10 @@ function indexedDbStore(db: IDBDatabase): LocalStore {
   };
 }
 
-export type LocalModeStatus = { active: boolean; durable: boolean };
-let status: LocalModeStatus = { active: false, durable: false };
+// `checked` turns true once the hosted-API check has finished, whatever its answer, so pages can avoid showing the
+// account form to a browser-only visitor while the check is still running.
+export type LocalModeStatus = { active: boolean; durable: boolean; checked: boolean };
+let status: LocalModeStatus = { active: false, durable: false, checked: false };
 let storePromise: Promise<LocalStore> | null = null;
 let detectPromise: Promise<boolean> | null = null;
 let nativeFetch: typeof fetch | null = null;
@@ -83,12 +85,13 @@ function detect(): Promise<boolean> {
   detectPromise ??= (async () => {
     try {
       const response = await (nativeFetch as typeof fetch)('/api/health', { cache: 'no-store', credentials: 'same-origin' });
-      if (!response.ok) return false;
+      if (!response.ok) { setStatus({ ...status, checked: true }); return false; }
       const data = await response.json();
       const active = data?.checks?.persistentStorage?.configured === false;
-      if (active) { await getStore(); setStatus({ ...status, active: true }); }
+      if (active) await getStore();
+      setStatus({ ...status, active, checked: true });
       return active;
-    } catch { return false; }
+    } catch { setStatus({ ...status, checked: true }); return false; }
   })();
   return detectPromise;
 }

@@ -139,7 +139,7 @@ export default function ChallengePage() {
       <SiteHeader />
       <div className="container subpage sc-page" id="main-content" tabIndex={-1}>
         <LearnTabs current="/challenge" />
-        {!hydrated ? <p className="lead" role="status">Loading your progress…</p> : (<>
+        {!hydrated ? <><h1 className="sr-only">Scam Challenge</h1><p className="lead" role="status">Loading your progress…</p></> : (<>
           {view === 'dashboard' && (<>
             <div className="eyebrow">Scam Challenge</div>
             <h1 ref={headingRef} tabIndex={-1}>{hasStarted ? 'Welcome back, agent.' : 'Spot the scam. Climb the ranks.'}</h1>

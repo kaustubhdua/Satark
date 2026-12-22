@@ -106,7 +106,7 @@ class ByteHistogram(FeatureType):
     def raw_features(self, bytez, pe):
         counts = np.bincount(np.frombuffer(bytez, dtype=np.uint8), minlength=256)
         return counts.tolist()
-    
+
     def process_raw_features(self, raw_obj):
         counts = np.array(raw_obj, dtype=np.float32)
         sum = counts.sum()

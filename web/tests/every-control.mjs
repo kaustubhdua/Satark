@@ -42,6 +42,7 @@ const HEADINGS = {
   '/cases': /Manage saved cases/,
   '/reports': /Keep the reasoning reviewable/,
   '/native-sensor': /Inspect endpoint logs/,
+  '/causal': /Trace an attack/,
   '/learn': /Pause\. Verify\. Then act/,
   '/challenge': /Spot the scam|Welcome back/,
   '/classroom': /Teach from a live session/,
@@ -52,6 +53,8 @@ const HEADINGS = {
   '/accept-invitation': /Work together/,
   '/privacy': /Privacy policy/,
   '/terms': /Terms of service/,
+  '/accuracy': /How accurate is SATARK/,
+  '/plans': /Pick how you want to use SATARK/,
 };
 
 const sha256 = bytes => createHash('sha256').update(bytes).digest('hex');
@@ -116,7 +119,9 @@ async function runViewport(browser, viewport) {
     viewport: { width: viewport.width, height: viewport.height },
     isMobile: viewport.mobile, hasTouch: viewport.mobile, acceptDownloads: true,
     // Separate per-run client key for the per-client analysis rate limit, so desktop and mobile runs do not share a bucket.
-    extraHTTPHeaders: { 'x-real-ip': 'every-control-' + viewport.name + '-' + process.pid },
+    extraHTTPHeaders: { 'x-real-ip': 'every-control-' + viewport.name + '-' + process.pid,
+      // A Vercel preview behind Deployment Protection: run under `vercel env run` to send the short-lived token.
+      ...(process.env.VERCEL_OIDC_TOKEN ? { 'x-vercel-trusted-oidc-idp-token': process.env.VERCEL_OIDC_TOKEN } : {}) },
   });
   await context.grantPermissions(['clipboard-read', 'clipboard-write'], { origin });
   await context.addInitScript(installKeyFunction);
@@ -131,7 +136,9 @@ async function runViewport(browser, viewport) {
   // A step may declare that the server is expected to refuse with HTTP 422 (for example the link survey on a private address).
   let expectRefusal = false;
   const watch = (p, label) => {
-    p.on('console', msg => { if (msg.type() === 'error' && !(expectRefusal && /status of 422/.test(msg.text()))) issues.push(`${label} console error: ${msg.text()}`); });
+    // Vercel injects its feedback toolbar into previews and SATARK's CSP blocks it; that platform script alone is ignored.
+    const vercelToolbar = text => /^Loading the script 'https:\/\/vercel\.live\/[^']*' violates the following Content Security Policy/.test(text);
+    p.on('console', msg => { if (msg.type() === 'error' && !(expectRefusal && /status of 422/.test(msg.text())) && !vercelToolbar(msg.text())) issues.push(`${label} console error: ${msg.text()}`); });
     p.on('pageerror', error => issues.push(`${label} uncaught: ${error.message}`));
     p.on('requestfailed', request => {
       const failure = request.failure()?.errorText || '';
@@ -286,13 +293,13 @@ async function runViewport(browser, viewport) {
       // World tabs: click, and arrow keys between tabs, as in the ARIA tabs pattern.
       const tab = name => page.getByRole('tab', { name });
       let total = 6;
-      for (const [name, count] of [[/World 2/, 6], [/World 3/, 3], [/World 4/, 1]]) {
+      for (const [name, count] of [[/World 2/, 7], [/World 3/, 3], [/World 4/, 1]]) {
         await click(tab(name));
         assert.equal(await tab(name).getAttribute('aria-selected'), 'true');
         assert.equal(await carts.count(), count);
         total += count;
       }
-      assert.equal(total, 16, 'all sixteen cartridges are reachable through the tabs');
+      assert.equal(total, 17, 'all seventeen cartridges are reachable through the tabs');
       assert.match(await carts.last().innerText(), /File Guard/);
       await tab(/World 4/).focus();
       await page.keyboard.press('ArrowRight');
@@ -330,7 +337,7 @@ async function runViewport(browser, viewport) {
 
     '/tools': async () => {
       const cards = page.locator('article.workspace-card');
-      assert.equal(await cards.count(), 10);
+      assert.equal(await cards.count(), 11);
       assert.match(await textOf(cards.filter({ hasText: 'Link inspector' })), /never opened/);
       // The brand link on another page takes you home after its tilt.
       await click(page.getByRole('link', { name: /SATARK\./ }).first());
@@ -911,6 +918,61 @@ async function runViewport(browser, viewport) {
       await alert('This file is empty').waitFor();
     },
 
+    '/causal': async () => {
+      // Empty input is refused with a message, not a blank result.
+      await click(button('Trace the attack'));
+      await alert('Paste events or choose a file').waitFor();
+      await fill(page.locator('#causal-events'), 'not json at all');
+      await click(button('Trace the attack'));
+      await alert('No events were found').waitFor();
+      // The built-in example reconstructs a high-confidence chain with its evidence.
+      await click(button('Load the example'));
+      const chains = page.getByLabel('Attack chains');
+      await chains.waitFor();
+      const chainText = await textOf(chains);
+      assert.match(chainText, /High confidence: started from \/usr\/bin\/thunderbird/);
+      for (const title of [/thunderbird started bash/, /wrote upd, which was then run/, /changed a start-up location/, /thunderbird changed 26 files/]) assert.match(chainText, title);
+      assert.match(chainText, /Connections: 45\.33\.32\.156:443/);
+      assert.match(await textOf(page.getByLabel('Prevention proposals').first()), /quarantine file: \/tmp\/\.cache\/upd/);
+      assert.match(chainText, /kept apart/, 'the event that names no process is reported, not attributed');
+      await click(page.locator('summary', { hasText: 'Timeline' }).first());
+      assert.match(await textOf(page.locator('details').first()), /bash \(pid 200\) connected to 45\.33\.32\.156/);
+      const exported = await download(button('Export investigation'));
+      assert.equal(exported.name, 'satark-investigation.json');
+      const investigation = JSON.parse(exported.bytes.toString('utf8'));
+      assert.equal(investigation.format, 'satark.investigation.v1');
+      assert.equal(investigation.chains[0].confidence, 'high');
+      assert.equal(investigation.chains[0].affected.files_changed.filter(p => p.endsWith('.locked')).length, 24);
+      // A FIRSTLIGHT Linux sensor journal, uploaded as a file, attributes the connection to its process.
+      const journal = [
+        { schema: 'satark.native-event.v1', event_id: 'a'.repeat(64), observed_at_unix: 1800000000, event_type: 'process_start', details: { pid: 10, ppid: 1, executable: '/usr/bin/firefox' } },
+        { schema: 'satark.native-event.v1', event_id: 'b'.repeat(64), observed_at_unix: 1800000005, event_type: 'process_start', details: { pid: 20, ppid: 10, executable: '/usr/bin/bash', cmdline: 'bash -c x' } },
+        { schema: 'satark.native-event.v1', event_id: 'c'.repeat(64), observed_at_unix: 1800000006, event_type: 'network_connection', details: { pid: 20, executable: '/usr/bin/bash', remote_ip: '45.33.32.156', remote_port: 443 } },
+        { schema: 'satark.native-event.v1', event_id: 'd'.repeat(64), observed_at_unix: 1800000008, event_type: 'file_modified', path: '/etc/cron.d/upd' },
+      ].map(e => JSON.stringify(e)).join('\n');
+      await upload(page.locator('#causal-file'), { name: 'native-events.jsonl', mimeType: 'application/json', buffer: Buffer.from(journal) });
+      await status('FIRSTLIGHT native sensor').waitFor();
+      const sensorText = await textOf(page.getByLabel('Attack chains'));
+      assert.match(sensorText, /firefox started bash/);
+      assert.match(sensorText, /Connections: 45\.33\.32\.156:443/);
+      assert.match(sensorText, /\/etc\/cron\.d\/upd \(start-up location/);
+      // The script check refuses an empty script, then predicts the example without running anything.
+      await click(button('Simulate'));
+      await alert('Paste a shell script first').waitFor();
+      await fill(page.locator('#sim-home'), '/home/user');
+      await click(button('Load an example script'));
+      const simulation = page.getByLabel('Simulation result');
+      await simulation.waitFor();
+      const simText = await textOf(simulation);
+      assert.match(simText, /SIMULATED: nothing was run/);
+      assert.match(simText, /Risk: high\. Would delete 25/);
+      assert.match(simText, /\/etc\/cron\.d\/k/);
+      assert.match(simText, /Line 6: python3 helper\.py/, 'a line it cannot model is listed, not guessed');
+      await fill(page.locator('#sim-script'), 'mkdir -p ~/build\necho done');
+      await fill(page.locator('#sim-listing'), '');
+      await click(button('Simulate'));
+      await status('Risk: low').waitFor();
+    },
     '/native-sensor': async () => {
       await click(button('Analyze logs'));
       await alert('Paste auth.log lines').waitFor();
@@ -1043,7 +1105,9 @@ async function runViewport(browser, viewport) {
     },
 
     '/login': async () => {
-      // Browser-only mode: no accounts, the device workspace is the account.
+      // Browser-only mode: no accounts, the device workspace is the account. The page learns the mode from
+      // /api/health after it loads, so wait for it instead of reading the first render.
+      await page.locator('h1').filter({ hasText: 'Your workspace' }).waitFor({ timeout: 15_000 });
       assert.match(await page.locator('main').innerText(), /Your workspace/);
       assert.equal(await page.locator('input[type=password]').count(), 0, 'no password form in browser-only mode');
     },
@@ -1052,6 +1116,8 @@ async function runViewport(browser, viewport) {
       await alert('recovery link is missing or expired').waitFor();
       assert.equal(await button('Update password').isDisabled(), true);
       await page.goto(base + '/reset-password?token=every-control-token', { waitUntil: 'networkidle' });
+      // The page removes the token once it has hydrated; give a slow phone-sized run time to get there.
+      await page.waitForFunction(() => location.search === '', undefined, { timeout: 10_000 }).catch(() => {});
       assert.equal(new URL(page.url()).search, '', 'the token must be removed from the address bar');
       await snap();
       await fill(page.locator('#password'), 'short');
@@ -1097,7 +1163,7 @@ async function runViewport(browser, viewport) {
   };
 
   const order = ['/', '/tools', '/firstlight', '/cases', '/investigate', '/classroom', '/reports', '/url', '/qr', '/image-review', '/pdf-review',
-    '/media-review', '/file-guard', '/native-sensor', '/learn', '/challenge', '/login', '/reset-password', '/verify-email', '/accept-invitation', '/privacy', '/terms'];
+    '/media-review', '/file-guard', '/native-sensor', '/causal', '/learn', '/challenge', '/login', '/reset-password', '/verify-email', '/accept-invitation', '/privacy', '/terms'];
   for (const path of order) {
     if (only.length && !only.includes(path)) continue;
     await visit(path, scenarios[path]);
@@ -1113,8 +1179,16 @@ const browser = await chromium.launch({
   ...(process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH ? { executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH } : {}),
 });
 try {
-  const health = await (await fetch(base + '/api/health')).json();
-  assert.equal(health?.checks?.persistentStorage?.configured, false, 'this test needs a server in browser-only mode (no SATARK API configured)');
+  const protection = process.env.VERCEL_OIDC_TOKEN ? { 'x-vercel-trusted-oidc-idp-token': process.env.VERCEL_OIDC_TOKEN } : {};
+  const health = await (await fetch(base + '/api/health', { headers: protection })).json();
+  if (health?.checks?.persistentStorage?.configured !== false) {
+    // A deployment in account mode: only pages whose behaviour does not depend on the mode may run here, and only on
+    // request. Account features are covered by tests/hosted-journey.mjs.
+    const modeIndependent = new Set(['/causal', '/url', '/qr', '/file-guard', '/native-sensor', '/image-review', '/pdf-review',
+      '/media-review', '/privacy', '/terms', '/learn', '/challenge', '/tools']);
+    assert.ok(process.env.EVERY_CONTROL_ALLOW_HOSTED === '1' && only.length && only.every(route => modeIndependent.has(route)),
+      'this test needs a server in browser-only mode (no SATARK API configured), or EVERY_CONTROL_ALLOW_HOSTED=1 with mode-independent EVERY_CONTROL_ROUTES');
+  }
   for (const viewport of [
     { name: 'desktop', width: 1366, height: 900, mobile: false },
     { name: 'mobile', width: 375, height: 812, mobile: true },

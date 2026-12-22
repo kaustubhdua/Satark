@@ -11,9 +11,30 @@ import { ArcadeCabinetBack, ArcadeCabinetFront } from '../components/arcade-cabi
 import MotionBridge from '../components/motion-bridge';
 import SiteFooter from './site-footer';
 
+const SITE_URL = (process.env.NEXT_PUBLIC_SATARK_PUBLIC_BASE_URL || 'https://satark-rose.vercel.app').replace(/\/+$/, '');
+const SITE_TITLE = 'SATARK — Digital Security Workspace';
+const SITE_DESCRIPTION = 'Check suspicious messages, links, images and files in your browser, with each warning sign explained in plain words. Nothing you check is uploaded.';
+
 export const metadata: Metadata = {
-  title: 'SATARK — Digital Security Workspace',
-  description: 'Investigate suspicious digital content with evidence-backed security checks.',
+  metadataBase: new URL(SITE_URL),
+  title: { default: SITE_TITLE, template: '%s · SATARK' },
+  description: SITE_DESCRIPTION,
+  applicationName: 'SATARK',
+  // './' resolves to each page's own address, so pages do not all claim the home page as canonical.
+  alternates: { canonical: './' },
+  openGraph: {
+    type: 'website',
+    siteName: 'SATARK',
+    title: SITE_TITLE,
+    description: SITE_DESCRIPTION,
+    url: '/',
+    locale: 'en_IN',
+  },
+  twitter: {
+    card: 'summary',
+    title: SITE_TITLE,
+    description: SITE_DESCRIPTION,
+  },
 };
 
 export const viewport: Viewport = { themeColor: '#090714', colorScheme: 'dark' };

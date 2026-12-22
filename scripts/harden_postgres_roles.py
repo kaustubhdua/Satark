@@ -11,6 +11,12 @@ from typing import Any
 from sqlalchemy import create_engine, text
 
 
+def _alter_role(statement: str, managed: str) -> str:
+    """Neon refuses any mention of SUPERUSER in ALTER ROLE from a non-superuser, even NOSUPERUSER. Those roles cannot
+    become superusers there anyway, and the final pg_roles check still rejects one that is."""
+    return statement.replace(" NOSUPERUSER", "") if managed == "neon" else statement
+
+
 def harden_postgres_roles(database_url: str) -> dict[str, Any]:
     engine = create_engine(database_url, pool_pre_ping=True)
     try:
@@ -45,6 +51,29 @@ def harden_postgres_roles(database_url: str) -> dict[str, Any]:
                     "login": False, "superuser": False, "bypassrls": False,
                     "inherit": False, "createdb": False, "createrole": False, "replication": False,
                 }
+            managed = os.getenv("SATARK_MANAGED_POSTGRES", "").strip().lower()
+            if managed not in {"", "neon"}:
+                raise RuntimeError("SATARK_MANAGED_POSTGRES must be empty or 'neon'.")
+            if managed and runtime is None:
+                # Managed hosts have no init script; create the API login here, with the same attributes.
+                runtime_password = os.getenv("SATARK_RUNTIME_DB_PASSWORD", "")
+                if len(runtime_password) < 32:
+                    raise RuntimeError("SATARK_RUNTIME_DB_PASSWORD must contain at least 32 characters.")
+                runtime_literal = connection.execute(text("SELECT quote_literal(:password)"), {"password": runtime_password}).scalar_one()
+                connection.execute(text(
+                    "CREATE ROLE satark_runtime LOGIN NOINHERIT NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS "
+                    f"PASSWORD {runtime_literal}"
+                ))
+                runtime = {"login": True, "superuser": False, "bypassrls": False,
+                           "inherit": False, "createdb": False, "createrole": False, "replication": False}
+            if managed and backup is None:
+                # Neon's point-in-time restore replaces the restic backup login; this NOLOGIN placeholder keeps every
+                # grant and revoke below valid while nobody can sign in with it.
+                connection.execute(text(
+                    "CREATE ROLE satark_backup NOLOGIN NOINHERIT NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS"
+                ))
+                backup = {"login": False, "superuser": False, "bypassrls": False,
+                          "inherit": False, "createdb": False, "createrole": False, "replication": False}
             worker_password = os.getenv("SATARK_WORKER_DB_PASSWORD", "")
             if len(worker_password) < 32:
                 raise RuntimeError("SATARK_WORKER_DB_PASSWORD must contain at least 32 characters.")
@@ -58,43 +87,60 @@ def harden_postgres_roles(database_url: str) -> dict[str, Any]:
                     f"PASSWORD {worker_password_literal}"
                 ))
             else:
-                connection.execute(text(
-                    "ALTER ROLE satark_worker LOGIN NOINHERIT NOSUPERUSER NOCREATEDB "
+                connection.execute(text(_alter_role("ALTER ROLE satark_worker LOGIN NOINHERIT NOSUPERUSER NOCREATEDB "
                     "NOCREATEROLE NOREPLICATION NOBYPASSRLS "
-                    f"PASSWORD {worker_password_literal}"
-                ))
+                    f"PASSWORD {worker_password_literal}", managed)))
             worker = {
                 "login": True, "superuser": False, "bypassrls": False,
                 "inherit": False, "createdb": False, "createrole": False, "replication": False,
             }
-            if runtime is None or backup is None or worker is None or migration is None:
+            if runtime is None or (backup is None and not managed) or worker is None or migration is None:
                 raise RuntimeError("Required PostgreSQL migration, runtime, worker, or backup role is missing.")
             if not runtime["login"] or runtime["superuser"] or runtime["bypassrls"]:
                 raise RuntimeError("satark_runtime must not be a superuser or have BYPASSRLS.")
-            if not backup["login"] or not backup["bypassrls"] or backup["superuser"]:
+            if managed:
+                if backup["login"] or backup["superuser"] or backup["bypassrls"]:
+                    raise RuntimeError("On managed PostgreSQL satark_backup must be a NOLOGIN placeholder without BYPASSRLS.")
+            elif not backup["login"] or not backup["bypassrls"] or backup["superuser"]:
                 raise RuntimeError("satark_backup must have BYPASSRLS but must not be a superuser.")
             if not worker["login"] or worker["superuser"] or worker["bypassrls"]:
                 raise RuntimeError("satark_worker must be a non-superuser LOGIN role without BYPASSRLS.")
             if rls_definer["login"] or rls_definer["superuser"] or rls_definer["bypassrls"]:
                 raise RuntimeError("satark_rls_definer must not be a superuser or have BYPASSRLS.")
-            if not migration["login"] or not migration["superuser"]:
+            if managed == "neon":
+                # Neon grants no true superuser; its project owner belongs to neon_superuser (CREATEROLE).
+                neon_admin = connection.execute(text(
+                    "SELECT pg_has_role(current_user, 'neon_superuser', 'MEMBER') AND rolcreaterole "
+                    "FROM pg_roles WHERE rolname = current_user"
+                )).scalar_one_or_none()
+                if not migration["login"] or not (migration["superuser"] or neon_admin):
+                    raise RuntimeError("SATARK_MIGRATION_DATABASE_URL must use the Neon project owner role.")
+            elif not migration["login"] or not migration["superuser"]:
                 raise RuntimeError("SATARK_MIGRATION_DATABASE_URL must use the dedicated PostgreSQL admin role.")
 
             # Reassert every privilege attribute, including less obvious CREATEDB,
             # CREATEROLE and REPLICATION flags, on all application identities.
-            connection.execute(text(
-                "ALTER ROLE satark_runtime LOGIN NOINHERIT NOSUPERUSER NOCREATEDB "
-                "NOCREATEROLE NOREPLICATION NOBYPASSRLS"
-            ))
-            connection.execute(text(
-                "ALTER ROLE satark_backup LOGIN NOINHERIT NOSUPERUSER NOCREATEDB "
-                "NOCREATEROLE NOREPLICATION BYPASSRLS"
-            ))
-            connection.execute(text(
-                "ALTER ROLE satark_rls_definer NOLOGIN NOINHERIT NOSUPERUSER NOCREATEDB "
-                "NOCREATEROLE NOREPLICATION NOBYPASSRLS"
-            ))
+            connection.execute(text(_alter_role("ALTER ROLE satark_runtime LOGIN NOINHERIT NOSUPERUSER NOCREATEDB "
+                "NOCREATEROLE NOREPLICATION NOBYPASSRLS", managed)))
+            if not managed:
+                connection.execute(text(_alter_role("ALTER ROLE satark_backup LOGIN NOINHERIT NOSUPERUSER NOCREATEDB "
+                    "NOCREATEROLE NOREPLICATION BYPASSRLS", managed)))
+            connection.execute(text(_alter_role("ALTER ROLE satark_rls_definer NOLOGIN NOINHERIT NOSUPERUSER NOCREATEDB "
+                "NOCREATEROLE NOREPLICATION NOBYPASSRLS", managed)))
 
+            # Neon: a role created by the (non-superuser) project owner makes that owner an ADMIN member of it,
+            # granted by Neon's cloud_admin and not revocable by the owner. Such edges point from the migration owner
+            # to an application role without inheritance, so they give the application role nothing; they are the only
+            # memberships ignored.
+            owner_bootstrap_exempt = ("AND NOT (membership.member = (SELECT oid FROM pg_roles WHERE rolname = current_user) "
+                                      "AND NOT membership.inherit_option)"
+                                      if managed == "neon" else "")
+            if managed == "neon":
+                # Migrations hand SECURITY DEFINER functions to satark_rls_definer (ALTER ... OWNER TO), which needs
+                # SET on that role. INHERIT stays off: the owner gains nothing from it, the definer nothing from the owner.
+                connection.execute(text(
+                    f"GRANT satark_rls_definer TO {engine.dialect.identifier_preparer.quote(current_user)} WITH INHERIT FALSE, SET TRUE"
+                ))
             quote = engine.dialect.identifier_preparer.quote
             migration_role = quote(current_user)
             database_name = connection.execute(text("SELECT current_database()")).scalar_one()
@@ -107,8 +153,22 @@ def harden_postgres_roles(database_url: str) -> dict[str, Any]:
 
             # Existing releases created tables as satark_runtime. Transfer them
             # to the migration owner before removing runtime schema privileges.
-            connection.execute(text(f"REASSIGN OWNED BY satark_runtime TO {migration_role}"))
-            connection.execute(text(f"REASSIGN OWNED BY satark_worker TO {migration_role}"))
+            for legacy_owner in ("satark_runtime", "satark_worker"):
+                if managed == "neon":
+                    # Neon's owner cannot act with these roles' privileges, so REASSIGN fails. A fresh managed
+                    # database has nothing to move; if either role does own something, stop rather than skip it.
+                    owns = connection.execute(text("""
+                        SELECT EXISTS (
+                            SELECT 1 FROM pg_shdepend
+                            WHERE deptype = 'o'
+                              AND refobjid = (SELECT oid FROM pg_roles WHERE rolname = :role_name)
+                              AND dbid = (SELECT oid FROM pg_database WHERE datname = current_database())
+                        )
+                    """), {"role_name": legacy_owner}).scalar_one()
+                    if owns:
+                        raise RuntimeError(f"{legacy_owner} owns database objects; move them to the owner before hardening.")
+                    continue
+                connection.execute(text(f"REASSIGN OWNED BY {legacy_owner} TO {migration_role}"))
             connection.execute(text("REVOKE CREATE ON SCHEMA public FROM PUBLIC"))
             connection.execute(text(f"REVOKE TEMPORARY ON DATABASE {database_identifier} FROM PUBLIC, satark_runtime, satark_worker"))
             connection.execute(text("REVOKE CREATE ON SCHEMA public FROM satark_runtime"))
@@ -139,13 +199,14 @@ def harden_postgres_roles(database_url: str) -> dict[str, Any]:
             connection.execute(text("REVOKE satark_rls_definer FROM satark_backup"))
             connection.execute(text("REVOKE satark_backup FROM satark_runtime"))
             connection.execute(text("REVOKE satark_rls_definer FROM satark_runtime"))
-            membership_edges = connection.execute(text("""
+            membership_edges = connection.execute(text(f"""
                 SELECT granted.rolname, member.rolname
                 FROM pg_auth_members AS membership
                 JOIN pg_roles AS granted ON granted.oid = membership.roleid
                 JOIN pg_roles AS member ON member.oid = membership.member
-                WHERE granted.rolname IN ('satark_runtime', 'satark_backup', 'satark_worker', 'satark_ingest', 'satark_rls_definer')
-                   OR member.rolname IN ('satark_runtime', 'satark_backup', 'satark_worker', 'satark_ingest', 'satark_rls_definer')
+                WHERE (granted.rolname IN ('satark_runtime', 'satark_backup', 'satark_worker', 'satark_ingest', 'satark_rls_definer')
+                   OR member.rolname IN ('satark_runtime', 'satark_backup', 'satark_worker', 'satark_ingest', 'satark_rls_definer'))
+                  {owner_bootstrap_exempt}
             """)).all()
             for granted_role, member_role in membership_edges:
                 application_roles = {"satark_runtime", "satark_backup", "satark_worker", "satark_ingest", "satark_rls_definer"}
@@ -166,6 +227,7 @@ def harden_postgres_roles(database_url: str) -> dict[str, Any]:
                 "satark_findings": "SELECT, INSERT",
                 "satark_reports": "SELECT, INSERT",
                 "satark_audit_events": "SELECT, INSERT",
+                "satark_evidence_content": "SELECT",
             }
             for table_name, privileges in worker_table_privileges.items():
                 if connection.execute(
@@ -198,13 +260,26 @@ def harden_postgres_roles(database_url: str) -> dict[str, Any]:
                 connection.execute(text(
                     "GRANT SELECT ON TABLE public.satark_memberships TO satark_rls_definer"
                 ))
-                connection.execute(text(
-                    "ALTER FUNCTION public.satark_has_tenant_access(character varying) OWNER TO satark_rls_definer"
-                ))
-                connection.execute(text(
-                    "ALTER FUNCTION public.satark_has_tenant_access(character varying) "
-                    "SET search_path = pg_catalog, public, pg_temp"
-                ))
+                current = connection.execute(text("""
+                    SELECT pg_get_userbyid(proowner), coalesce(array_to_string(proconfig, ','), '')
+                    FROM pg_proc WHERE oid = to_regprocedure('public.satark_has_tenant_access(character varying)')
+                """)).one()
+                if current[0] != "satark_rls_definer" or "search_path=pg_catalog, public, pg_temp" not in current[1]:
+                    # Set the search path while the migration owner still owns the function; after the transfer only
+                    # the new owner (or a superuser, which managed hosts do not provide) may change it.
+                    if current[0] != "satark_rls_definer":
+                        connection.execute(text(
+                            "ALTER FUNCTION public.satark_has_tenant_access(character varying) "
+                            "SET search_path = pg_catalog, public, pg_temp"
+                        ))
+                        connection.execute(text(
+                            "ALTER FUNCTION public.satark_has_tenant_access(character varying) OWNER TO satark_rls_definer"
+                        ))
+                    else:
+                        connection.execute(text(
+                            "ALTER FUNCTION public.satark_has_tenant_access(character varying) "
+                            "SET search_path = pg_catalog, public, pg_temp"
+                        ))
                 connection.execute(text("REVOKE CREATE ON SCHEMA public FROM satark_rls_definer"))
                 function_owner = connection.execute(text("""
                     SELECT pg_get_userbyid(proowner)
@@ -253,7 +328,7 @@ def harden_postgres_roles(database_url: str) -> dict[str, Any]:
                 "GRANT USAGE, SELECT ON SEQUENCES TO satark_backup"
             ))
 
-            unsafe = connection.execute(text("""
+            unsafe = connection.execute(text(f"""
                 SELECT
                     has_schema_privilege('satark_runtime', 'public', 'CREATE'),
                     (has_database_privilege('satark_runtime', current_database(), 'CREATE') OR has_database_privilege('satark_runtime', current_database(), 'TEMP')),
@@ -282,9 +357,10 @@ def harden_postgres_roles(database_url: str) -> dict[str, Any]:
                     pg_has_role('satark_worker', 'satark_backup', 'MEMBER'),
                     pg_has_role('satark_worker', 'satark_rls_definer', 'MEMBER'),
                     EXISTS (
-                        SELECT 1 FROM pg_auth_members
-                        WHERE member = (SELECT oid FROM pg_roles WHERE rolname = 'satark_worker')
-                           OR roleid = (SELECT oid FROM pg_roles WHERE rolname = 'satark_worker')
+                        SELECT 1 FROM pg_auth_members AS membership
+                        WHERE (membership.member = (SELECT oid FROM pg_roles WHERE rolname = 'satark_worker')
+                           OR membership.roleid = (SELECT oid FROM pg_roles WHERE rolname = 'satark_worker'))
+                          {owner_bootstrap_exempt}
                     ),
                     CASE WHEN to_regclass('public.satark_investigation_jobs') IS NOT NULL THEN has_table_privilege('satark_worker', 'public.satark_investigation_jobs', 'SELECT') ELSE true END,
                     CASE WHEN to_regclass('public.satark_investigation_jobs') IS NOT NULL THEN has_table_privilege('satark_worker', 'public.satark_investigation_jobs', 'UPDATE') ELSE true END,
@@ -305,11 +381,12 @@ def harden_postgres_roles(database_url: str) -> dict[str, Any]:
             if bool(unsafe[4]) or bool(unsafe[5]):
                 raise RuntimeError("satark_rls_definer must be NOLOGIN and must not have CREATE privileges.")
             for application_role in ("satark_runtime", "satark_backup", "satark_rls_definer"):
-                has_membership = connection.execute(text("""
+                has_membership = connection.execute(text(f"""
                     SELECT EXISTS (
-                        SELECT 1 FROM pg_auth_members
-                        WHERE member = (SELECT oid FROM pg_roles WHERE rolname = :role_name)
-                           OR roleid = (SELECT oid FROM pg_roles WHERE rolname = :role_name)
+                        SELECT 1 FROM pg_auth_members AS membership
+                        WHERE (membership.member = (SELECT oid FROM pg_roles WHERE rolname = :role_name)
+                           OR membership.roleid = (SELECT oid FROM pg_roles WHERE rolname = :role_name))
+                          {owner_bootstrap_exempt}
                     )
                 """), {"role_name": application_role}).scalar_one()
                 if has_membership:

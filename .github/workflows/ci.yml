@@ -39,7 +39,7 @@ jobs:
           python-version: "3.12"
           cache: pip
           cache-dependency-path: |
-            requirements.txt
+            ml/requirements.txt
             firstlight-api-requirements.txt
 
       - name: Show runtime
@@ -55,7 +55,7 @@ jobs:
       - name: Install dependencies
         run: |
           python -m pip install --upgrade pip
-          python -m pip install --only-binary=:all: -r requirements.txt
+          python -m pip install --only-binary=:all: -r ml/requirements.txt
           python -m pip install -r firstlight-api-requirements.txt
           python -m pip install pytest ruff==0.17.7
           # The Python reference scorers used by the model parity tests read pixels and PE features with numpy.
@@ -185,7 +185,7 @@ jobs:
           from pathlib import Path
 
           files = [
-              "requirements.txt", "README.md", "SECURITY.md", "ai_provider.py", "firstlight_engine.py",
+              "ml/requirements.txt", "pyproject.toml", "README.md", "SECURITY.md", "ai_provider.py", "firstlight_engine.py",
               "firstlight_native_api.py", "firstlight_native_agent.py", "docs/ARCHITECTURE.md",
               "docs/RELEASE_ACCEPTANCE_MATRIX.md", "tests/test_firstlight_engine.py",
               "tests/test_firstlight_native_protocol.py", "tests/test_firstlight_native_response.py",
