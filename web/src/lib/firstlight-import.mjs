@@ -1,3 +1,5 @@
+export const FIRSTLIGHT_IMPORT_ACCEPT = '.json,.jsonl,.csv,application/json,text/csv';
+
 /**
  * Parse a strict ISO-8601 event timestamp with an explicit timezone.
  * Ambiguous locale dates and timezone-less local times are rejected so imported

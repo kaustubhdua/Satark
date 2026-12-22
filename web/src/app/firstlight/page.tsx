@@ -7,7 +7,7 @@ import dynamic from 'next/dynamic';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useLocalMode } from '../local-workspace-panel';
 import { authenticatedFetch, getActiveTenant, getSession, type SatarkSession } from '../../lib/satark-auth';
-import { parseCsv, parseIsoTimestamp } from '../../lib/firstlight-import.mjs';
+import { FIRSTLIGHT_IMPORT_ACCEPT, parseCsv, parseIsoTimestamp } from '../../lib/firstlight-import.mjs';
 import { buildFirstlightFindings, getTrustedFirstlightEvidence } from '../../lib/firstlight-investigation.mjs';
 
 // Large workspace and insight views are loaded only when their section/tab is needed.
@@ -276,7 +276,7 @@ export default function FirstlightPage() {
 
   return <main className="shell"><SiteHeader />
     <div className="container subpage firstlight-page" id="main-content" tabIndex={-1}>
-      <div className="firstlight-hero"><div><div className="eyebrow">Primary workspace</div><h1>FIRSTLIGHT<span className="heading-line">Incident Command.</span></h1><p className="lead">Bring in logs or evidence, rebuild the timeline and review the findings with your team.</p><div className="actions"><label className="btn btn-secondary upload-trigger">Import evidence JSON / CSV<input type="file" accept=".json,.csv,application/json,text/csv" disabled={busy} onChange={e=>{const file=e.currentTarget.files?.[0];e.currentTarget.value='';void importFile(file);}}/></label></div></div>
+      <div className="firstlight-hero"><div><div className="eyebrow">Primary workspace</div><h1>FIRSTLIGHT<span className="heading-line">Incident Command.</span></h1><p className="lead">Bring in logs or evidence, rebuild the timeline and review the findings with your team.</p><div className="actions"><label className="btn btn-secondary upload-trigger">Import evidence JSON, JSONL / CSV<input type="file" accept={FIRSTLIGHT_IMPORT_ACCEPT} disabled={busy} onChange={e=>{const file=e.currentTarget.files?.[0];e.currentTarget.value='';void importFile(file);}}/></label></div></div>
       <div className="incident-brief"><div className="brief-top"><span>Incident brief</span><span className="live-chip"><i/> {persistentCaseId?'PERSISTED':importName?'IMPORTED':'NO CASE'}</span></div><div className="brief-id">{persistentCaseId || (caseOpen ? (importName ? 'IMPORTED EVIDENCE' : 'UNSAVED EVIDENCE') : 'NO EVIDENCE YET')}</div><p>{persistentCaseId?'Saved case loaded from workspace storage.':importName?'Evidence imported from '+importName:caseOpen?'Evidence is loaded but not yet saved to a persistent case.':'Create or load a saved case, then collect source evidence.'}</p><div className="brief-stats"><div><strong>{evidence.length}</strong><span>Artifacts</span></div><div><strong>{findings.length}</strong><span>Findings</span></div><div><strong>{audit.length}</strong><span>Audit events</span></div></div></div></div>
       {notice&&<div className="notice-panel" role="status">{notice}</div>}
       <div id="persistent-workspace" ref={persistentPanelRef} style={{ minHeight: 120 }}>

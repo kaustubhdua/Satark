@@ -1,6 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { parseCsv, parseIsoTimestamp } from '../src/lib/firstlight-import.mjs';
+import { FIRSTLIGHT_IMPORT_ACCEPT, parseCsv, parseIsoTimestamp } from '../src/lib/firstlight-import.mjs';
+
+test('FIRSTLIGHT file picker accepts each format handled by the importer', () => {
+  for (const extension of ['.json', '.jsonl', '.csv']) {
+    assert.ok(FIRSTLIGHT_IMPORT_ACCEPT.split(',').includes(extension), `${extension} is selectable`);
+  }
+});
 
 test('accepts explicit ISO-8601 timestamps and normalizes them to UTC', () => {
   assert.equal(parseIsoTimestamp('2026-10-11T10:00:00Z'), '2026-10-11T10:00:00.000Z');
